@@ -1,0 +1,1424 @@
+// src/app/boot-config.ts
+var productVariant = typeof window !== "undefined" && window.location ? new URLSearchParams(window.location.search).get("mode") === "vector" ? 1 : 0 : 0;
+var hasCompleteSettings = true;
+var isQuickMaskAction = false;
+if (typeof window !== "undefined") {
+  let setItemValue;
+  try {
+    setItemValue = window.localStorage;
+  } catch (localStorageAccessError) {
+  }
+  let storageValues = {};
+  if (setItemValue) {
+    const getItemValueValue = setItemValue.getItem("_osphoto");
+    if (getItemValueValue) storageValues = JSON.parse(getItemValueValue);
+    else {
+      const storageKeys = "0_uid 0_provider 0_token 0_stateLocal capShown localFonts __glm dpiUnit swfPrms lpOpt".split(" ");
+      for (let keyIndex = 0; keyIndex < storageKeys.length; keyIndex++) {
+        const getItemValueValueValue = setItemValue.getItem(storageKeys[keyIndex]);
+        if (getItemValueValueValue != null) storageValues[storageKeys[keyIndex]] = getItemValueValueValue;
+      }
+    }
+  }
+  window.appLocalStorage = {
+    setItem: function(localState, alpha) {
+      storageValues[localState] = alpha;
+      if (setItemValue) setItemValue.setItem("_osphoto", JSON.stringify(storageValues));
+    },
+    getItem: function(storageKey) {
+      return storageValues[storageKey];
+    },
+    removeItem: function(storageKey) {
+      delete storageValues[storageKey];
+      if (setItemValue) setItemValue.setItem("_osphoto", JSON.stringify(storageValues));
+    }
+  };
+  if (productVariant == 0) {
+    const setCapVisibility = function(shouldShowCap) {
+      const capEl = typeof document !== "undefined" ? document.getElementById("cap") : null;
+      if (capEl) capEl.setAttribute("style", shouldShowCap ? "" : "display:none;");
+      window.appLocalStorage.setItem("capShown", "" + shouldShowCap);
+    };
+    window.showCap = function() {
+      setCapVisibility(true);
+    };
+    window.hideCap = function() {
+      setCapVisibility(false);
+    };
+    if (window.appLocalStorage.getItem("capShown") == "false" || window.self != window.top) {
+    } else window.showCap();
+  }
+}
+var localSettings = {
+  storagePrefix: 0,
+  loadLocalState: function() {
+    const serializedState = window.appLocalStorage.getItem(localSettings.storagePrefix + "_stateLocal");
+    if (serializedState == null) return null;
+    try {
+      return JSON.parse(serializedState);
+    } catch (error) {
+      return null;
+    }
+  },
+  saveLocalState: function(stateSnapshot, onSaved) {
+    window.appLocalStorage.setItem(localSettings.storagePrefix + "_stateLocal", JSON.stringify(stateSnapshot));
+    if (typeof onSaved === "function") setTimeout(onSaved, 1);
+  },
+  resolveAppUrl: function(url) {
+    return url;
+  },
+  resolveResourceUrl: function(url) {
+    return url;
+  }
+};
+
+// src/core/point-vector.ts
+var _pointVector = class _pointVector {
+  constructor(xCoordinate, yCoordinate) {
+    if (!xCoordinate) xCoordinate = 0;
+    if (!yCoordinate) yCoordinate = 0;
+    this.x = xCoordinate;
+    this.y = yCoordinate;
+  }
+  add(otherPoint) {
+    return new _pointVector(this.x + otherPoint.x, this.y + otherPoint.y);
+  }
+  Y() {
+    return new _pointVector(this.x, this.y);
+  }
+  copyFrom(sourcePoint) {
+    this.x = sourcePoint.x;
+    this.y = sourcePoint.y;
+  }
+  equals(otherPoint) {
+    return this.x == otherPoint.x && this.y == otherPoint.y;
+  }
+  normalize(targetLength) {
+    const length = Math.sqrt(this.x * this.x + this.y * this.y);
+    this.x *= targetLength / length;
+    this.y *= targetLength / length;
+  }
+  offset(deltaX, deltaY) {
+    this.x += deltaX;
+    this.y += deltaY;
+  }
+  setCoords(xCoordinate, yCoordinate) {
+    this.x = xCoordinate;
+    this.y = yCoordinate;
+  }
+  subtractPoint(offsetPoint) {
+    return new _pointVector(this.x - offsetPoint.x, this.y - offsetPoint.y);
+  }
+  static euclideanDistance(firstPoint, secondPoint) {
+    return _pointVector.euclideanNorm(firstPoint.x - secondPoint.x, firstPoint.y - secondPoint.y);
+  }
+  static interpolatePoints(startPoint, endPoint, interpolationFactor) {
+    return new _pointVector(
+      startPoint.x + interpolationFactor * (endPoint.x - startPoint.x),
+      startPoint.y + interpolationFactor * (endPoint.y - startPoint.y)
+    );
+  }
+  static fromPolar(radius, angle) {
+    return new _pointVector(radius * Math.cos(angle), radius * Math.sin(angle));
+  }
+  static euclideanNorm(deltaX, deltaY) {
+    return Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+  }
+};
+_pointVector.ug = {
+  create() {
+    const float32Array = new Float32Array(4);
+    return float32Array;
+  },
+  add(leftOperand, rightOperand, result) {
+    result[0] = leftOperand[0] + rightOperand[0];
+    result[1] = leftOperand[1] + rightOperand[1];
+    result[2] = leftOperand[2] + rightOperand[2];
+    result[3] = leftOperand[3] + rightOperand[3];
+  },
+  set(sourceComponents, destinationComponents) {
+    destinationComponents[0] = sourceComponents[0];
+    destinationComponents[1] = sourceComponents[1];
+    destinationComponents[2] = sourceComponents[2];
+    destinationComponents[3] = sourceComponents[3];
+  }
+};
+_pointVector.Ct = {
+  create(sourceMatrix) {
+    const resultMatrix = new Float32Array(16);
+    resultMatrix[0] = resultMatrix[5] = resultMatrix[10] = resultMatrix[15] = 1;
+    if (sourceMatrix) _pointVector.Ct.set(sourceMatrix, resultMatrix);
+    return resultMatrix;
+  },
+  set(sourceArray, targetArray) {
+    targetArray[0] = sourceArray[0];
+    targetArray[1] = sourceArray[1];
+    targetArray[2] = sourceArray[2];
+    targetArray[3] = sourceArray[3];
+    targetArray[4] = sourceArray[4];
+    targetArray[5] = sourceArray[5];
+    targetArray[6] = sourceArray[6];
+    targetArray[7] = sourceArray[7];
+    targetArray[8] = sourceArray[8];
+    targetArray[9] = sourceArray[9];
+    targetArray[10] = sourceArray[10];
+    targetArray[11] = sourceArray[11];
+    targetArray[12] = sourceArray[12];
+    targetArray[13] = sourceArray[13];
+    targetArray[14] = sourceArray[14];
+    targetArray[15] = sourceArray[15];
+  },
+  multiply(B, s, k) {
+    const firstOutputFirstInputCoefficient = B[0];
+    const secondOutputFirstInputCoefficient = B[1];
+    const thirdOutputFirstInputCoefficient = B[2];
+    const fourthOutputFirstInputCoefficient = B[3];
+    const firstOutputSecondInputCoefficient = B[4];
+    const secondOutputSecondInputCoefficient = B[5];
+    const thirdOutputSecondInputCoefficient = B[6];
+    const fourthOutputSecondInputCoefficient = B[7];
+    const firstOutputThirdInputCoefficient = B[8];
+    const secondOutputThirdInputCoefficient = B[9];
+    const thirdOutputThirdInputCoefficient = B[10];
+    const matrixCoefficient = B[11];
+    const firstOutputFourthInputCoefficient = B[12];
+    const secondOutputFourthInputCoefficient = B[13];
+    const thirdOutputFourthInputCoefficient = B[14];
+    const fourthOutputFourthInputCoefficient = B[15];
+    let firstInputComponent = s[0];
+    let secondInputComponent = s[1];
+    let thirdInputComponent = s[2];
+    let fourthInputComponent = s[3];
+    k[0] = firstInputComponent * firstOutputFirstInputCoefficient + secondInputComponent * firstOutputSecondInputCoefficient + thirdInputComponent * firstOutputThirdInputCoefficient + fourthInputComponent * firstOutputFourthInputCoefficient;
+    k[1] = firstInputComponent * secondOutputFirstInputCoefficient + secondInputComponent * secondOutputSecondInputCoefficient + thirdInputComponent * secondOutputThirdInputCoefficient + fourthInputComponent * secondOutputFourthInputCoefficient;
+    k[2] = firstInputComponent * thirdOutputFirstInputCoefficient + secondInputComponent * thirdOutputSecondInputCoefficient + thirdInputComponent * thirdOutputThirdInputCoefficient + fourthInputComponent * thirdOutputFourthInputCoefficient;
+    k[3] = firstInputComponent * fourthOutputFirstInputCoefficient + secondInputComponent * fourthOutputSecondInputCoefficient + thirdInputComponent * matrixCoefficient + fourthInputComponent * fourthOutputFourthInputCoefficient;
+    firstInputComponent = s[4];
+    secondInputComponent = s[5];
+    thirdInputComponent = s[6];
+    fourthInputComponent = s[7];
+    k[4] = firstInputComponent * firstOutputFirstInputCoefficient + secondInputComponent * firstOutputSecondInputCoefficient + thirdInputComponent * firstOutputThirdInputCoefficient + fourthInputComponent * firstOutputFourthInputCoefficient;
+    k[5] = firstInputComponent * secondOutputFirstInputCoefficient + secondInputComponent * secondOutputSecondInputCoefficient + thirdInputComponent * secondOutputThirdInputCoefficient + fourthInputComponent * secondOutputFourthInputCoefficient;
+    k[6] = firstInputComponent * thirdOutputFirstInputCoefficient + secondInputComponent * thirdOutputSecondInputCoefficient + thirdInputComponent * thirdOutputThirdInputCoefficient + fourthInputComponent * thirdOutputFourthInputCoefficient;
+    k[7] = firstInputComponent * fourthOutputFirstInputCoefficient + secondInputComponent * fourthOutputSecondInputCoefficient + thirdInputComponent * matrixCoefficient + fourthInputComponent * fourthOutputFourthInputCoefficient;
+    firstInputComponent = s[8];
+    secondInputComponent = s[9];
+    thirdInputComponent = s[10];
+    fourthInputComponent = s[11];
+    k[8] = firstInputComponent * firstOutputFirstInputCoefficient + secondInputComponent * firstOutputSecondInputCoefficient + thirdInputComponent * firstOutputThirdInputCoefficient + fourthInputComponent * firstOutputFourthInputCoefficient;
+    k[9] = firstInputComponent * secondOutputFirstInputCoefficient + secondInputComponent * secondOutputSecondInputCoefficient + thirdInputComponent * secondOutputThirdInputCoefficient + fourthInputComponent * secondOutputFourthInputCoefficient;
+    k[10] = firstInputComponent * thirdOutputFirstInputCoefficient + secondInputComponent * thirdOutputSecondInputCoefficient + thirdInputComponent * thirdOutputThirdInputCoefficient + fourthInputComponent * thirdOutputFourthInputCoefficient;
+    k[11] = firstInputComponent * fourthOutputFirstInputCoefficient + secondInputComponent * fourthOutputSecondInputCoefficient + thirdInputComponent * matrixCoefficient + fourthInputComponent * fourthOutputFourthInputCoefficient;
+    firstInputComponent = s[12];
+    secondInputComponent = s[13];
+    thirdInputComponent = s[14];
+    fourthInputComponent = s[15];
+    k[12] = firstInputComponent * firstOutputFirstInputCoefficient + secondInputComponent * firstOutputSecondInputCoefficient + thirdInputComponent * firstOutputThirdInputCoefficient + fourthInputComponent * firstOutputFourthInputCoefficient;
+    k[13] = firstInputComponent * secondOutputFirstInputCoefficient + secondInputComponent * secondOutputSecondInputCoefficient + thirdInputComponent * secondOutputThirdInputCoefficient + fourthInputComponent * secondOutputFourthInputCoefficient;
+    k[14] = firstInputComponent * thirdOutputFirstInputCoefficient + secondInputComponent * thirdOutputSecondInputCoefficient + thirdInputComponent * thirdOutputThirdInputCoefficient + fourthInputComponent * thirdOutputFourthInputCoefficient;
+    k[15] = firstInputComponent * fourthOutputFirstInputCoefficient + secondInputComponent * fourthOutputSecondInputCoefficient + thirdInputComponent * matrixCoefficient + fourthInputComponent * fourthOutputFourthInputCoefficient;
+    return k;
+  },
+  inverse(B, s) {
+    const firstRowFirstColumnEntry = B[0];
+    const firstRowSecondColumnEntry = B[1];
+    const firstRowThirdColumnEntry = B[2];
+    const firstRowFourthColumnEntry = B[3];
+    const secondRowFirstColumnEntry = B[4];
+    const secondRowSecondColumnEntry = B[5];
+    const secondRowThirdColumnEntry = B[6];
+    const secondRowFourthColumnEntry = B[7];
+    const thirdRowFirstColumnEntry = B[8];
+    const thirdRowSecondColumnEntry = B[9];
+    const thirdRowThirdColumnEntry = B[10];
+    const thirdRowFourthColumnEntry = B[11];
+    const fourthRowFirstColumnEntry = B[12];
+    const fourthRowSecondColumnEntry = B[13];
+    const fourthRowThirdColumnEntry = B[14];
+    const fourthRowFourthColumnEntry = B[15];
+    const firstTwoRowsFirstAndSecondColumnsMinor = firstRowFirstColumnEntry * secondRowSecondColumnEntry - firstRowSecondColumnEntry * secondRowFirstColumnEntry;
+    const firstTwoRowsFirstAndThirdColumnsMinor = firstRowFirstColumnEntry * secondRowThirdColumnEntry - firstRowThirdColumnEntry * secondRowFirstColumnEntry;
+    const firstTwoRowsOuterColumnsMinor = firstRowFirstColumnEntry * secondRowFourthColumnEntry - firstRowFourthColumnEntry * secondRowFirstColumnEntry;
+    const firstTwoRowsSecondAndThirdColumnsMinor = firstRowSecondColumnEntry * secondRowThirdColumnEntry - firstRowThirdColumnEntry * secondRowSecondColumnEntry;
+    const twoByTwoMinor = firstRowSecondColumnEntry * secondRowFourthColumnEntry - firstRowFourthColumnEntry * secondRowSecondColumnEntry;
+    const firstTwoRowsThirdAndFourthColumnsMinor = firstRowThirdColumnEntry * secondRowFourthColumnEntry - firstRowFourthColumnEntry * secondRowThirdColumnEntry;
+    const lastTwoRowsFirstAndSecondColumnsMinor = thirdRowFirstColumnEntry * fourthRowSecondColumnEntry - thirdRowSecondColumnEntry * fourthRowFirstColumnEntry;
+    const lastTwoRowsFirstAndThirdColumnsMinor = thirdRowFirstColumnEntry * fourthRowThirdColumnEntry - thirdRowThirdColumnEntry * fourthRowFirstColumnEntry;
+    const lastTwoRowsOuterColumnsMinor = thirdRowFirstColumnEntry * fourthRowFourthColumnEntry - thirdRowFourthColumnEntry * fourthRowFirstColumnEntry;
+    const lastTwoRowsSecondAndThirdColumnsMinor = thirdRowSecondColumnEntry * fourthRowThirdColumnEntry - thirdRowThirdColumnEntry * fourthRowSecondColumnEntry;
+    const lastTwoRowsSecondAndFourthColumnsMinor = thirdRowSecondColumnEntry * fourthRowFourthColumnEntry - thirdRowFourthColumnEntry * fourthRowSecondColumnEntry;
+    const bottomRightMinor = thirdRowThirdColumnEntry * fourthRowFourthColumnEntry - thirdRowFourthColumnEntry * fourthRowThirdColumnEntry;
+    let determinantReciprocal = firstTwoRowsFirstAndSecondColumnsMinor * bottomRightMinor - firstTwoRowsFirstAndThirdColumnsMinor * lastTwoRowsSecondAndFourthColumnsMinor + firstTwoRowsOuterColumnsMinor * lastTwoRowsSecondAndThirdColumnsMinor + firstTwoRowsSecondAndThirdColumnsMinor * lastTwoRowsOuterColumnsMinor - twoByTwoMinor * lastTwoRowsFirstAndThirdColumnsMinor + firstTwoRowsThirdAndFourthColumnsMinor * lastTwoRowsFirstAndSecondColumnsMinor;
+    if (!determinantReciprocal) {
+      return null;
+    }
+    determinantReciprocal = 1 / determinantReciprocal;
+    s[0] = (secondRowSecondColumnEntry * bottomRightMinor - secondRowThirdColumnEntry * lastTwoRowsSecondAndFourthColumnsMinor + secondRowFourthColumnEntry * lastTwoRowsSecondAndThirdColumnsMinor) * determinantReciprocal;
+    s[1] = (firstRowThirdColumnEntry * lastTwoRowsSecondAndFourthColumnsMinor - firstRowSecondColumnEntry * bottomRightMinor - firstRowFourthColumnEntry * lastTwoRowsSecondAndThirdColumnsMinor) * determinantReciprocal;
+    s[2] = (fourthRowSecondColumnEntry * firstTwoRowsThirdAndFourthColumnsMinor - fourthRowThirdColumnEntry * twoByTwoMinor + fourthRowFourthColumnEntry * firstTwoRowsSecondAndThirdColumnsMinor) * determinantReciprocal;
+    s[3] = (thirdRowThirdColumnEntry * twoByTwoMinor - thirdRowSecondColumnEntry * firstTwoRowsThirdAndFourthColumnsMinor - thirdRowFourthColumnEntry * firstTwoRowsSecondAndThirdColumnsMinor) * determinantReciprocal;
+    s[4] = (secondRowThirdColumnEntry * lastTwoRowsOuterColumnsMinor - secondRowFirstColumnEntry * bottomRightMinor - secondRowFourthColumnEntry * lastTwoRowsFirstAndThirdColumnsMinor) * determinantReciprocal;
+    s[5] = (firstRowFirstColumnEntry * bottomRightMinor - firstRowThirdColumnEntry * lastTwoRowsOuterColumnsMinor + firstRowFourthColumnEntry * lastTwoRowsFirstAndThirdColumnsMinor) * determinantReciprocal;
+    s[6] = (fourthRowThirdColumnEntry * firstTwoRowsOuterColumnsMinor - fourthRowFirstColumnEntry * firstTwoRowsThirdAndFourthColumnsMinor - fourthRowFourthColumnEntry * firstTwoRowsFirstAndThirdColumnsMinor) * determinantReciprocal;
+    s[7] = (thirdRowFirstColumnEntry * firstTwoRowsThirdAndFourthColumnsMinor - thirdRowThirdColumnEntry * firstTwoRowsOuterColumnsMinor + thirdRowFourthColumnEntry * firstTwoRowsFirstAndThirdColumnsMinor) * determinantReciprocal;
+    s[8] = (secondRowFirstColumnEntry * lastTwoRowsSecondAndFourthColumnsMinor - secondRowSecondColumnEntry * lastTwoRowsOuterColumnsMinor + secondRowFourthColumnEntry * lastTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[9] = (firstRowSecondColumnEntry * lastTwoRowsOuterColumnsMinor - firstRowFirstColumnEntry * lastTwoRowsSecondAndFourthColumnsMinor - firstRowFourthColumnEntry * lastTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[10] = (fourthRowFirstColumnEntry * twoByTwoMinor - fourthRowSecondColumnEntry * firstTwoRowsOuterColumnsMinor + fourthRowFourthColumnEntry * firstTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[11] = (thirdRowSecondColumnEntry * firstTwoRowsOuterColumnsMinor - thirdRowFirstColumnEntry * twoByTwoMinor - thirdRowFourthColumnEntry * firstTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[12] = (secondRowSecondColumnEntry * lastTwoRowsFirstAndThirdColumnsMinor - secondRowFirstColumnEntry * lastTwoRowsSecondAndThirdColumnsMinor - secondRowThirdColumnEntry * lastTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[13] = (firstRowFirstColumnEntry * lastTwoRowsSecondAndThirdColumnsMinor - firstRowSecondColumnEntry * lastTwoRowsFirstAndThirdColumnsMinor + firstRowThirdColumnEntry * lastTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[14] = (fourthRowSecondColumnEntry * firstTwoRowsFirstAndThirdColumnsMinor - fourthRowFirstColumnEntry * firstTwoRowsSecondAndThirdColumnsMinor - fourthRowThirdColumnEntry * firstTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    s[15] = (thirdRowFirstColumnEntry * firstTwoRowsSecondAndThirdColumnsMinor - thirdRowSecondColumnEntry * firstTwoRowsFirstAndThirdColumnsMinor + thirdRowThirdColumnEntry * firstTwoRowsFirstAndSecondColumnsMinor) * determinantReciprocal;
+    return s;
+  },
+  transformVec2(transformMatrix, sourceVector, outputVector) {
+    const firstComponent = sourceVector[0];
+    const secondComponent = sourceVector[1];
+    outputVector[0] = firstComponent * transformMatrix[0] + secondComponent * transformMatrix[4] + transformMatrix[12];
+    outputVector[1] = firstComponent * transformMatrix[1] + secondComponent * transformMatrix[5] + transformMatrix[13];
+  },
+  transformVec4(matrix, xWeights, out) {
+    const xScale = xWeights[0];
+    const yScale = xWeights[1];
+    const zScale = xWeights[2];
+    const wScale = xWeights[3];
+    out[0] = matrix[0] * xScale + matrix[4] * yScale + matrix[8] * zScale + matrix[12] * wScale;
+    out[1] = matrix[1] * xScale + matrix[5] * yScale + matrix[9] * zScale + matrix[13] * wScale;
+    out[2] = matrix[2] * xScale + matrix[6] * yScale + matrix[10] * zScale + matrix[14] * wScale;
+    out[3] = matrix[3] * xScale + matrix[7] * yScale + matrix[11] * zScale + matrix[15] * wScale;
+  }
+};
+var pointVector = _pointVector;
+
+// src/core/layout-rect.ts
+var _layoutRect = class _layoutRect {
+  constructor(xCoordinate, yCoordinate, width, height) {
+    if (!xCoordinate) xCoordinate = 0;
+    if (!yCoordinate) yCoordinate = 0;
+    if (!width) width = 0;
+    if (!height) height = 0;
+    this.x = xCoordinate;
+    this.y = yCoordinate;
+    this.width = width;
+    this.height = height;
+  }
+  getArea() {
+    return this.width * this.height;
+  }
+  clone() {
+    return new _layoutRect(this.x, this.y, this.width, this.height);
+  }
+  contains(xCoordinate, yCoordinate) {
+    return xCoordinate >= this.x && xCoordinate <= this.x + this.width && yCoordinate >= this.y && yCoordinate <= this.y + this.height;
+  }
+  containsPoint(point) {
+    return this.contains(point.x, point.y);
+  }
+  containsRect(otherRect) {
+    return this.x <= otherRect.x && this.y <= otherRect.y && otherRect.x + otherRect.width <= this.x + this.width && otherRect.y + otherRect.height <= this.y + this.height;
+  }
+  copyFrom(sourceRect) {
+    this.x = sourceRect.x;
+    this.y = sourceRect.y;
+    this.width = sourceRect.width;
+    this.height = sourceRect.height;
+  }
+  equals(otherRect) {
+    return this.x == otherRect.x && this.y == otherRect.y && this.width == otherRect.width && this.height == otherRect.height;
+  }
+  inflate(deltaX, deltaY) {
+    this.x -= deltaX;
+    this.y -= deltaY;
+    this.width += 2 * deltaX;
+    this.height += 2 * deltaY;
+  }
+  inflateByPoint(point) {
+    this.inflate(point.x, point.y);
+  }
+  intersectRect(otherRectangle) {
+    const maxValue = Math.max(this.x, otherRectangle.x);
+    const maxY = Math.max(this.y, otherRectangle.y);
+    const minValue = Math.min(this.x + this.width, otherRectangle.x + otherRectangle.width);
+    const minY = Math.min(this.y + this.height, otherRectangle.y + otherRectangle.height);
+    if (minValue < maxValue || minY < maxY) return new _layoutRect();
+    return new _layoutRect(maxValue, maxY, minValue - maxValue, minY - maxY);
+  }
+  intersectsRect(rect) {
+    if (rect.y + rect.height < this.y || rect.x > this.x + this.width || rect.y > this.y + this.height || rect.x + rect.width < this.x) {
+      return false;
+    }
+    return true;
+  }
+  isEmpty() {
+    return this.width <= 0 || this.height <= 0;
+  }
+  offset(deltaX, deltaY) {
+    this.x += deltaX;
+    this.y += deltaY;
+  }
+  offsetByPoint(point) {
+    this.offset(point.x, point.y);
+  }
+  resetToZero() {
+    this.x = this.y = this.width = this.height = 0;
+  }
+  setCoords(x, y, width, height) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+  }
+  unionWith(otherRect) {
+    if (this.isEmpty()) return otherRect.clone();
+    if (otherRect.isEmpty()) return this.clone();
+    const combined = this.clone();
+    combined.expandToIncludeRect(otherRect);
+    return combined;
+  }
+  expandToIncludeRect(bounds) {
+    if (bounds.isEmpty()) return;
+    if (this.isEmpty()) {
+      this.copyFrom(bounds);
+      return;
+    }
+    this.extendToIncludePoint(bounds.x, bounds.y);
+    this.extendToIncludePoint(bounds.x + bounds.width, bounds.y + bounds.height);
+  }
+  extendToIncludePoint(pointX, pointY) {
+    const minX = Math.min(this.x, pointX);
+    const minY = Math.min(this.y, pointY);
+    this.width = Math.max(this.x + this.width, pointX) - minX;
+    this.height = Math.max(this.y + this.height, pointY) - minY;
+    this.x = minX;
+    this.y = minY;
+  }
+  collapseToPoint(x, y) {
+    this.x = x;
+    this.y = y;
+    this.width = this.height = 0;
+  }
+};
+_layoutRect.Q7 = new Float32Array(2);
+var layoutRect = _layoutRect;
+
+// src/core/matrix-transform.ts
+var matrixTransform = class _matrixTransform {
+  constructor(scaleX, skewY, skewX, scaleY, translateX, translateY) {
+    if (typeof scaleX === "undefined") {
+      this._ = 1;
+      this.c = 0;
+      this.matrixSkewX = 0;
+      this.matrixScaleY = 1;
+      this.matrixTx = 0;
+      this.matrixTy = 0;
+      return;
+    }
+    this._ = scaleX;
+    this.c = skewY ?? 0;
+    this.matrixSkewX = skewX ?? 0;
+    this.matrixScaleY = scaleY ?? 0;
+    this.matrixTx = translateX ?? 0;
+    this.matrixTy = translateY ?? 0;
+  }
+  getScaleFactor() {
+    return Math.sqrt(Math.abs(this._ * this.matrixScaleY - this.c * this.matrixSkewX));
+  }
+  snapNearZeroComponents() {
+    const normalizeNearZero = (magnitude) => Math.abs(magnitude) < 1e-9 ? 0 : magnitude;
+    this._ = normalizeNearZero(this._);
+    this.c = normalizeNearZero(this.c);
+    this.matrixSkewX = normalizeNearZero(this.matrixSkewX);
+    this.matrixScaleY = normalizeNearZero(this.matrixScaleY);
+    this.matrixTx = normalizeNearZero(this.matrixTx);
+    this.matrixTy = normalizeNearZero(this.matrixTy);
+  }
+  transformPoint(point) {
+    return new pointVector(
+      point.x * this._ + point.y * this.matrixSkewX + this.matrixTx,
+      point.x * this.c + point.y * this.matrixScaleY + this.matrixTy
+    );
+  }
+  translate(deltaX, deltaY) {
+    this.matrixTx += deltaX;
+    this.matrixTy += deltaY;
+  }
+  rotate(angleRadians) {
+    const rotationMatrix = new _matrixTransform(
+      Math.cos(angleRadians),
+      -Math.sin(angleRadians),
+      Math.sin(angleRadians),
+      Math.cos(angleRadians),
+      0,
+      0
+    );
+    this.concat(rotationMatrix);
+  }
+  scale(scaleX, scaleY) {
+    const scaleTransform = new _matrixTransform(scaleX, 0, 0, scaleY, 0, 0);
+    this.concat(scaleTransform);
+  }
+  concat(other) {
+    this.copyFrom(
+      new _matrixTransform(
+        this._ * other._ + this.c * other.matrixSkewX,
+        this._ * other.c + this.c * other.matrixScaleY,
+        this.matrixSkewX * other._ + this.matrixScaleY * other.matrixSkewX,
+        this.matrixSkewX * other.c + this.matrixScaleY * other.matrixScaleY,
+        this.matrixTx * other._ + this.matrixTy * other.matrixSkewX + other.matrixTx,
+        this.matrixTx * other.c + this.matrixTy * other.matrixScaleY + other.matrixTy
+      )
+    );
+  }
+  invertTransformOrBuffer() {
+    const determinant = this._ * this.matrixScaleY - this.c * this.matrixSkewX;
+    this.copyFrom(
+      new _matrixTransform(
+        this.matrixScaleY / determinant,
+        -this.c / determinant,
+        -this.matrixSkewX / determinant,
+        this._ / determinant,
+        (this.matrixSkewX * this.matrixTy - this.matrixScaleY * this.matrixTx) / determinant,
+        (this.c * this.matrixTx - this._ * this.matrixTy) / determinant
+      )
+    );
+  }
+  Y() {
+    return new _matrixTransform(
+      this._,
+      this.c,
+      this.matrixSkewX,
+      this.matrixScaleY,
+      this.matrixTx,
+      this.matrixTy
+    );
+  }
+  copyFrom(source) {
+    this._ = source._;
+    this.c = source.c;
+    this.matrixSkewX = source.matrixSkewX;
+    this.matrixScaleY = source.matrixScaleY;
+    this.matrixTx = source.matrixTx;
+    this.matrixTy = source.matrixTy;
+  }
+  static toArray(matrix) {
+    return [
+      matrix._,
+      matrix.c,
+      matrix.matrixSkewX,
+      matrix.matrixScaleY,
+      matrix.matrixTx,
+      matrix.matrixTy
+    ];
+  }
+  static fromArray(inputArray) {
+    return new _matrixTransform(
+      inputArray[0],
+      inputArray[1],
+      inputArray[2],
+      inputArray[3],
+      inputArray[4],
+      inputArray[5]
+    );
+  }
+};
+
+// src/core/localization-table.ts
+var localizationTable = {
+  NO: 0,
+  gO: {},
+  getLanguageTableAtIndex(tableIndex) {
+    const entries = LNG.tables;
+    let entry = entries[tableIndex];
+    if (entry == null) entry = entries[0];
+    if (typeof entry == "string") {
+      entry = entries[tableIndex] = localizationTable.Q2(entry);
+    }
+    return entry;
+  },
+  Q2(encodedTable) {
+    const stack = [];
+    let tokenStart = 0;
+    let cursor = 0;
+    let current = [];
+    const totalLength = encodedTable.length;
+    while (cursor != totalLength) {
+      const ch = encodedTable[cursor];
+      if (ch == "[") {
+        stack.push(current);
+        current = [];
+        cursor = tokenStart = cursor + 1;
+      } else if (ch == "]") {
+        current.push(tokenStart == cursor ? null : encodedTable.substring(tokenStart, cursor));
+        const completed = current;
+        const parent = stack.pop();
+        if (parent != null) {
+          parent.push(completed);
+          current = parent;
+        }
+        cursor = tokenStart = cursor + 1;
+      } else if (ch == ";") {
+        if (encodedTable[cursor - 1] != "]") {
+          current.push(tokenStart == cursor ? null : encodedTable.substring(tokenStart, cursor));
+        }
+        cursor = tokenStart = cursor + 1;
+      } else {
+        cursor++;
+      }
+    }
+    return current;
+  },
+  get(entries) {
+    if (typeof entries == "string") return entries;
+    const firstType = typeof entries[0];
+    if (firstType == "number") {
+      for (let count = 1; count < entries.length; count++) {
+        if (typeof entries[count] != "number") {
+          console.log(entries);
+          throw "e";
+        }
+      }
+      return localizationTable.lookupLocalizedText(entries) ?? "";
+    }
+    const tupleEntries = entries;
+    let containerString = localizationTable.get(tupleEntries[0]);
+    for (let count = 1; count < tupleEntries.length; count++) {
+      const resolvedArg = localizationTable.get(tupleEntries[count]);
+      const placeholderIndex = containerString.indexOf("VAR" + (count - 1));
+      containerString = containerString.slice(0, placeholderIndex) + resolvedArg + containerString.slice(placeholderIndex + 4);
+    }
+    return containerString;
+  },
+  lookupLocalizedText(requestObject) {
+    const serializedData = JSON.stringify(requestObject);
+    if (localizationTable.gO[serializedData] != null) return localizationTable.gO[serializedData];
+    const fallbackCandidate = localizationTable.getLanguageTableAtIndex(0);
+    const primaryCandidate = localizationTable.getLanguageTableAtIndex(localizationTable.NO);
+    let resolved = localizationTable.resolveLocalizedTextAtKeyPath(requestObject, primaryCandidate);
+    if (resolved == null) {
+      resolved = localizationTable.resolveLocalizedTextAtKeyPath(requestObject, fallbackCandidate);
+    }
+    return resolved;
+  },
+  resolveLocalizedTextAtKeyPath(items, entries) {
+    let current = entries;
+    for (let idx = 0; idx < items.length; idx++) {
+      if (!Array.isArray(current)) return null;
+      current = current[items[idx]];
+      if (current == null) return null;
+      if (typeof current == "string") break;
+    }
+    if (Array.isArray(current)) current = current[0];
+    if (typeof current != "string") return null;
+    return current.split("::")[0];
+  },
+  getNormalizedNavigatorLanguages() {
+    const languages = Array.from(navigator.languages);
+    for (let item = 0; item < languages.length; item++) {
+      if (languages[item] == "zh-HK" || languages[item] == "zh-TW" || languages[item] == "zh-MO") {
+        languages[item] = "zh-CHT";
+      }
+    }
+    return languages;
+  },
+  getSortedLanguages() {
+    const preferredLangs = localizationTable.getNormalizedNavigatorLanguages();
+    const compareLanguages = (leftLang, rightLang) => {
+      const leftCode = leftLang.code;
+      const rightCode = rightLang.code;
+      if (leftCode == "en") return -1;
+      if (rightCode == "en") return 1;
+      const leftPreferred = preferredLangs.indexOf(leftCode) != -1;
+      const rightPreferred = preferredLangs.indexOf(rightCode) != -1;
+      if (leftPreferred && rightPreferred) return leftCode > rightCode ? 1 : -1;
+      if (leftPreferred) return -1;
+      if (rightPreferred) return 1;
+      return leftCode > rightCode ? 1 : -1;
+    };
+    const languageList = LNG.langs.slice(0);
+    languageList.sort(compareLanguages);
+    return languageList;
+  },
+  setLanguage(languageIndex, onLoaded) {
+    localizationTable.NO = languageIndex;
+    if (LNG.tables[languageIndex]) {
+      onLoaded();
+    } else {
+      const request = new XMLHttpRequest();
+      const langFile = languageIndex === 0 ? "en.js" : languageIndex + ".js";
+      request.open("GET", "code/lang/" + langFile);
+      request.onreadystatechange = function() {
+        LNG.tables[languageIndex] = request.responseText;
+        onLoaded();
+      };
+      request.send();
+    }
+  },
+  loadLanguageTableByCode(languageCode, onLoaded) {
+    let code = languageCode;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let foundLanguage = false;
+      for (let item = 0; item < LNG.langs.length; item++) {
+        if (LNG.langs[item].code == code) {
+          localizationTable.setLanguage(item, onLoaded);
+          foundLanguage = true;
+        }
+      }
+      if (foundLanguage) break;
+      code = code.split("-")[0];
+    }
+  },
+  getCurrentLanguageCode() {
+    return LNG.langs[localizationTable.NO].code;
+  },
+  afc(entries) {
+    for (let idx = 0; idx < entries.length; idx += 2) {
+      const value = entries[idx + 1];
+      if (typeof value == "string" && value.indexOf(">") == -1) {
+        localizationTable.gO[JSON.stringify(entries[idx])] = value;
+      }
+    }
+  },
+  findLanguageIndexByCode(languageCode) {
+    let result = -1;
+    const langs = LNG.langs;
+    for (let idx = 0; idx < langs.length; idx++) {
+      if (langs[idx].code == languageCode) result = idx;
+    }
+    return result;
+  }
+};
+
+// src/core/key-code-helper.ts
+var SPECIAL_KEY_CODES = {
+  "+": "NumpadAdd",
+  "-": "NumpadSubtract",
+  ".": "Period",
+  ";": "Semicolon"
+};
+var _keyCodeHelper = class _keyCodeHelper {
+  static L9() {
+    return navigator.userAgent.toLowerCase().indexOf("mac") != -1;
+  }
+  constructor(enableKernel) {
+    this.FA = {};
+    this.afS = false;
+    this.K6 = 0;
+    this.lastKeyDownCode = "";
+    this.lastKeyDownRepeat = false;
+    this.cK();
+    if (enableKernel != true) window.__kb = this;
+  }
+  cK() {
+    const keyboard = navigator.keyboard;
+    if (keyboard && window.top == window.self) {
+      keyboard.getLayoutMap().then(function(layoutMap) {
+        _keyCodeHelper.xJ = layoutMap;
+      });
+    }
+  }
+  ae3(capsLockState) {
+    this.afS = capsLockState;
+  }
+  aHG() {
+    return this.afS;
+  }
+  a9Q(eventModifiers) {
+    const modifierPairs = [
+      ["shiftKey", _keyCodeHelper.fr],
+      ["altKey", _keyCodeHelper.gq],
+      ["ctrlKey", _keyCodeHelper.eO]
+    ];
+    for (let pairIndex = 0; pairIndex < modifierPairs.length; pairIndex++) {
+      const [modifierName, modifierConfig] = modifierPairs[pairIndex];
+      const pressedFlag = eventModifiers[modifierName];
+      const targetGroup = this.q(modifierConfig);
+      if (!pressedFlag && targetGroup) {
+        for (let index = 0; index < modifierConfig.Ll.length; index++) {
+          this.RT(modifierConfig.Ll[index]);
+        }
+      }
+    }
+  }
+  LL(keyCode, isRepeat = false) {
+    this.lastKeyDownCode = keyCode;
+    this.lastKeyDownRepeat = isRepeat;
+    if (!this.FA[keyCode]) {
+      this.FA[keyCode] = true;
+      this.K6++;
+    }
+  }
+  RT(keyCode) {
+    if (this.FA[keyCode]) {
+      delete this.FA[keyCode];
+      this.K6--;
+    }
+    if (this.K6 <= 0 || _keyCodeHelper.NC(keyCode, _keyCodeHelper.ap4)) this.reset();
+  }
+  q(descriptor) {
+    for (let keyGroupIndex = 0; keyGroupIndex < descriptor.Ll.length; keyGroupIndex++) {
+      if (this.FA[descriptor.Ll[keyGroupIndex]]) return true;
+    }
+    return false;
+  }
+  reset() {
+    this.FA = {};
+    this.K6 = 0;
+    this.lastKeyDownCode = "";
+    this.lastKeyDownRepeat = false;
+  }
+  e5(rotationRadians) {
+    const movementMagnitude = this.q(_keyCodeHelper.fr) ? 10 : 1;
+    let horizontalDelta = 0;
+    let verticalDelta = 0;
+    if (this.q(_keyCodeHelper.HA)) horizontalDelta = -movementMagnitude;
+    else if (this.q(_keyCodeHelper.vV)) horizontalDelta = movementMagnitude;
+    else if (this.q(_keyCodeHelper.If)) verticalDelta = -movementMagnitude;
+    else if (this.q(_keyCodeHelper.Dv)) verticalDelta = movementMagnitude;
+    let movementVector = new pointVector(horizontalDelta, verticalDelta);
+    if (rotationRadians != null) {
+      const rotationTransform = new matrixTransform();
+      rotationTransform.rotate(rotationRadians);
+      movementVector = rotationTransform.transformPoint(movementVector);
+      if (Math.abs(movementVector.x) < Math.abs(movementVector.y)) movementVector.x = 0;
+      else movementVector.y = 0;
+      movementVector.x = Math.round(movementVector.x);
+      movementVector.y = Math.round(movementVector.y);
+    }
+    return movementVector;
+  }
+  zw() {
+    const digitKeys = _keyCodeHelper.Fr;
+    for (let digitIndex = 0; digitIndex < 10; digitIndex++) {
+      if (this.q(digitKeys[digitIndex])) return digitIndex;
+    }
+    return -1;
+  }
+  static NC(keyCode, descriptor) {
+    return descriptor.Ll.indexOf(keyCode) != -1;
+  }
+  static ai_(event, descriptor) {
+    return _keyCodeHelper.NC(_keyCodeHelper.DR(event), descriptor);
+  }
+  static aby(event) {
+    const codeValue = event.code;
+    if (codeValue == "") return false;
+    const isKeyMatch = _keyCodeHelper.NC;
+    if (event.altKey && !event.shiftKey && !event.ctrlKey) {
+      const excludedAltKeys = _keyCodeHelper.Fr.concat([
+        _keyCodeHelper.$s,
+        _keyCodeHelper.RK,
+        _keyCodeHelper.$S,
+        _keyCodeHelper.Xl
+      ]);
+      for (let idx = 0; idx < excludedAltKeys.length; idx++) {
+        if (isKeyMatch(codeValue, excludedAltKeys[idx])) return false;
+      }
+    }
+    if (codeValue == "KeyQ" && event.metaKey) return false;
+    if (codeValue == "KeyH" && event.metaKey && event.altKey) return false;
+    return _keyCodeHelper.aK1.indexOf(codeValue) == -1 || Boolean(event.shiftKey) && (codeValue == "F5" || codeValue == "F6");
+  }
+  static aA0(event) {
+    if (event.ctrlKey && (_keyCodeHelper.NC(event.code, _keyCodeHelper.$s) || _keyCodeHelper.NC(event.code, _keyCodeHelper.RK))) {
+      event.preventDefault();
+    }
+  }
+  static Te(target) {
+    target.addEventListener("keydown", _keyCodeHelper.aA0, false);
+  }
+  static fo(entries) {
+    if (typeof entries == "string") return entries;
+    const isMacPlatform = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+    if (entries == null) return "";
+    const keyLabels = [];
+    for (let keyIndex = 0; keyIndex < entries.length; keyIndex++) {
+      const entry = entries[keyIndex];
+      let keyLabel;
+      if (typeof entry == "string") {
+        keyLabel = entry;
+      } else if (isMacPlatform && entry.ih) {
+        keyLabel = entry.ih;
+      } else {
+        keyLabel = entry.VM ?? "";
+      }
+      keyLabels.push(keyLabel);
+    }
+    if (isMacPlatform || keyLabels.length == 1) return keyLabels.join(" ");
+    const popValue = keyLabels.pop();
+    return keyLabels.join("+") + " + " + popValue;
+  }
+  static DR(event) {
+    if (_keyCodeHelper.xJ == null && window.__kb) window.__kb.cK();
+    let keyCode = event.code;
+    const keyMap = _keyCodeHelper.xJ;
+    const mappedLayoutChar = keyMap ? keyMap.get(keyCode) : void 0;
+    if (mappedLayoutChar) {
+      const lowerChar = mappedLayoutChar.toLowerCase();
+      const characterCode2 = lowerChar.charCodeAt(0);
+      if (97 <= characterCode2 && characterCode2 <= 122) {
+        keyCode = "Key" + lowerChar.toUpperCase();
+      } else if (SPECIAL_KEY_CODES[lowerChar]) {
+        keyCode = SPECIAL_KEY_CODES[lowerChar];
+      }
+      return keyCode;
+    }
+    const lowerKey = event.key.toLowerCase();
+    const characterCode = lowerKey.charCodeAt(0);
+    if (lowerKey.length == 1) {
+      if (97 <= characterCode && characterCode <= 122) {
+        keyCode = "Key" + lowerKey.toUpperCase();
+      } else if (SPECIAL_KEY_CODES[lowerKey]) {
+        keyCode = SPECIAL_KEY_CODES[lowerKey];
+      }
+    }
+    if (lowerKey == "control" && keyCode != "") keyCode = "ControlLeft";
+    return keyCode;
+  }
+  static aia(bias, digit) {
+    let result = 0;
+    let adjustedBias = bias;
+    if (Date.now() - _keyCodeHelper.ab7 > 1e3) {
+      result = digit == 0 ? 100 : digit * 10;
+    } else {
+      if (adjustedBias % 10 != 0) adjustedBias *= 10;
+      result = (adjustedBias + digit) % 100;
+    }
+    _keyCodeHelper.ab7 = Date.now();
+    return result;
+  }
+};
+_keyCodeHelper.xJ = null;
+_keyCodeHelper.ab7 = 0;
+_keyCodeHelper.aK1 = "ZoomToggle BrightnessDown BrightnessUp AudioVolumeMute AudioVolumeDown AudioVolumeUp LaunchApplication1 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Enter Shift Escape KeyV".split(
+  " "
+);
+_keyCodeHelper.aCy = { nm: "No Touch", Ll: ["NoTouch"] };
+_keyCodeHelper.eF = { VM: "Enter", Ll: ["Enter", "NumpadEnter"] };
+_keyCodeHelper.a3s = { VM: "Enter", Ll: ["NumpadEnter"] };
+_keyCodeHelper.fr = { VM: "Shift", ih: "⇧", Ll: ["ShiftLeft", "ShiftRight"] };
+_keyCodeHelper.ap4 = { VM: "Meta", Ll: ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] };
+_keyCodeHelper.eO = {
+  VM: "Ctrl",
+  ih: "⌘",
+  Ll: _keyCodeHelper.L9() ? ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] : ["ControlLeft", "ControlRight"]
+};
+_keyCodeHelper.gq = { VM: "Alt", ih: "⌥", Ll: ["AltLeft", "AltRight"] };
+_keyCodeHelper.aBl = {
+  VM: "CtrlOrAlt",
+  Ll: _keyCodeHelper.eO.Ll.concat(_keyCodeHelper.gq.Ll)
+};
+_keyCodeHelper.LP = { VM: "Escape", Ll: ["Escape"] };
+_keyCodeHelper.CO = { VM: "Space", Ll: ["Space"] };
+_keyCodeHelper.pR = { VM: "Tab", Ll: ["Tab"] };
+_keyCodeHelper.ve = { VM: "Home", Ll: ["Home"] };
+_keyCodeHelper.aIr = { VM: "End", Ll: ["End"] };
+_keyCodeHelper.HA = { VM: "Left", Ll: ["ArrowLeft"] };
+_keyCodeHelper.If = { VM: "Up", Ll: ["ArrowUp"] };
+_keyCodeHelper.vV = { VM: "Right", Ll: ["ArrowRight"] };
+_keyCodeHelper.Dv = { VM: "Down", Ll: ["ArrowDown"] };
+_keyCodeHelper.$s = { VM: "+", Ll: ["NumpadAdd", "Equal"] };
+_keyCodeHelper.RK = { VM: "-", Ll: ["NumpadSubtract", "Minus"] };
+_keyCodeHelper.XB = { VM: ";", Ll: ["Semicolon"] };
+_keyCodeHelper.aod = { VM: "Dead", Ll: ["Dead"] };
+_keyCodeHelper.aCg = { VM: "=", Ll: ["Equal"] };
+_keyCodeHelper.lH = { VM: "Backspace", Ll: ["Backspace"] };
+_keyCodeHelper.t1 = { VM: "Delete", Ll: ["Delete"] };
+_keyCodeHelper.ash = { VM: "Backslash", Ll: ["Backslash", "IntlBackslash"] };
+_keyCodeHelper.abF = { VM: "Slash", Ll: ["NumpadDivide", "Slash"] };
+_keyCodeHelper.aEQ = { VM: "Backquote", Ll: ["Backquote"] };
+_keyCodeHelper.$S = { VM: "[", Ll: ["BracketLeft"] };
+_keyCodeHelper.Xl = { VM: "]", Ll: ["BracketRight"] };
+_keyCodeHelper.kT = { VM: ".", Ll: ["Period"] };
+_keyCodeHelper.y1 = { VM: ",", Ll: ["Comma"] };
+_keyCodeHelper.o$ = { VM: "'", Ll: ["Quote"] };
+_keyCodeHelper.m = { VM: "A", Ll: ["KeyA"] };
+_keyCodeHelper.Xr = { VM: "B", Ll: ["KeyB"] };
+_keyCodeHelper.ia = { VM: "C", Ll: ["KeyC"] };
+_keyCodeHelper.HN = { VM: "D", Ll: ["KeyD"] };
+_keyCodeHelper.E = { VM: "E", Ll: ["KeyE"] };
+_keyCodeHelper.dx = { VM: "F", Ll: ["KeyF"] };
+_keyCodeHelper.ib = { VM: "G", Ll: ["KeyG"] };
+_keyCodeHelper.Kb = { VM: "H", Ll: ["KeyH"] };
+_keyCodeHelper.xs = { VM: "I", Ll: ["KeyI"] };
+_keyCodeHelper.Rd = { VM: "J", Ll: ["KeyJ"] };
+_keyCodeHelper.oT = { VM: "K", Ll: ["KeyK"] };
+_keyCodeHelper.yn = { VM: "L", Ll: ["KeyL"] };
+_keyCodeHelper.nV = { VM: "M", Ll: ["KeyM"] };
+_keyCodeHelper._u = { VM: "N", Ll: ["KeyN"] };
+_keyCodeHelper.Sz = { VM: "O", Ll: ["KeyO"] };
+_keyCodeHelper.Jx = { VM: "P", Ll: ["KeyP"] };
+_keyCodeHelper.qL = { VM: "Q", Ll: ["KeyQ"] };
+_keyCodeHelper.J_ = { VM: "R", Ll: ["KeyR"] };
+_keyCodeHelper.ub = { VM: "S", Ll: ["KeyS"] };
+_keyCodeHelper.e1 = { VM: "T", Ll: ["KeyT"] };
+_keyCodeHelper.U7 = { VM: "U", Ll: ["KeyU"] };
+_keyCodeHelper.Qf = { VM: "V", Ll: ["KeyV"] };
+_keyCodeHelper.a45 = { VM: "W", Ll: ["KeyW"] };
+_keyCodeHelper.wH = { VM: "X", Ll: ["KeyX"] };
+_keyCodeHelper.$b = { VM: "Y", Ll: ["KeyY"] };
+_keyCodeHelper.zZ = { VM: "Z", Ll: ["KeyZ"] };
+_keyCodeHelper.zz = { VM: "0", Ll: ["Numpad0", "Digit0"] };
+_keyCodeHelper.cb = { VM: "1", Ll: ["Numpad1", "Digit1"] };
+_keyCodeHelper.aoZ = { VM: "2", Ll: ["Numpad2", "Digit2"] };
+_keyCodeHelper.ahk = { VM: "3", Ll: ["Numpad3", "Digit3"] };
+_keyCodeHelper.ano = { VM: "4", Ll: ["Numpad4", "Digit4"] };
+_keyCodeHelper.aOS = { VM: "5", Ll: ["Numpad5", "Digit5"] };
+_keyCodeHelper.a75 = { VM: "6", Ll: ["Numpad6", "Digit6"] };
+_keyCodeHelper.Z1 = { VM: "7", Ll: ["Numpad7", "Digit7"] };
+_keyCodeHelper.arl = { VM: "8", Ll: ["Numpad8", "Digit8"] };
+_keyCodeHelper.adY = { VM: "9", Ll: ["Numpad9", "Digit9"] };
+_keyCodeHelper.Fr = [
+  _keyCodeHelper.zz,
+  _keyCodeHelper.cb,
+  _keyCodeHelper.aoZ,
+  _keyCodeHelper.ahk,
+  _keyCodeHelper.ano,
+  _keyCodeHelper.aOS,
+  _keyCodeHelper.a75,
+  _keyCodeHelper.Z1,
+  _keyCodeHelper.arl,
+  _keyCodeHelper.adY
+];
+_keyCodeHelper.a8E = { VM: "F1", Ll: ["F1"] };
+_keyCodeHelper.a61 = { VM: "F2", Ll: ["F2"] };
+_keyCodeHelper.aHC = { VM: "F3", Ll: ["F3"] };
+_keyCodeHelper.a9p = { VM: "FF", Ll: ["F4"] };
+_keyCodeHelper.a6X = { VM: "F5", Ll: ["F5"] };
+_keyCodeHelper.ahL = { VM: "F6", Ll: ["F6"] };
+_keyCodeHelper.aJZ = { VM: "F7", Ll: ["F7"] };
+_keyCodeHelper.a5W = { VM: "F8", Ll: ["F8"] };
+_keyCodeHelper.afQ = { VM: "F9", Ll: ["F9"] };
+_keyCodeHelper.aiw = { VM: "F10", Ll: ["F10"] };
+_keyCodeHelper.aL_ = { VM: "F11", Ll: ["F11"] };
+_keyCodeHelper.ask = { VM: "F12", Ll: ["F12"] };
+var keyCodeHelper = _keyCodeHelper;
+if (keyCodeHelper.L9()) {
+  keyCodeHelper.aK1.push("ControlLeft", "ControlRight");
+}
+
+// src/core/bundled-font-previews.ts
+var BUNDLED_FONT_PREVIEWS = {
+  "DejaVuSans": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACeklEQVR4AeyZTUhVQRTHb1ERFBVB7Sr6WNSiTVHQIqhFFBUV7SqiL6JViwiKCPpANy7c6EZxo+IXrgRRcCGKuhHUpQouBEUXKoriQvz+/eUJ18fce99irsLzyPnNmTkznIfn78y7dzwY2E9eV8AEzmt5g8AENoHzvAJ7++v18vEbUAupmO3gVMqaU9JrrLoNy/ASjoN3M4G9lzTnhB8yK7/jj8Jr8G4msPeS5pTwEKvegY7oMvw0vAeXXSRYCN0wD3PQB08h0UzgxBKlsuARWc9CFaxCHdyBq5BtTwh8hQUoh1a4As3wCmJtvwocW5RdmNTxvMLnNICsWg24dnEj8dMgoX/g34AEHsEXgU4DnNtMYHdd0oyeIfkL0E7UcUs3GKAZgo+QrckUsTUI2wyDUjgHlyDSspNFLrQJbxXQDlTddTyHk2os8R+Gg5n+Y3wHTMA66NWqBC+7rCYKfVDUnMXTqYB2qTLfovkXQg9TDINPakLoWG5hrO/qSrz+QO7j/4DsmJooTOCoyqQTv0na6yD7RfM3xBf6smc0+s7Fbd00FtCpgQfwG+qhE/REjYs3Ezi+Pr5n9XClnHdpDjh4S+wwaJfiggs0R0BHM26H6djeEXANTGBXVdKJSSgJN0b6HnBZE8El2H6aHqevsV6HTtCX6Q9DO/+eBkmYwEkV8jf/nFSnIO7eeZF5vd/ewOso1/fuN/rnYRC6YBY+w09INBM4sUTeFui99z/ZKiDO9G6rdSczi3TTpYuRdsZ6PdKtlu6w2xhrnYSn67Ysgd2LLOqlAjp+9dQ8mpCtn3mtCx/jElNXm/qnRDHzkzAMWmcCU4h9a7aD81z6TQAAAP//2ofCeAAAAAZJREFUAwCPLFopMOlfNQAAAABJRU5ErkJggg==",
+  "DejaVuSans-Bold": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAAClElEQVR4AeyYOWgVURSGR0VQUSxcEBfEQgSttFALUQvRQhRR3MAdCysXtBJEBTtRBAsRFFuXwsINBRHRIimSkCakDCQhISQQSJOEbN//mBNuXmbee8mbSfFywv/dc+6ZO/eRc7h37szCyP9qOgNe4JoubxR5gb3ANZ6Buf/36vnJ8YBv+LnJV3BuqU2ceAvR3RDqCJ01kIu8wLmkNXXS6wlXFhG7ALnIC5xLWhMnXUD0IpgazMGGcbqTuoz3HP5BJwxDO/yFw1BWXuCyKcpswAFm2gTSCE24anfS3wHFukTgDuyD9bAYNsJ++Al3oaTma4FLJiWniyqWTf0ZpxX+gEmr1XyzvTjv4CYchXPwBHRIw0TyN8hJwwuclpls40uZ7jSY3seOWXVVYD2P5Rtnca7BS/gOH+ABaMvGREtotDNgkuUFTs5L1tGTTLgcpAGaryB9pNF2jYnW0hyCUNvoPIU66IIx0OrVFo1b0NZCm9J4gVMSk3E43J67mfs+PILb0AOmcJwKp3fme1zcA+ugGXTA6sOaVpiTZL3ASVnJNqZnZHjiVeEe8hOGDk90C9JKt4KdILISpA4avUPrMHYQvwkqkhe4ojRVNej8DO7WM/VUPH5zbGX0StUmB1aDVjSmvLzA5XNU7YirwQSv8PU+XEx42LrCGKlFTcwx7AvQtq4Dlq1yQqXlBS6dn2qv7mKC7WAKC2kxWR22ZIVOxVq9b+nYVqw63aKvbb0f+xsqkm6saKAPmlUGlnHX45jw9YbQFP2gZ+NkV9Efgr2gQ9YX7Gs4A/ro8QarceIXfqqKCpw6zi/MLgP/uU3bqtBHCb3iEJqmQSIaYzTSl/Rp8hnOcbgBn2AUtBPYWC8wCZm38hVc46WfAAAA//+b0nJxAAAABklEQVQDAMXJWylycsRmAAAAAElFTkSuQmCC",
+  "DejaVuSansMono": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACbUlEQVR4AeyYy6tNURzHNwMRAylGJl6JPCYoJCmUPP8BMwMDA0wllDKQqQmSCX8BeRVhQil5TMijGBggirwG934+t33OPe171t2d7jr31r6/2++zfr+91jpr3fP7nrX22ntqEX+NzkAI3Gh5iyIEDoEbnoGJ/3rv+BcG4Apkt1jB2VPa04Ar6L0AvsEumAJZLQTOms6eB9tdfuIUfg5shKwWAmdNZ8+DKfALPnUVtD0WFWZwfRRuwCf4DtfhANSu+BCYLE2QzWXe9XAbvsBT2AdVm0/FWZgNN+EyzIMLoNC4tE1WgdMZGb+W1mpVYGfVLyFYCp32lYtFsAFctUfwa+Ec7IB1kLQQOJmavjco8F9meQjaHQvwsIVrmwewD+2r4eBWGS4rfVcXAndNS98rpzPDdngAv0F7RPEH9kLVXNXXqHwL/8HHKlc8YTHLIkUInMpMf+u3Mbwiy0liOYb3XuxJ2hM1l0PmdvyMaDl4//UHsIX4EGijHrRCYFM0/rg9O+smihMdeKBSk85t+jjt/2AznAZP0/fxn0Gzv74rozZ2/URUjjUDrjhX4UcGMu5kIXWaj096WUzhPdjHI8K2bS0jt+syHOlC4JE56XeNp14fkXzkqc71noo34Ol4Gl57TbES1kDL9hMchFoLgWtTlL1Da3tunYKrEyj8TCq9z+IK780/Ce6BW7MvO3xvfZ7rWguBa1OUvYMr0leTdxMjX6Tedu+7hMUritVwCX6BfhX+DNjvMT5pFYGT/aIhXwZcfZ6afySGfE697a5YwiFz6z5MtBM8lL3Eu5Lt94Q4aSFwMjXNaAiBm6Fj8lsMAgAA//8BakGaAAAABklEQVQDAJeGVindHrf/AAAAAElFTkSuQmCC",
+  "DejaVuSansMono-Bold": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACY0lEQVR4AeyYzatNURTAj8+UyEdmPooSkRIjpcjHQMl/QCkTGZAyMaFMGDGQASX+BMUAEaFMTCRKijKlyGfx3vv9Xme/Tqe7z+11z32vzlu39dtr7b3X2ae71l373H1mF/HpdAQiwZ1Ob1FEgiPBHY/A9H69I9x+tMI67FYlKrjVcE56sX21K/bW+gN3I8EDh3CgBfaXV38vdSS4DEQX1Ca+xApQrtnAHqgX3VLGzsB9+AR/4SPcge3QKPXFGp1jstUIpOr9wqq3QDGZWzUqbMa+CG7nq9HzYQ0chJegjeotMzXBvaMxtaMmzDs+p3kLX0FJ49ryn+YmHIC14I/gONo/Z+bvFHZWdMhOxsTQIjCPlXeD8sIGrEZUUX8OO3+UiQcwB7aAP4jXaGWDTY5IcC4ywx3fwfILQDGBaitZvYsmzWEW62nuwm94D0/gMZhoVLHKJkckOBeZ4Y5Xt+Gn3Mrt9gJasUp3apTcQ7s9z0X/gndgkr+hlYU2OSLBucgMd7ya4F53SvMrmUwvP9zCF9HfCFb5Z3RfiQT3DVHrDotZMR1vzmLPqvAQW0nP4WV2SqzckdJ2W2589pZ+8S46BWIKtdWZCis9d9Ptn5WGR6Xl2B/Af9Go4hCNR6PDaM/EbuWYzZJu1OwVs21GIFXnPxZ120VNSEqwA/r9xDgNyhIaX254ZjZvb+j3FR37OoVDqxF4xWrn4ST8gaqYcOcknYuv4OAbrhtoE3wCvQ0ugX6X0VmpJTjrFxPtReA6S52Dq1CXHww4J5576Y7LI9pj4Dbtdfrdpq9fJJhAzFiJCu546scAAAD//+J/1J4AAAAGSURBVAMAl6dRKavQDe8AAAAASUVORK5CYII=",
+  "DejaVuSansMono-Oblique": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACaUlEQVR4AeyYzatNURiHD4koZWDmo5SPEgOJTCRGBkqJQlLyDxiI8m0gKSOZmSmEFCmRhJmvfEyUIoRESinJt+epu7TvPWetwWnv273nvrffs9+197vPWve8v7P2XnuPbsVfT1cgDO5pe1utMDgM7vEKDI2vd45/4y88g1oVM7jWcnbV2Vw+tQ4+wzSoVWFwreXsqrO9fEpzjxHHwySoTWFwbaXsqqM5fGo9aO4roprqZgBT2N8NN+A9fIHbsBaKCoOL5Wk8uY8RvsFx+ASq02V6K4kd8BNOwU1YAudhGWQ1Ug3OFmQQE7MZawOcAM39SFSdZvA1EpNhJWyH1TAf1CY3OcLgXGWaP+7s/c0wR0Elg70cu1/lLjvOXsJ/vaD1A8ZBVmFwtjSNJpy9GxnhNLwB9cENdLpEr+D4RXgO38FHql/EsfASsgqDs6VpNLGL3keB9T9AlJ1EjRs4g733uriaSf4sbIHlcATUEzc5HCCXi+PNVGAW3W4G5f1zP42EplfvwTPIaeQl4jxwJe2sv0U7/RAe0s4qDM6WprGEJmmks9BY5R6jToekRX2Nk30xBX8ka9jx+Tk9XrHbrjC4vSZNHvEy6+y9wyDOQkI/eR+eyBEhtFyEGZeyGQNqIZvrMAEeQFFhcLE8tSfTvfdwpue0kk4LrSuc9xa2wTt4CvfhKqjHbkqEwaXq1Juz1j7aaPLlTNcuog6S+wrKlyCLaRwCjb1AXADelz3vDO2iHLRyQjQbrMAf+tYoZ6+rZXbb5KXXFfXrSsZXk3vYXwW+t3bV7KOR5z3iWFFhcLE8wz8ZBg9/D4vf4B8AAAD//wwE89QAAAAGSURBVAMAdC9dKSyJ5g0AAAAASUVORK5CYII=",
+  "DejaVuSansMono-BoldOblique": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACcklEQVR4AeyYy6sOYRzHX5eQBUKJhY3IwqUUW/IXsBLFhoXcLyFJIf+ASywssLCwUewlNorcLUQWNiLJPSKXz+c0T2eaeWcWp5lznPf83r6f3++Z3zPzzDu/3/vMPPOO7sSnpzMQBe7p8nY6UeAocI9nYOgvbx5f4Q/8zViDb0wxgxtL5YAHOsiRoyBpWmo04aPATWRx4GPM4tD1oD5pIApMEnpFu7mQMfAcboCaqikwh+3DcB1ew3e4B8eh9gcRM5gMDZGmcN5toE5iLBquM11TYCfbx2AlzIQJsAQOQfph0CxrpBa4nInBj2zmlBbqI/4C/ADVbUZap+10LoOJ4Iy+jFcLMRYdV5YHlqMRaTsD4znBLlDnMd+grsDO9LPs8xYWw2x4D0n5RVqK9fkocF8aBt1s4IwzQJ3WQCpw8RbtQuwc/V/hFdwGb8tb8Mq4z2XbJaLApZS0HjDn+3JneUnbd2AXXDQ7+Vv0JAIurDbhvZ1/wD+Bm/AT1FNNFZ6sqi/i7WRgNcPOhSpNpmMsqHWY+aA2YlxhL8KvhXGgHmiqiAJXZaa9+IFs6Ft4n52JrWwnWUjbPm/14kzWy15NRhQ4S8T/4JbzJZaCOqPJkV6TDKXn8Bc3MlyUraDtrXwPPul+anTzMYO7ZaW92P5s6Hf4K5BXvsDpOXwpt4MFdnFlge9k8d/4x1CpKHBlahrvcJF0l1GPgoumX/i8HrJhn7yhrR5h/EPDlfZV2jtgAfjK5H7eqovj0N2vQoH7O6LVeAZ8DTrCqHINX9QzAvbJC9pJPmP9k2MVgVPwGS6C+53A1yoKXJue4d8ZBR7+Nay9gn8AAAD//7FyGowAAAAGSURBVAMAN11WKRGpdCsAAAAASUVORK5CYII=",
+  "LiberationSans": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACbUlEQVR4AeyZS0gVURjHL72gqEUQRbte0KagiAgKohdBREFFtCgKikpXPhB0JYroQnStiIK6EN0IogsXgoIggroQ3Ak+FoLgA0URxOfvDw6M986MXJiDMnzy/53vPGbOeL//PXPG8VTKfhKdATM40famUmawGZzwDBz/x7vKr/AC7kHsshUce0qznrCSM/oPOEuMVWZwrOnMerKLnPEdOuAKfIJYZQbHms6sJ/vJGeehGKbgL4TpNAOvoQBy4AkcKTP4yBQ5PSCX2UdgFlrhDdyGdD2gYwa64QdUwTD0QaSHkYOcnFSdhM/1lF9CD1YNRKmRYg+CVnEb/ZJu44+oKGrv1or+SjtUZnBoapwP6Da7zlU88+aoa4X+IaY/bD2n7xVsgLRL0QySviSKgZjBgWlx3nmZK3yDFvBMo5qqp9Dq/Ej0a5HGFugc7ddl1L2Vfol6qMzg0NQ4HfjF7OfgJQz4KKEu/VPhQ8ZP0y6Ed/AY9AROiJYZHJ0fV6O6PS8z+QL4pT14ko63cBOkZxT/oRb05KyXIu+paxUTomUGR+fHxahW7V0mrgaZlc5n+iXvFnxfDegEv7Qn+9uBdTM4MC1OO7V6d7iC9l9ChiboGYXfcAZWQbql4oAbxDzQPBeIoTKDQ1PjZEDvnfW2qofZ5yFMTQxcgw+gY2W6+rRfD9IniohDoP3ce6KmeVhm8OF8uG5d5wJ6SVFBjFI7g+WgP4fWiA/hC8jsUuIdkLn6suRT74VApRkceIx1xpeBcabSw9EYMUorDOq4LqK0TSFza4j6x8QmUVqiqAN9IQiZMoMzc5KoHjM4UXZmfph9AAAA///0LZ4BAAAABklEQVQDANebVilS9N/hAAAAAElFTkSuQmCC",
+  "LiberationSans-Bold": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACjklEQVR4AeyYy8sPURjHB5EsJJdSrtmRUCzYuCyQBRYS5bawkEtKNrLBAillIbFhoSiUy0pssFFkh/IPsEAiG3c+n945Ne9vmnf61Yy3pkffz3mec+Y48/6eZ845c2ZkFv86HYFIcKfTm2WR4EhwxyMwvD9vFrdfmbMA27hiBjce0r4GvETvRzlPsKOhUUWCGw1nX4NNofdqUD8pJsA6aFSR4EbD2ddg2+g9Ct7BNVDbLSpwdvtAHOb6PlgMtYoE14aotQ4pmXe5w21QGynGQ6+W0PAWHsJZuAAv4CoMmcMhL/Kfu6rh/l1z+QPSDLyO/wC+whjYDEWNoHIHXNJfYjfBQfgNO2AvVCoSXBmaVi/szEf/gH0KP+AeqDSz9WUyxWU4AXvA2X4e+wrUcosqIsFVkWmv3Rnp/usdnL1/deAWKI9N03VyfAiO4zvLF2L1ZSK+mmpRRSS4KjLtta9g6Bmg1lA8zjmCTUoPgPVxFO63zvSL+Mdy0hhUqxUJro5NW1eKS7B7sQmXZYUb7ir4h/DTfr0U3xVAnuPXKhJcG6JGO4xltPQS5V66inoR91maMhPvcqw/zwK+wTNQ0ygWQa0iwbUharTDBkZLxyCX27Q8J3uO6370wGRppn+yAj4cB7CehT1a+WJGNZtJ4XkaU1YkuByTNlvS0uuLk58oe+/1hYb7oDwCmTjPvB9tAN+ePQv/wV8PajbFLyi+mFEdUCR4IA7/o3Tf9EXJZXg/N/QciynpFC328Tv1JPw3MAe2gC9iW7FrwVk/H3sUdoMPDWawehI8+GLUGo2Ax6GTjOgRJx2JqJbkPmsfeZ9f9SPITfwzcAM+g3pNcRquwHcoKRJcCkm3GiLB3cpn6df8AwAA///oPx04AAAABklEQVQDAC+6XCnSRiX0AAAAAElFTkSuQmCC",
+  "LiberationSans-Italic": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACd0lEQVR4AeyYTahNURTHD0ZCKUVJiTBRJJ+lpMzEEBEiIyXKQFFE+UiKgfIVRSllSEYGmFHks0RSSJKUQr3B6/V+v7rndd89Z7/Be+fcXuet2/+31z5rn7PPvWvdvc/eZ3wWn0ZHIBLc6PRmWSQ4EtzwCIyen7eSr7IWJkFlihFcWShH1NFqrn4Kj2AdVKZIcGWhHHZHE7jyMjyAHlgKlSkSXFkoh93RPq5cCIfhPSyHlKbTsBEOwXbwGJNWJDgdm260zOAmJ+ECvIXXsALKdBrnT7gJm+AWfIVtkNRYTXAyIF1uOMf9nJZPYNVLimkwG9qVj/ArOG13lM+i/h3OQlKR4GRoam9wYbWDuzg1/8WqVxbQOYqduufjPwK5flB5DCY6mcdkAxeG6ouAC6tLdP8cbkAuR7D1ZRZt9FH3T+A2aj/14y3WYD+D7ZiiIsHFmHTDs5ebLIKp4NbIkSj3Oe6FzgT7/P2C/xgsBmXu5lF5AUl5UrIxGmqJgCtfE/aN3n2GYgbpN0dO0eOw6gCF0/hB7BLYA47gO1iVT+vWC0SCCyGp3eGiaAp3cbvjlNvJNdomwwJQ6yn+g3tlzIA2t2qR4FYgRoNZxZfYBVfBLRGmoDctjytlq47kiVRmQq7dVHaC+miRIkZwKjLV+02UCysXS0eH6D5PcP4cPsW5bqWeYX1Ov8NuAP2Y7DyF77ExRUWCizGpyzOHju/BVvgFKX2iwX2xK2yq2ROKueBz1wS7d97C8V1w2/QQ+wFK1ZHg0nPCWU0E3M6YJN85D9WjWx7Pu912km+wrnOs3zdYrrT/cXwGLsIfKFUkuDQszXFGgpuTy9Jf0g8AAP//W9mh2AAAAAZJREFUAwAWnVwpYmfCugAAAABJRU5ErkJggg==",
+  "LiberationSans-BoldItalic": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACiElEQVR4AeyYzatNURiHNxEiyUcimZkgJB8h+fgHZETKhCgpAxNEoXxPFMVQKWRgYkQREUryUUYyEYoIkaTuvd3nOe1dq3PWPoPT3rfbvuv2e9b77vfsvc697++sfda+o7P00+gOJIMbbW+WJYOTwQ3vwPD481bxa6zPmU6sTGkFV9bKnifS3Kdc/SBnC7EyJYMra2XPE13Ir+zL4/w8VhKSwZW0sedJtnHlMvgD10F1M3gWJ2yFA+C1s4ldlQzu2p5aXxzP7KdBnWB4DmqRQxtjOL4En+AGnIFr8AH2QalGqsGlDRnCFzRmLu/3DS7Ce1BTGWZAqF0c7IFRcBg2wTPQeM0mjSsZHO9L3dVpvIFGETJX8T+SwmDSrP027SZsBy9sh1NwG4pb+gTyKRBVMjjaltqLR3mHyfAVLoPydttvAgsg1BsO3oJ+HSIeA7+LCZlz/DKJ4QWxeqrV14F5TO3tltDSHcaHcA8GQIUGz6HwCPyOvkp0BfsBWUOurBujJIOjbam1eJbZ/e4kZDMZ1gWMJVfhLfomhbXwApaCm7NxxL+gXjqUkQwu60w9dVfd5nxqH3U2kIe4millCx1gEqwGdYvhFfyHnTARVDLYLgwTzue/x2viOfDWHOLOmHLmvyslXIB+527kRTda7sBJW/rRGkuGcIKSU1K5og5o0PJ8roN5bA/vgoKr+DfHxYdiMfl98JHKuT6Tq8cMuyGqZHC0LbUUfZw5zsz74S7E9ISi58hPcuX5K0n8UBwhrgB31UuIe8HHLR+bSDvVZnDnCalSWQeuMJOPN8WK5LBDH6l4jmgihy25U3ZzdpKjYpV/J/e/W+6qv5BHlQyOtqU5xWRwc7yM/iWDAAAA//9K1nK0AAAABklEQVQDALCjXCkkkkz5AAAAAElFTkSuQmCC",
+  "LiberationSerif": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACPElEQVR4AeyZzyulURjH78zUNLOZH6uZaWYWUzOzsLKglLLwIwuRRPkZpWQr/gAKpSwoK0tJwkailGRlaUlSFpSN8iNKkfh8b/fU6zqX4r1vej16Puc55znv+557n2/nvOcebxP2F+sMmMCxljeRMIFN4JhnIOZfz2bwyxD4DR9jAVbgA4RmJnBoqXzWg4q4Ox9KoBZCMxM4tFQ+60FN3N0JV9AKoZkJHFoqn/yg99xZDFqi5/Gl8At89o7gT8iDHHjUXqvAjyYmwgsqGGsJrmEKZM0qPAwRm4F66IdDkNg4v5nA/rxEGdXyPJ0acBF/Cu3gM23GKunogRq4gA7IaCZwxtRE0vGFUXJhHWSXFHPwFwog3boJHIEzzeBvruHzJrAvK9HFtGM+Z7jeABKdZqJFRRq/adeBhNY9P6g/aCbwg+nJeqeW52FGWQswRn0PGkAbMFzSvlNuQzmcgd7FB/gbyGgmcMbUZL1Ds1GiTTJSUGDVZ4l9hSpwphn9kYZ+To3jN0Gm97K8FxPYm5ZIgo2M4jZXVO+YZqcCbSpSHKf855R3zgR2mXghXoL847NoRm7hg8swzeQ/gLSROqGh5bgQr+PLZbxMm7A+Klra9b4Wn2h7zWawNy1ZDf7h6Xr3SigdVlTTDpp21fodPEpwAMpA1+zj/4MOQ/QuHqTeBaugftx9SxP4/gUWCT0DuzxRO2CHW44JJ22D0vU575byHfpGQAcimuU6/dI1E8S8ZgJ70xKfoAkcHy293+QWAAD//0HANOIAAAAGSURBVAMAObBLKa8gLPcAAAAASUVORK5CYII=",
+  "LiberationSerif-Bold": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACQklEQVR4AeyYS0gVURjHp6IHQdAielBEULQNiqJaVFDUMoggemwioiDaRdAqdeNORLci+ERBRRDEhQtXrhQVdONjI+JC0I0bH4j+/nIOzL3jdeRyRmH85P8733fOnDnj/f535s7Mycj+cl0BMzjX9kaRGWwG57wCOf94dgYfvcEP+BeGHH+JQWUGBy1nWYv9YK/njn/E0xBMZnCwUpa10Dn2+gitIF2keQvBZAYHK2VZC71nr2GoBa+vPimKOrPvMPbMcZ2YquNqcGphDmmCzGzhWKMwC9IbmitQrHoGNO8XsQoWYBFeQ0mZwSVLk/mGWxzhKXSB1K4GToGMJySkG7IPjL6AZbgG/6GkzOCSpcl8g0zs4ShrILWpcXxzMR5+0vFnOWk0pgb2vVSbwVToCHSCY8rg88QKxyfiKkj6rX2sJMYN8nfwG+rgPqTKDE4tUSYTXrLqGZiAuAZjHX0BfPceic7ebuIrGIA5SJUZnFqiTCboEtzEyv7s9VGX4W3GJT0+6TFK+WeasyAp7ydZgVSZwaklCj5Bz7q61DbvsfISY30gXaDRYxQh2lLj2HTxQMEMPlCZgk26zEo1sA5P4CrE9ZDOBnj9IXkEujQTdtVIWw13QdIXRnfVyhOYwYmSZDogM+Y5gkzWTdMl8rhu05mCSkcv8SaMgG68vhNnYBy+gObpJYnWoptUkcHJCTYStALTrOZ/bxUn6cfVQUfjcfxzsm6qGtz2TqLegPl5/lUnw4UygwvrkbueGZw7Sws/0A4AAAD//xzQHqUAAAAGSURBVAMAfuxKKdVequYAAAAASUVORK5CYII=",
+  "LiberationSerif-Italic": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACQUlEQVR4AeyYO0gdQRSGl4Q0qUJeJISkSxGSkCckpEnKpEogaQIpQ0iRQIiN2PgAXygIKoIKoiiIjRYillr4qARfKHYWYi34KHzh91/uymWdqZy7ynrk//acnRlmvOd3d+Z6KbKfTFfADM60vVFkBpvBGa9Axj+ePcHny+Av/Drj8AeCyAwOUsYgk1xhlhp4BZ8hiMzgIGUMMskvZhmGWXgNQWQGBynjqSe5ygwlUAsy+BrxAfh0i463cB/uwnVw6qIa7CzGGTb+Z+1e2IB5kF7okkBtk7Rp7CfiGKzDHXDKDHaWJdXGm6z2ExpBmtMFtBcTjvWETAewVuJHKIdO2IUVcMoMdpYl1cYyVmuHTZD0BB+S6GklHKubbAj6IdZzkiU4AKfMYGdZUmvUHvqX1bSHVhBFKXEbCp/gd/n7HmKh9EewWNiQzM3gZEXSva9iuXoYAb1+Y6a51+HpNlHSfqs4pUseHcweksevdNKTMoNP1iStlscs9B5kcmxsHCdol17qAvdgD7TfEnJ6ylX+LRC90gBvp3UUtQLVzK5XcqFpNOW0nLtGUWzwGvf6R8gzoqT8nxLQnk1wywx216WYrZeZ/BtoXx0lJqX++ND0gc4b0AVboMNYHVEHLnm3Q74PXmmQt9M6ilIBnXz1laeN2X9AUm9o0JNaSdSe+5W4Co+gD3So+k0chAb4Dl4lDPaOs45wFZhhKr2aRRN5UjJVfTEd+QF6TbeQy2R9pRog15hmoldmsLc02egwg7Pho/dTHAEAAP//GZdnCAAAAAZJREFUAwBYwlAp0vnLNQAAAABJRU5ErkJggg==",
+  "LiberationSerif-BoldItalic": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACO0lEQVR4AeyYuUsdURTGJ4EkBEISErI1gRACWUggG4SkSBNIkQiCjYiFiFpqY2XhvmAhCoKljaWCpYUg6l+goqiInaIWLp2IiP4+mQPD81Y6Ph/jke93z71n5t0Zz/fuLO9m5H+ZroAbnGl7o8gNdoMzXoGM/3u+ggvH4FpOZRKGIDW5wamV8kITPeLTnfAbyuAupCI3OJUyXniSJmZYBkmefFEnDTRZGvP4HOevwEs+WgnlYPpunUC8Qe4NvAfpNs1rCOq6GhwsxhUl2znuICzCOkhf1QSoI7cG4zABu7ACfyEoNzhYlrwlP3KkUugCaV4NfINcdZDog354Bb/gIegKsEAMyg0OliVvSRk7wNE2QTKj3jK4B6Y/dBpAq7ebeAyfwDRrndzoBudWJH/jnxzqH9yB5ph3RFPyMl0dJ0eJMpcQmcG6rO8pEcINDlUlP7keDjMGW2BatQ4xeZn+wVhaUhNjBs/F42Bwg4NlufRkEUf4AHpyttWrWE/OVmjS4MfkpUM1Mbp/q+sGqwoFhBaV7r2tnNMOJHXAwO7DyUv0BnnJXp9KGOhViRC5wapCgfCM89CTsN5h9+nfh6T+M9AXgBDJwBo6eu/VgxjdqIpmCorB9JyO9iGclU12dotnLqMCL5hUq1ar9wn9W5DUZwbD0BLzlKhLdi9RP2M2EvWaVEG0ffQlecA4qByDg/t4Mr0KzDCV7rXGNuOk2hjYNkX9CELqVNO0Go8Qj0DbDX+KpiDXUr6CM277CQAAAP//0gN7GAAAAAZJREFUAwDxGEop0qnXhwAAAABJRU5ErkJggg==",
+  "Righteous-Regular": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAUCAYAAABGUvnzAAACYUlEQVR4AeyZO2gVQRSGx/cT1FIbBREbG8FHqY2CiOADRAUbW0E7QRu1USwEFRsrGwstFBQRBAtFwRfaCTZaBxJIQiAkRR7ff5mBc+/dzW5gNoHNCeebM+fM7Aw5/929k83y4D+troAL3Gp5Q3CBXeCWV2Dxfj3dXPvY/iqcgE2Q3bRJ9kV9wcoKHGfGf/gJD+ANDME9WAfZzAXOVsraC51j5lvYDtZWElyDd7AMspgLnKWMtRdZxcz7IBujuQSb4SB8BtlhmpNgTTodJXEZbsFpWAuy3TT6cOD6TRf2Zz3TVAUOsfA2kN2keQqj8APOwCTILqiJ7MR/h/fwGHTdS/xfOAW/YCMU2lIVuLAYC5DcZfbQo9iEYZBAQuOC7kr51TQSVocxul2mR/wrMhug1Fzg0tI0MrDGrJruVpMK4zFYH/1ZvO5gXLhBswL0/XweX8tc4FplyjZJ4sxnsWNx8gD+LkyD7DmNHtO4uc0Fnrs+TY5KpI9sYDlAbG1rDP5Eb90XG5T1XeCyyjSf18lZhy7Llp5th2OcHtMx7Li9nbaicYErCpR5eMasp5PxJ2JLEpR0x9JduoPoOiS9rtC/CJWWLqic6BOyVMDWWy889DevJZ2i02ZP6OiNFy7coZkCfUge4mt9n9sNucat4QpInPlsoVO1XnD8LrjoH7kjkA5edPvNBe6vSZOZryx+OzKC77VnJDT+CJ9MQu4n0NstjQn9g2IPuQ+glyIT+ELrEbhwjifzVeAbS+lVoygTWGNWYC4Juktf09GY0HgS9QX51KfbbS5wdz1aF7nArZO0+xeaBQAA//9d7w0UAAAABklEQVQDAGO7UymF3rSJAAAAAElFTkSuQmCC"
+};
+
+// src/core/font-provider.ts
+var IMPORTED_FONT_LOCATION_PREFIX = "--imp:";
+var LOCAL_FONT_LOCATION = "--loc";
+var GOOGLE_FONT_LOCATION_PREFIX = "--gf:";
+var OPT_IN_GOOGLE_FONTS_CATALOG = Object.freeze([
+  { family: "Roboto", subfamily: "Regular", postScriptName: "Roboto-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Roboto", subfamily: "Bold", postScriptName: "Roboto-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Roboto", subfamily: "Italic", postScriptName: "Roboto-Italic", weight: 400, italic: true, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Open Sans", subfamily: "Regular", postScriptName: "OpenSans-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Open Sans", subfamily: "Bold", postScriptName: "OpenSans-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Montserrat", subfamily: "Regular", postScriptName: "Montserrat-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Montserrat", subfamily: "Bold", postScriptName: "Montserrat-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Lato", subfamily: "Regular", postScriptName: "Lato-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Lato", subfamily: "Bold", postScriptName: "Lato-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Poppins", subfamily: "Regular", postScriptName: "Poppins-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Poppins", subfamily: "Bold", postScriptName: "Poppins-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 12 },
+  { family: "Oswald", subfamily: "Regular", postScriptName: "Oswald-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 4 },
+  { family: "Oswald", subfamily: "Bold", postScriptName: "Oswald-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 4 },
+  { family: "Merriweather", subfamily: "Regular", postScriptName: "Merriweather-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 14 },
+  { family: "Merriweather", subfamily: "Bold", postScriptName: "Merriweather-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 14 },
+  { family: "Playfair Display", subfamily: "Regular", postScriptName: "PlayfairDisplay-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 14 },
+  { family: "Playfair Display", subfamily: "Bold", postScriptName: "PlayfairDisplay-Bold", weight: 700, italic: false, scriptMask: 8223, categoryIndex: 14 },
+  { family: "Anton", subfamily: "Regular", postScriptName: "Anton-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 4 },
+  { family: "Bebas Neue", subfamily: "Regular", postScriptName: "BebasNeue-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 4 },
+  { family: "Bangers", subfamily: "Regular", postScriptName: "Bangers-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 2 },
+  { family: "Pacifico", subfamily: "Regular", postScriptName: "Pacifico-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 13 },
+  { family: "JetBrains Mono", subfamily: "Regular", postScriptName: "JetBrainsMono-Regular", weight: 400, italic: false, scriptMask: 8223, categoryIndex: 7 },
+  { family: "Noto Sans", subfamily: "Regular", postScriptName: "NotoSans-Regular", weight: 400, italic: false, scriptMask: 73791, categoryIndex: 12 }
+]);
+function encodeGoogleFontLocation(entry) {
+  return `${GOOGLE_FONT_LOCATION_PREFIX}${entry.family}:${entry.weight}:${entry.italic ? "1" : "0"}`;
+}
+function buildGoogleFontWoffUrl(family, weight = 400, italic = false) {
+  const slug = family.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const style = italic ? "italic" : "normal";
+  return `https://cdn.jsdelivr.net/npm/@fontsource/${slug}@latest/files/${slug}-latin-${weight}-${style}.woff`;
+}
+var DEFAULT_UNIVERSAL_FONT = "DejaVuSans";
+var BUNDLED_FALLBACK_FAMILIES = Object.freeze({
+  sans: {
+    regular: "DejaVuSans",
+    bold: "DejaVuSans-Bold",
+    italic: "LiberationSans-Italic",
+    boldItalic: "LiberationSans-BoldItalic"
+  },
+  cleanSans: {
+    regular: "LiberationSans",
+    bold: "LiberationSans-Bold",
+    italic: "LiberationSans-Italic",
+    boldItalic: "LiberationSans-BoldItalic"
+  },
+  serif: {
+    regular: "LiberationSerif",
+    bold: "LiberationSerif-Bold",
+    italic: "LiberationSerif-Italic",
+    boldItalic: "LiberationSerif-BoldItalic"
+  },
+  mono: {
+    regular: "DejaVuSansMono",
+    bold: "DejaVuSansMono-Bold",
+    italic: "DejaVuSansMono-Oblique",
+    boldItalic: "DejaVuSansMono-BoldOblique"
+  }
+});
+var BundledFontProvider = class {
+  constructor() {
+    this.id = "bundled-core";
+    this.tier = "bundled";
+    this.priority = 10;
+  }
+  isEnabled() {
+    return true;
+  }
+  canLoad(_postScriptName, location) {
+    return typeof location === "string" && location.length > 0 && !location.startsWith("--");
+  }
+  load(_postScriptName, location, dispatch) {
+    if (!this.canLoad(_postScriptName, location) || !location) return false;
+    dispatch.dispatchResourceUrl(location);
+    return true;
+  }
+};
+var ImportedFontProvider = class {
+  constructor() {
+    this.id = "imported-idb";
+    this.tier = "imported";
+    this.priority = 15;
+  }
+  isEnabled() {
+    return true;
+  }
+  canLoad(_postScriptName, location) {
+    return typeof location === "string" && location.startsWith(IMPORTED_FONT_LOCATION_PREFIX);
+  }
+  load(postScriptName, location, dispatch) {
+    if (!this.canLoad(postScriptName, location) || !dispatch.dispatchImportedFont) return false;
+    dispatch.dispatchImportedFont(postScriptName);
+    return true;
+  }
+};
+var LocalSystemFontProvider = class {
+  constructor() {
+    this.id = "local-system";
+    this.tier = "local-system";
+    this.priority = 20;
+  }
+  isEnabled() {
+    return true;
+  }
+  canLoad(_postScriptName, location) {
+    return location === LOCAL_FONT_LOCATION;
+  }
+  load(postScriptName, location, dispatch) {
+    if (!this.canLoad(postScriptName, location) || !dispatch.dispatchLocalFont) return false;
+    dispatch.dispatchLocalFont(postScriptName);
+    return true;
+  }
+};
+var GoogleFontsProvider = class {
+  constructor() {
+    this.id = "google-opt-in";
+    this.tier = "google-opt-in";
+    this.priority = 30;
+    this.enabled = false;
+  }
+  isEnabled() {
+    return this.enabled;
+  }
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+  }
+  canLoad(_postScriptName, location) {
+    return typeof location === "string" && location.startsWith(GOOGLE_FONT_LOCATION_PREFIX);
+  }
+  load(postScriptName, location, dispatch) {
+    if (!this.canLoad(postScriptName, location) || !location || !dispatch.dispatchGoogleFont) {
+      return false;
+    }
+    dispatch.dispatchGoogleFont(postScriptName, location);
+    return true;
+  }
+};
+function classifyFontStyleFlags(postScriptName) {
+  const lower = postScriptName.toLowerCase();
+  const isMono = lower.includes("mono") || lower.includes("courier") || lower.includes("consola") || lower.includes("code") || lower.includes("menlo") || lower.includes("fira");
+  const isSerif = !isMono && !lower.includes("sans") && (lower.includes("serif") || lower.includes("times") || lower.includes("georgia") || lower.includes("garamond") || lower.includes("cambria") || lower.includes("palatino") || lower.includes("minion") || lower.includes("baskerville") || lower.includes("caslon"));
+  const isBold = lower.includes("bold") || lower.includes("black") || lower.includes("heavy") || lower.includes("semibold") || lower.includes("demibold") || lower.includes("extrabold") || lower.includes("ultrabold");
+  const isItalic = lower.includes("italic") || lower.includes("oblique") || lower.endsWith("-it") || lower.endsWith("_it");
+  return { isMono, isSerif, isBold, isItalic };
+}
+function pickExistingBundledFallback(postScriptName, fontMap, aliasMap) {
+  const aliased = aliasMap[postScriptName];
+  if (aliased && fontMap[aliased] != null) {
+    return aliased;
+  }
+  const { isMono, isSerif, isBold, isItalic } = classifyFontStyleFlags(postScriptName);
+  const bucket = isMono ? BUNDLED_FALLBACK_FAMILIES.mono : isSerif ? BUNDLED_FALLBACK_FAMILIES.serif : BUNDLED_FALLBACK_FAMILIES.sans;
+  let candidate;
+  if (isBold && isItalic) candidate = bucket.boldItalic;
+  else if (isItalic) candidate = bucket.italic;
+  else if (isBold) candidate = bucket.bold;
+  else candidate = bucket.regular;
+  if (fontMap[candidate] != null) return candidate;
+  if (fontMap[bucket.regular] != null) return bucket.regular;
+  if (fontMap[DEFAULT_UNIVERSAL_FONT] != null) return DEFAULT_UNIVERSAL_FONT;
+  const availableKeys = Object.keys(fontMap);
+  return availableKeys.length > 0 ? availableKeys[0] : DEFAULT_UNIVERSAL_FONT;
+}
+var FontProviderRegistry = class {
+  constructor(initialProviders) {
+    this.providers = [];
+    this.substitutions = /* @__PURE__ */ new Map();
+    if (initialProviders && initialProviders.length > 0) {
+      for (const provider of initialProviders) {
+        this.registerProvider(provider);
+      }
+    } else {
+      this.registerProvider(new BundledFontProvider());
+      this.registerProvider(new ImportedFontProvider());
+      this.registerProvider(new LocalSystemFontProvider());
+      this.registerProvider(new GoogleFontsProvider());
+    }
+  }
+  registerProvider(provider) {
+    const existingIdx = this.providers.findIndex((p) => p.id === provider.id);
+    if (existingIdx !== -1) {
+      this.providers[existingIdx] = provider;
+    } else {
+      this.providers.push(provider);
+    }
+    this.providers.sort((a, b) => a.priority - b.priority);
+  }
+  getProviders() {
+    return this.providers;
+  }
+  findProviderFor(postScriptName, location) {
+    for (const provider of this.providers) {
+      if (!provider.isEnabled()) continue;
+      if (provider.canLoad(postScriptName, location)) return provider;
+    }
+    return null;
+  }
+  getGoogleFontsProvider() {
+    for (const provider of this.providers) {
+      if (provider instanceof GoogleFontsProvider) return provider;
+    }
+    return null;
+  }
+  requestLoad(postScriptName, location, dispatch) {
+    const provider = this.findProviderFor(postScriptName, location);
+    if (!provider) return null;
+    const dispatched = provider.load(postScriptName, location, dispatch);
+    return dispatched ? provider.tier : null;
+  }
+  resolveFallbackPostScriptName(requested, fontMap, aliasMap) {
+    return pickExistingBundledFallback(requested, fontMap, aliasMap);
+  }
+  recordSubstitution(requested, resolved) {
+    if (requested === resolved || this.substitutions.has(requested)) return false;
+    this.substitutions.set(requested, {
+      requested,
+      resolved,
+      timestampMs: Date.now()
+    });
+    return true;
+  }
+  getSubstitutions() {
+    return Array.from(this.substitutions.values());
+  }
+  clearSubstitutions() {
+    this.substitutions.clear();
+  }
+};
+
+// src/core/font-store.ts
+var FONT_PREVIEW_VERSION = 2;
+var DB_NAME = "osphoto-fonts-v1";
+var DB_VERSION = 1;
+var STORE_NAME = "fonts";
+var FontStore = class {
+  constructor() {
+    this.dbPromise = null;
+    this.memoryFallback = /* @__PURE__ */ new Map();
+  }
+  hasIndexedDb() {
+    return typeof indexedDB !== "undefined" && indexedDB !== null && typeof indexedDB.open === "function";
+  }
+  open() {
+    if (this.dbPromise != null) return this.dbPromise;
+    if (!this.hasIndexedDb()) {
+      this.dbPromise = Promise.resolve(null);
+      return this.dbPromise;
+    }
+    this.dbPromise = new Promise((resolve) => {
+      try {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            const store = db.createObjectStore(STORE_NAME, { keyPath: "postScriptName" });
+            store.createIndex("source", "source", { unique: false });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+        request.onblocked = () => resolve(null);
+      } catch (_err) {
+        resolve(null);
+      }
+    });
+    return this.dbPromise;
+  }
+  async getFont(postScriptName) {
+    const mem = this.memoryFallback.get(postScriptName);
+    if (mem) return mem;
+    const db = await this.open();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).get(postScriptName);
+        req.onsuccess = () => {
+          const rec = req.result ?? null;
+          if (rec) this.memoryFallback.set(postScriptName, rec);
+          resolve(rec);
+        };
+        req.onerror = () => resolve(null);
+      } catch (_err) {
+        resolve(null);
+      }
+    });
+  }
+  async putFont(record) {
+    this.memoryFallback.set(record.postScriptName, record);
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(record);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+  async deleteFont(postScriptName) {
+    this.memoryFallback.delete(postScriptName);
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(postScriptName);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+  async listFonts(source) {
+    const db = await this.open();
+    if (!db) {
+      const all = Array.from(this.memoryFallback.values());
+      return source ? all.filter((r) => r.source === source) : all;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const store = tx.objectStore(STORE_NAME);
+        const req = source ? store.index("source").getAll(source) : store.getAll();
+        req.onsuccess = () => {
+          const rows = Array.isArray(req.result) ? req.result : [];
+          for (const row of rows) {
+            this.memoryFallback.set(row.postScriptName, row);
+          }
+          resolve(rows);
+        };
+        req.onerror = () => {
+          const all = Array.from(this.memoryFallback.values());
+          resolve(source ? all.filter((r) => r.source === source) : all);
+        };
+      } catch (_err) {
+        const all = Array.from(this.memoryFallback.values());
+        resolve(source ? all.filter((r) => r.source === source) : all);
+      }
+    });
+  }
+  async clearSource(source) {
+    for (const [key, val] of this.memoryFallback.entries()) {
+      if (val.source === source) this.memoryFallback.delete(key);
+    }
+    const db = await this.open();
+    if (!db) return true;
+    const rows = await this.listFonts(source);
+    if (rows.length === 0) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        for (const row of rows) {
+          store.delete(row.postScriptName);
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+};
+var sharedFontStore = new FontStore();
+export {
+  BUNDLED_FALLBACK_FAMILIES,
+  BUNDLED_FONT_PREVIEWS,
+  BundledFontProvider,
+  DEFAULT_UNIVERSAL_FONT,
+  FONT_PREVIEW_VERSION,
+  FontProviderRegistry,
+  FontStore,
+  GOOGLE_FONT_LOCATION_PREFIX,
+  GoogleFontsProvider,
+  IMPORTED_FONT_LOCATION_PREFIX,
+  ImportedFontProvider,
+  LOCAL_FONT_LOCATION,
+  LocalSystemFontProvider,
+  OPT_IN_GOOGLE_FONTS_CATALOG,
+  buildGoogleFontWoffUrl,
+  classifyFontStyleFlags,
+  encodeGoogleFontLocation,
+  hasCompleteSettings,
+  isQuickMaskAction,
+  keyCodeHelper,
+  layoutRect,
+  localSettings,
+  localizationTable,
+  matrixTransform,
+  pickExistingBundledFallback,
+  pointVector,
+  productVariant,
+  sharedFontStore
+};

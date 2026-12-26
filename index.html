@@ -1,0 +1,162 @@
+﻿<!DOCTYPE html>
+
+<html translate="no">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, minimum-scale=1.0, maximum-scale=5.0, initial-scale=1.0" />
+		<meta name="thumbnail" content="promo/screens/scr5.png" />
+		<meta name="theme-color" content="#2f2f2f" />
+
+		<title>OSPhoto | Offline Photo Editor</title>
+		<meta name="description" content="OSPhoto is a local offline photo editor. Edit photos, layers, effects, and export on your device — no cloud required." />
+
+		<link rel="icon" type="image/svg+xml" href="promo/osphoto-favicon.svg" />
+		<link rel="icon" type="image/png" sizes="32x32" href="promo/icon32.png" />
+		<link rel="icon" type="image/png" sizes="192x192" href="promo/icon192.png" />
+		<link rel="icon" type="image/png" sizes="512x512" href="promo/icon512.png" />
+		<link rel="apple-touch-icon" sizes="192x192" href="promo/icon192.png" />
+		<link rel="image_src" type="image/png" href="promo/icon512.png" />
+		<link rel="manifest" href="manifest.json" />
+		<link rel="stylesheet" href="fonts/inter/font-face.css" />
+
+		<style>
+			body, button, input, textarea, select { font-family: 'Inter Variable', system-ui, sans-serif; }
+			body, input, select, button { font-size: 13px; }
+
+			body { background-color: #1e1e1e; color: #e9e9e9; margin: 0; }
+			#cap {
+				font-size: 1.1em;
+				padding: 0 2% 2em 2%;
+				color: #e9e9e9;
+				user-select: text;
+			}
+			#cap a { color: #3b82f6; font-weight: 600; }
+			#cap p { margin-bottom: 1.4em; line-height: 1.55em; }
+			#cap button {
+				color: #ffffff;
+				background-color: #306cce;
+				border: 1px solid #3b82f6;
+				cursor: pointer;
+				font-size: 1.15em;
+				font-weight: 500;
+				padding: 0.55em 1.4em;
+				border-radius: 6px;
+				display: block;
+				margin: 28px auto;
+				transition: background-color .15s;
+			}
+			#cap button:hover { background-color: #3b82f6; }
+			#cap h1 { text-align: center; font-size: 2.75em; font-weight: 600; letter-spacing: -0.02em; margin: 0.6em 0 0.25em 0; }
+
+			#mid { max-width: 1100px; margin: 0 auto; }
+			#bar { padding: 0.6em 0; line-height: 2.4em; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #191919; }
+
+			.pair { display: flex; margin: 2.5em 0; gap: 2em; align-items: center; }
+			.pair div { width: 50%; padding: 0.75em 0; }
+			.pair h2 { margin: 0.5em 0 0.25em 0; font-weight: 600; }
+
+			@media (max-width: 600px) {
+				.pair { display: block; margin: 2em 1em; }
+				.pair div { width: 100%; }
+			}
+
+			.pair p { margin: 0.25em 0 1em 0; opacity: 0.72; }
+		</style>
+		<script>/* offline: OSPhoto document.title */document.title="OSPhoto | Offline Photo Editor";</script>
+	</head>
+
+	<body class="theme0">
+		<div id="cap">
+			<div id="bar">
+				<img style="width:32px; height:32px" width="32" height="32" src="promo/osphoto-mark.svg" alt="OSPhoto logo" />
+				<b style="font-size:24px; font-weight:600; letter-spacing:-0.02em">OSPhoto</b>
+			</div>
+
+			<h1>Local Offline Photo Editor</h1>
+			<h2 style="text-align:center; font-weight:500; opacity:0.85">Professional raster and vector editing directly on your device.</h2>
+			<p style="text-align:center; font-size:1em; opacity:0.72">Edit layers, masks, adjustments, filters, RAW photos, and PSD files completely offline — zero uploads, zero ads, zero cloud dependencies.</p>
+			<button onclick="startOSPhoto()">Start using OSPhoto</button>
+
+			<div id="mid">
+				<div class="pair">
+					<div style="text-align:center;">
+						<img src="promo/osphoto-welcome-hero.svg" style="width:90%; height:auto; border-radius:12px" width="520" height="320" alt="OSPhoto optical workspace illustration" />
+					</div>
+					<div>
+						<h2>Fully Local</h2>
+						<p>There are no uploads. OSPhoto runs on your device using your CPU and GPU. All files open locally and never leave your machine.</p>
+
+						<h2>Offline-First Studio</h2>
+						<p>No accounts, ads, telemetry, or external CDNs. Launch directly in a local browser or static web host.</p>
+
+						<h2>Full PSD &amp; Multi-Format Support</h2>
+						<p>Open, edit, and export PSD, PNG, JPG, GIF, BMP, WEBP, SVG, PDF, AI, AVIF, DDS, HEIC, TIFF, MP4, TGA, EPS, RAW (DNG, CR2, CR3, NEF, ARW, RW2, RAF, ORF), and more.</p>
+
+						<button onclick="startOSPhoto()">Start using OSPhoto</button>
+					</div>
+				</div>
+
+				<div class="pair">
+					<div style="text-align:center">
+						<video style="width:80%; height:auto; border-radius:8px" muted loop autoplay>
+							<source src="img/goats.mp4" type="video/mp4">
+						</video>
+					</div>
+					<div>
+						<h2>All Essential Studio Features</h2>
+						<p>Layers, Masks, Layer Styles, Smart Objects, Adjustment Layers, Channels, Paths, Actions, and Vector Graphics.</p>
+
+						<h2>Adjustments and Filters</h2>
+						<p>Levels, Curves, Camera RAW, Gaussian Blur, Filter Gallery, Liquify, Puppet Warp, and non-destructive Smart Filters.</p>
+
+						<button onclick="startOSPhoto()">Start using OSPhoto</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			window.___osw = window.innerWidth; console.log(window.innerWidth);
+			var cap = document.getElementById("cap"), added = false;
+			var href = window.location.href;
+			var ls = window.localStorage, prefs = null; if (ls) { prefs = ls.getItem("_osphoto"); if (prefs) prefs = JSON.parse(prefs); } if (prefs == null) prefs = {};
+
+			function startOSPhoto() {
+				cap.style.display = "none";
+				if (prefs) { prefs["capShown"] = "false"; ls.setItem("_osphoto", JSON.stringify(prefs)); }
+				if (added) return; added = true; console.log("adding");
+				var styleEl = document.createElement("link");
+				styleEl.setAttribute("rel", "stylesheet");
+				styleEl.setAttribute("href", "style/studio.css");
+				document.head.appendChild(styleEl);
+
+				var classicScripts = [
+					"code/ext/runtime-deps.js",
+					"code/data/presets.js",
+					"code/data/icons.js",
+					"code/data/fonts.js"
+				];
+
+				function loadAppModule() {
+					var modEl = document.createElement("script");
+					modEl.setAttribute("type", "module");
+					modEl.setAttribute("src", "code/app/osphoto.js");
+					document.body.appendChild(modEl);
+				}
+
+				for (var i = 0; i < classicScripts.length; i++) {
+					var el = document.createElement("script");
+					el.setAttribute("src", classicScripts[i]);
+					el.async = false;
+					if (i === classicScripts.length - 1) {
+						el.onload = loadAppModule;
+					}
+					document.body.appendChild(el);
+				}
+			}
+
+			// offline: always start editor; skip marketing cap + analytics
+			startOSPhoto();
+		</script>
+	</body>
+</html>
