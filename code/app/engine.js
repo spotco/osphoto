@@ -1,7 +1,7 @@
 // src/core/font-key.ts
-import { encodeOptions, readUint16 } from "./codecs.js";
+import { encodeOptions, binaryReader } from "./codecs.js";
 import { localizationTable } from "./core.js";
-import { exportFormatEncoder } from "./ui.js";
+import { exportFormatLoadBridge } from "./core.js";
 import {
   DEFAULT_UNIVERSAL_FONT,
   FontProviderRegistry,
@@ -34,11 +34,11 @@ var FONT_STYLE_ALIASES = {
   "Oswald-RegularItalic": "Regular Italic",
   "PaloAlto-Italic": "Heavy Italic"
 };
-var _fontKey = class _fontKey {
+var _FontManager = class _FontManager {
   static indexSystemFontMetadata(entries) {
-    let fontManagerState = _fontKey.ur.uA;
+    let fontManagerState = _FontManager.ur.uA;
     if (fontManagerState == null) {
-      fontManagerState = _fontKey.ur.uA = {
+      fontManagerState = _FontManager.ur.uA = {
         toPSN: {},
         imap: {},
         tmap: {},
@@ -74,21 +74,21 @@ var _fontKey = class _fontKey {
       }
     }
     if (hasChanges) {
-      _fontKey.ur.persistLocalFontsToStorage();
-      _fontKey.ur.redrawPreview();
+      _FontManager.ur.persistLocalFontsToStorage();
+      _FontManager.ur.redrawPreview();
     }
     return hasChanges;
   }
   static async tryAutoEnableLocalSystemFonts() {
     try {
-      if (_fontKey.ur.uA != null && _fontKey.ur.uA.added === false) {
+      if (_FontManager.ur.uA != null && _FontManager.ur.uA.added === false) {
         return;
       }
       const desktopBridge = window.osphotoDesktop;
       if (desktopBridge && typeof desktopBridge.listSystemFonts === "function") {
         const entries = await desktopBridge.listSystemFonts();
         if (Array.isArray(entries) && entries.length > 0) {
-          _fontKey.indexSystemFontMetadata(entries);
+          _FontManager.indexSystemFontMetadata(entries);
         }
         return;
       }
@@ -107,7 +107,7 @@ var _fontKey = class _fontKey {
               style: e.style || "Regular",
               fullName: e.fullName
             }));
-            _fontKey.indexSystemFontMetadata(meta);
+            _FontManager.indexSystemFontMetadata(meta);
           }
         }
       }
@@ -115,20 +115,20 @@ var _fontKey = class _fontKey {
     }
   }
   static onFontPreviewUpdated(listener) {
-    if (_fontKey.previewUpdateListeners.indexOf(listener) === -1) {
-      _fontKey.previewUpdateListeners.push(listener);
+    if (_FontManager.previewUpdateListeners.indexOf(listener) === -1) {
+      _FontManager.previewUpdateListeners.push(listener);
     }
   }
   static notifyFontPreviewUpdated(postScriptName, dataUrl) {
-    for (let i = 0; i < _fontKey.previewUpdateListeners.length; i++) {
+    for (let i = 0; i < _FontManager.previewUpdateListeners.length; i++) {
       try {
-        _fontKey.previewUpdateListeners[i](postScriptName, dataUrl);
+        _FontManager.previewUpdateListeners[i](postScriptName, dataUrl);
       } catch (_err) {
       }
     }
   }
   static ensureBundledPreviewsDeferred(postScriptNames) {
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     if (!instance || !Array.isArray(postScriptNames) || postScriptNames.length === 0) return;
     const fontMap = instance.wZ();
     for (let i = 0; i < postScriptNames.length; i++) {
@@ -138,18 +138,18 @@ var _fontKey = class _fontKey {
       const preRendered = BUNDLED_FONT_PREVIEWS[psn];
       if (preRendered) {
         rec.akH = preRendered;
-        _fontKey.notifyFontPreviewUpdated(psn, rec.akH);
+        _FontManager.notifyFontPreviewUpdated(psn, rec.akH);
         continue;
       }
       const loadedFace = instance.AX[psn];
       if (loadedFace) {
-        rec.akH = _fontKey.renderFontPreviewPngDataUrl(loadedFace, rec);
-        _fontKey.notifyFontPreviewUpdated(psn, rec.akH);
+        rec.akH = _FontManager.renderFontPreviewPngDataUrl(loadedFace, rec);
+        _FontManager.notifyFontPreviewUpdated(psn, rec.akH);
       }
     }
   }
   static aliasLoadedFace(postScriptName, parsedFace) {
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     if (!instance || !postScriptName) return;
     const normalized = postScriptName.replace(/ /g, "-");
     if (parsedFace) {
@@ -158,8 +158,8 @@ var _fontKey = class _fontKey {
       const fontMap = instance.wZ();
       const targetRec = fontMap[postScriptName] ?? fontMap[normalized];
       if (targetRec && !targetRec.akH) {
-        targetRec.akH = _fontKey.renderFontPreviewPngDataUrl(parsedFace, targetRec);
-        _fontKey.notifyFontPreviewUpdated(targetRec[2], targetRec.akH);
+        targetRec.akH = _FontManager.renderFontPreviewPngDataUrl(parsedFace, targetRec);
+        _FontManager.notifyFontPreviewUpdated(targetRec[2], targetRec.akH);
       }
     }
     delete instance.Du[postScriptName];
@@ -167,34 +167,34 @@ var _fontKey = class _fontKey {
   }
   static dispatchFontBufferToApp(fontBuffer, postScriptName, parsedFonts) {
     const faces = parsedFonts ?? Typr.parse(fontBuffer.slice(0));
-    if (_fontKey.ur.v8) {
-      exportFormatEncoder.Ol(
+    if (_FontManager.ur.v8) {
+      exportFormatLoadBridge(
         { name: (postScriptName || "cached-font") + ".otf", __osphotoFromFontStore: true },
         fontBuffer.slice(0),
-        _fontKey.ur.v8
+        _FontManager.ur.v8
       );
-    } else if (_fontKey.l1) {
-      for (let i = 0; i < faces.length; i++) _fontKey.l1.aw6(faces[i], true);
+    } else if (_FontManager.l1) {
+      for (let i = 0; i < faces.length; i++) _FontManager.l1.aw6(faces[i], true);
     }
     if (postScriptName && faces.length > 0) {
-      _fontKey.aliasLoadedFace(postScriptName, faces[0]);
+      _FontManager.aliasLoadedFace(postScriptName, faces[0]);
     }
   }
   static async cacheAndDispatchFontBuffer(fontBuffer, source, fallbackPsn, fallbackFamily) {
     if (encodeOptions.detectFileFormat(fontBuffer) != "otf") {
-      _fontKey.aliasLoadedFace(fallbackPsn, void 0);
+      _FontManager.aliasLoadedFace(fallbackPsn, void 0);
       return;
     }
     const parsedFonts = Typr.parse(fontBuffer);
     const now = Date.now();
     for (let idx = 0; idx < parsedFonts.length; idx++) {
       const parsedFace = parsedFonts[idx];
-      const parsedPsn = _fontKey.mp(parsedFace);
+      const parsedPsn = _FontManager.mp(parsedFace);
       const canonicalPsn = idx === 0 && fallbackPsn ? fallbackPsn : parsedPsn ?? fallbackPsn;
       if (!canonicalPsn) continue;
       const loc = source === "local-system" ? LOCAL_FONT_LOCATION : IMPORTED_FONT_LOCATION_PREFIX + canonicalPsn;
-      const rec = _fontKey.buildFontRecord(parsedFace, loc, 12);
-      const preview = _fontKey.renderFontPreviewPngDataUrl(parsedFace, rec);
+      const rec = _FontManager.buildFontRecord(parsedFace, loc, 12);
+      const preview = _FontManager.renderFontPreviewPngDataUrl(parsedFace, rec);
       const stored = {
         postScriptName: canonicalPsn,
         family: idx === 0 && fallbackFamily ? fallbackFamily : rec[0],
@@ -208,24 +208,24 @@ var _fontKey = class _fontKey {
         updatedAt: now
       };
       await sharedFontStore.putFont(stored);
-      if (_fontKey.l1) {
-        const existingRec = _fontKey.l1.wZ()[canonicalPsn];
+      if (_FontManager.l1) {
+        const existingRec = _FontManager.l1.wZ()[canonicalPsn];
         if (existingRec) {
           if (source === "google-opt-in") {
             existingRec[5] = IMPORTED_FONT_LOCATION_PREFIX + canonicalPsn;
           }
           existingRec.akH = preview;
-          _fontKey.notifyFontPreviewUpdated(canonicalPsn, preview);
+          _FontManager.notifyFontPreviewUpdated(canonicalPsn, preview);
         }
       }
     }
-    _fontKey.dispatchFontBufferToApp(fontBuffer, fallbackPsn, parsedFonts);
+    _FontManager.dispatchFontBufferToApp(fontBuffer, fallbackPsn, parsedFonts);
   }
   static async loadLocalSystemFontOnDemand(postScriptName) {
     try {
       const cached = await sharedFontStore.getFont(postScriptName);
       if (cached && cached.bytes) {
-        _fontKey.dispatchFontBufferToApp(cached.bytes, postScriptName);
+        _FontManager.dispatchFontBufferToApp(cached.bytes, postScriptName);
         return;
       }
       const desktopBridge = window.osphotoDesktop;
@@ -233,7 +233,7 @@ var _fontKey = class _fontKey {
         const raw = await desktopBridge.readFontBytes(postScriptName);
         if (raw) {
           const ab = raw instanceof ArrayBuffer ? raw : new Uint8Array(raw).slice().buffer;
-          await _fontKey.cacheAndDispatchFontBuffer(ab, "local-system", postScriptName);
+          await _FontManager.cacheAndDispatchFontBuffer(ab, "local-system", postScriptName);
           return;
         }
       }
@@ -243,24 +243,24 @@ var _fontKey = class _fontKey {
         if (matched && matched.length > 0) {
           const blob = await matched[0].blob();
           const buf = await blob.arrayBuffer();
-          await _fontKey.cacheAndDispatchFontBuffer(buf, "local-system", postScriptName);
+          await _FontManager.cacheAndDispatchFontBuffer(buf, "local-system", postScriptName);
           return;
         }
       }
     } catch (_err) {
     }
-    _fontKey.aliasLoadedFace(postScriptName, void 0);
+    _FontManager.aliasLoadedFace(postScriptName, void 0);
   }
   static async persistImportedFontBuffer(fontBuffer, parsedFonts) {
     try {
       const now = Date.now();
       for (let idx = 0; idx < parsedFonts.length; idx++) {
         const parsedFace = parsedFonts[idx];
-        const psn = _fontKey.mp(parsedFace);
+        const psn = _FontManager.mp(parsedFace);
         if (!psn) continue;
         const loc = IMPORTED_FONT_LOCATION_PREFIX + psn;
-        const rec = _fontKey.buildFontRecord(parsedFace, loc, 12);
-        const preview = _fontKey.renderFontPreviewPngDataUrl(parsedFace, rec);
+        const rec = _FontManager.buildFontRecord(parsedFace, loc, 12);
+        const preview = _FontManager.renderFontPreviewPngDataUrl(parsedFace, rec);
         await sharedFontStore.putFont({
           postScriptName: psn,
           family: rec[0],
@@ -279,7 +279,7 @@ var _fontKey = class _fontKey {
   }
   static async hydrateImportedFontsFromStore() {
     try {
-      const instance = _fontKey.l1;
+      const instance = _FontManager.l1;
       if (!instance) return;
       const storedRows = await sharedFontStore.listFonts("imported");
       const existing = instance.wZ();
@@ -306,12 +306,12 @@ var _fontKey = class _fontKey {
     try {
       const cached = await sharedFontStore.getFont(postScriptName);
       if (cached && cached.bytes) {
-        _fontKey.dispatchFontBufferToApp(cached.bytes, postScriptName);
+        _FontManager.dispatchFontBufferToApp(cached.bytes, postScriptName);
         return;
       }
     } catch (_err) {
     }
-    _fontKey.aliasLoadedFace(postScriptName, void 0);
+    _FontManager.aliasLoadedFace(postScriptName, void 0);
   }
   constructor(options) {
     this.AX = {};
@@ -322,7 +322,7 @@ var _fontKey = class _fontKey {
     this.aFW = 0;
     this.Y9 = options;
     this.providerRegistry = new FontProviderRegistry();
-    _fontKey.l1 = this;
+    _FontManager.l1 = this;
   }
   getSubstitutions() {
     return this.providerRegistry.getSubstitutions();
@@ -350,7 +350,7 @@ var _fontKey = class _fontKey {
       let resolvedFontName = this.providerRegistry.resolveFallbackPostScriptName(
         fontPostScriptName,
         fontMap,
-        _fontKey.p1
+        _FontManager.p1
       );
       if (codePoint != null && codePoint > 128) {
         const scriptMatch = this.resolveFontForCodePoint(codePoint, resolvedFontName);
@@ -376,12 +376,12 @@ var _fontKey = class _fontKey {
     this.Du[fontPostScriptName] = "a";
     const dispatched = this.providerRegistry.requestLoad(fontPostScriptName, fontLocation, {
       dispatchResourceUrl: (resourcePath) => this.Y9(resourcePath),
-      dispatchLocalFont: (psn) => _fontKey.ur.load(psn),
+      dispatchLocalFont: (psn) => _FontManager.ur.load(psn),
       dispatchImportedFont: (psn) => {
-        void _fontKey.loadImportedFontFromStore(psn);
+        void _FontManager.loadImportedFontFromStore(psn);
       },
       dispatchGoogleFont: (psn, loc) => {
-        void _fontKey.googleFonts.loadOnDemand(psn, loc);
+        void _FontManager.googleFonts.loadOnDemand(psn, loc);
       }
     });
     if (dispatched == null) {
@@ -393,7 +393,7 @@ var _fontKey = class _fontKey {
     const fontFace = this.AX[fallbackFontName];
     if (fontFace && Typr.U.codeToGlyph(fontFace, codePoint) != 0) return fallbackFontName;
     const fontMap = this.wZ();
-    const scriptInfo = _fontKey.lookupScriptMaskForCodePoint(codePoint);
+    const scriptInfo = _FontManager.lookupScriptMaskForCodePoint(codePoint);
     const scriptMask = scriptInfo[0];
     if (fontMap[fallbackFontName] && (fontMap[fallbackFontName][3] & scriptMask) == 0) {
       if (entries) {
@@ -405,7 +405,7 @@ var _fontKey = class _fontKey {
           }
         }
       }
-      const scriptDefaultFontName = _fontKey.p9[scriptInfo[1]][4];
+      const scriptDefaultFontName = _FontManager.p9[scriptInfo[1]][4];
       if (fontMap[scriptDefaultFontName]) return scriptDefaultFontName;
     }
     return fallbackFontName;
@@ -423,23 +423,23 @@ var _fontKey = class _fontKey {
     this.ak3 = [];
   }
   aw6(fontFace, suppressAlert) {
-    const fullNameKey = _fontKey.mp(fontFace);
+    const fullNameKey = _FontManager.mp(fontFace);
     if (fullNameKey == null) return;
     const entries = this.wZ();
     const record = entries[fullNameKey];
-    const fontRecord = _fontKey.buildFontRecord(fontFace);
+    const fontRecord = _FontManager.buildFontRecord(fontFace);
     if (record == null) {
       if (suppressAlert != true) {
         this.ak3.push(fontFace.name.fullName ?? fullNameKey);
         clearTimeout(this.aFW);
         this.aFW = setTimeout(this.showLoadedFontAlert.bind(this), 300);
       }
-      fontRecord.akH = _fontKey.renderFontPreviewPngDataUrl(fontFace, fontRecord);
+      fontRecord.akH = _FontManager.renderFontPreviewPngDataUrl(fontFace, fontRecord);
       this.G7(fontRecord);
-      _fontKey.notifyFontPreviewUpdated(fullNameKey, fontRecord.akH);
+      _FontManager.notifyFontPreviewUpdated(fullNameKey, fontRecord.akH);
     } else if (!record.akH) {
-      record.akH = _fontKey.renderFontPreviewPngDataUrl(fontFace, record);
-      _fontKey.notifyFontPreviewUpdated(fullNameKey, record.akH);
+      record.akH = _FontManager.renderFontPreviewPngDataUrl(fontFace, record);
+      _FontManager.notifyFontPreviewUpdated(fullNameKey, record.akH);
     }
     delete this.Du[fullNameKey];
     this.AX[fullNameKey] = fontFace;
@@ -449,7 +449,7 @@ var _fontKey = class _fontKey {
       const entries = FNTS.list;
       const items = [];
       for (let item = 0; item < entries.length; item++) {
-        items[item] = _fontKey.decodeFontListEntry(entries[item], items[item - 1]);
+        items[item] = _FontManager.decodeFontListEntry(entries[item], items[item - 1]);
         items[item].P8 = item;
         const preRendered = BUNDLED_FONT_PREVIEWS[items[item][2]];
         if (preRendered) items[item].akH = preRendered;
@@ -486,16 +486,16 @@ var _fontKey = class _fontKey {
   }
   static chooseFontPreviewText(fontFace, scriptMaskBits) {
     let scriptIndex = 0;
-    const fontCandidates = _fontKey.p9;
+    const fontCandidates = _FontManager.p9;
     while (scriptIndex < fontCandidates.length) {
       if ((scriptMaskBits >>> scriptIndex & 1) == 1) break;
       scriptIndex++;
     }
-    if (scriptIndex != 0 && _fontKey.computeGlyphCoverageRatio(fontFace, [33, 126]) > 0.7) {
+    if (scriptIndex != 0 && _FontManager.computeGlyphCoverageRatio(fontFace, [33, 126]) > 0.7) {
       scriptIndex = 0;
     }
     if (scriptMaskBits == 0 || fontCandidates[scriptIndex][1] == "") {
-      if ((scriptMaskBits & 15) != 0 && _fontKey.computeGlyphCoverageRatio(fontFace, [33, 126]) > 0.7) {
+      if ((scriptMaskBits & 15) != 0 && _FontManager.computeGlyphCoverageRatio(fontFace, [33, 126]) > 0.7) {
         scriptIndex = 0;
       } else if (scriptMaskBits == 0) {
         scriptIndex = 0;
@@ -519,7 +519,7 @@ var _fontKey = class _fontKey {
     let fontSubfamily = hasTypographicNames ? typographicSubfamily : nameTable.fontSubfamily;
     if (fontFamily == null) fontFamily = nameTable.postScriptName ?? "";
     if (fontSubfamily == null) fontSubfamily = "Regular";
-    const styleSuffixes = _fontKey.at4;
+    const styleSuffixes = _FontManager.at4;
     const lowerFamily = fontFamily.toLowerCase();
     for (let styleIndex = 0; styleIndex < styleSuffixes.length; styleIndex++) {
       if (styleSuffixes[styleIndex] == "roman") continue;
@@ -551,13 +551,13 @@ var _fontKey = class _fontKey {
         break;
       }
     }
-    const postScriptName = _fontKey.mp(fontFace);
+    const postScriptName = _FontManager.mp(fontFace);
     const aliasedSubfamily = postScriptName != null ? FONT_STYLE_ALIASES[postScriptName] : void 0;
     if (aliasedSubfamily) fontSubfamily = aliasedSubfamily;
     return [fontFamily, fontSubfamily];
   }
   static lookupScriptMaskForCodePoint(codePoint) {
-    const entries = _fontKey.p9;
+    const entries = _FontManager.p9;
     const result = [0];
     for (let item = 0; item < entries.length; item++) {
       const ranges = entries[item][2];
@@ -572,7 +572,7 @@ var _fontKey = class _fontKey {
     return result;
   }
   static aAC() {
-    const sourceEntries = _fontKey.p9;
+    const sourceEntries = _FontManager.p9;
     const firstFieldValues = [];
     for (let entryIndex = 0; entryIndex < sourceEntries.length; entryIndex++) {
       firstFieldValues.push(sourceEntries[entryIndex][0]);
@@ -582,22 +582,22 @@ var _fontKey = class _fontKey {
   static renderFontPreviewPngDataUrl(fontFace, record) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
-    const canvasWidth = canvas.width = _fontKey.Ha;
-    const canvasHeight = canvas.height = _fontKey.R2;
+    const canvasWidth = canvas.width = _FontManager.Ha;
+    const canvasHeight = canvas.height = _FontManager.R2;
     if (!ctx) return "data:image/png;base64,";
     const hasLatinAa = Typr.U.codeToGlyph(fontFace, 65) !== 0 && Typr.U.codeToGlyph(fontFace, 97) !== 0;
-    const sampleText = hasLatinAa ? "Aa" : _fontKey.chooseFontPreviewText(fontFace, record[3]);
+    const sampleText = hasLatinAa ? "Aa" : _FontManager.chooseFontPreviewText(fontFace, record[3]);
     const shaped = Typr.U.shape(fontFace, sampleText, true);
     let totalAdvance = 0;
     for (let i = 0; i < shaped.length; i++) {
       totalAdvance += shaped[i]?.ax ?? 0;
     }
-    const baseScale = _fontKey.R2 * 0.92 / fontFace.head.unitsPerEm;
+    const baseScale = _FontManager.R2 * 0.92 / fontFace.head.unitsPerEm;
     const maxScale = totalAdvance > 0 ? (canvasWidth - 12) / totalAdvance : baseScale;
     const scale = Math.min(baseScale, maxScale);
     const drawnWidth = totalAdvance * scale;
     const xOrigin = hasLatinAa ? Math.max(4, canvasWidth - 6 - drawnWidth) : 4;
-    ctx.translate(xOrigin, _fontKey.R2 * 0.82);
+    ctx.translate(xOrigin, _FontManager.R2 * 0.82);
     ctx.scale(scale, -scale);
     ctx.fillStyle = "#000000";
     Typr.U.pathToContext(Typr.U.shapeToPath(fontFace, shaped), ctx);
@@ -610,22 +610,22 @@ var _fontKey = class _fontKey {
   }
   static buildFontRecord(fontFace, additionalInput, key) {
     let count = 0;
-    const postScriptName = _fontKey.mp(fontFace);
+    const postScriptName = _FontManager.mp(fontFace);
     if (postScriptName == null) {
       console.log(fontFace);
       throw "No postScriptName!";
     }
-    const entries = _fontKey.p9;
+    const entries = _FontManager.p9;
     const coverageFlags = [];
     for (let item = 0; item < entries.length; item++) {
       const range = entries[item][2];
       const threshold = entries[item][3];
-      coverageFlags[item] = _fontKey.computeGlyphCoverageRatio(fontFace, range) > threshold ? 1 : 0;
+      coverageFlags[item] = _FontManager.computeGlyphCoverageRatio(fontFace, range) > threshold ? 1 : 0;
     }
     for (let item = 0; item < coverageFlags.length; item++) {
       count += coverageFlags[item] << item;
     }
-    const [family, subfamily] = _fontKey.deriveFontFamilyAndSubfamily(fontFace);
+    const [family, subfamily] = _FontManager.deriveFontFamilyAndSubfamily(fontFace);
     return [family, subfamily, postScriptName, count, key, additionalInput];
   }
   static computeGlyphCoverageRatio(fontFace, codeRanges) {
@@ -678,11 +678,11 @@ var _fontKey = class _fontKey {
     return [family, subfamily, postScriptName, scriptMask, categoryKey, location];
   }
   static compareFontStyleSortKeys(leftStyle, rightStyle) {
-    return _fontKey.xa(leftStyle) - _fontKey.xa(rightStyle);
+    return _FontManager.xa(leftStyle) - _FontManager.xa(rightStyle);
   }
   static xa(styleName) {
     const lowerStyle = styleName.toLowerCase();
-    let computedValue = _fontKey.getFontItalicFlag(lowerStyle) + (_fontKey.getFontWeightIndex(lowerStyle) << 1);
+    let computedValue = _FontManager.getFontItalicFlag(lowerStyle) + (_FontManager.getFontWeightIndex(lowerStyle) << 1);
     if (lowerStyle.indexOf("cond") == -1) computedValue += 1 << 25;
     return computedValue;
   }
@@ -690,7 +690,7 @@ var _fontKey = class _fontKey {
     return styleName.indexOf("italic") != -1 || styleName.indexOf("oblique") != -1 ? 1 : 0;
   }
   static getFontWeightIndex(styleName) {
-    const weightGroups = _fontKey.a74;
+    const weightGroups = _FontManager.a74;
     let bestWeightIndex = -1;
     let bestMatchLength = -1;
     for (let item = 0; item < weightGroups.length; item++) {
@@ -714,9 +714,9 @@ var _fontKey = class _fontKey {
   static chooseClosestFontStyleToTarget(styles, targetStyle) {
     let minimumDifference = 1e9;
     let result = null;
-    const transformedInput = _fontKey.xa(targetStyle);
+    const transformedInput = _FontManager.xa(targetStyle);
     for (let item = 0; item < styles.length; item++) {
-      const diff = Math.abs(_fontKey.xa(styles[item]) - transformedInput);
+      const diff = Math.abs(_FontManager.xa(styles[item]) - transformedInput);
       if (diff < minimumDifference) {
         minimumDifference = diff;
         result = styles[item];
@@ -725,11 +725,11 @@ var _fontKey = class _fontKey {
     return result;
   }
 };
-_fontKey.l1 = null;
-_fontKey.Ha = 120;
-_fontKey.R2 = 20;
-_fontKey.cols = 16;
-_fontKey.p9 = [
+_FontManager.l1 = null;
+_FontManager.Ha = 120;
+_FontManager.R2 = 20;
+_FontManager.cols = 16;
+_FontManager.p9 = [
   ["Latin-1", "Preview", [161, 169, 192, 246, 248, 255], 0.7, "DejaVuSans"],
   ["Latin Ext. A", "", [256, 383], 0.7, "DejaVuSans"],
   ["Greek", "Ελληνικά", [913, 929, 931, 969], 0.7, "DejaVuSans"],
@@ -799,7 +799,7 @@ _fontKey.p9 = [
   ["Geʽez", "ግዕዝ", [4608, 4991], 0.4, "DejaVuSans"],
   ["Emoji", "", [9728, 10095, 127744, 129535], 0.01, "DejaVuSans"]
 ];
-_fontKey.p1 = {
+_FontManager.p1 = {
   ArialMT: "LiberationSans",
   "Arial-BoldMT": "LiberationSans-Bold",
   "Arial-ItalicMT": "LiberationSans-Italic",
@@ -914,10 +914,10 @@ _fontKey.p1 = {
   "PalatinoLinotype-Italic": "LiberationSerif-Italic",
   "PalatinoLinotype-BoldItalic": "LiberationSerif-BoldItalic"
 };
-_fontKey.at4 = "two,four,eight,hair,thin,ultralight,extralight,exlight,light,regular,roman,book,medium,semi bold,semibold,demibold,extra bold,extrabold,bold,heavy,ultra,x black,black,extra".split(
+_FontManager.at4 = "two,four,eight,hair,thin,ultralight,extralight,exlight,light,regular,roman,book,medium,semi bold,semibold,demibold,extra bold,extrabold,bold,heavy,ultra,x black,black,extra".split(
   ","
 );
-_fontKey.a74 = [
+_FontManager.a74 = [
   "two",
   "four",
   "eight",
@@ -936,25 +936,25 @@ _fontKey.a74 = [
   "black",
   "x black"
 ];
-_fontKey.ur = {
+_FontManager.ur = {
   uA: null,
   v8: null,
   BM(dispatcher) {
-    _fontKey.ur.v8 = dispatcher;
+    _FontManager.ur.v8 = dispatcher;
     const storedEncoded = window.appLocalStorage.getItem("localFonts");
     if (typeof storedEncoded == "string" && storedEncoded) {
       const rawBuffer = encodeOptions.decodeBase64ToArrayBuffer(storedEncoded);
       const inflatedBytes = pako.inflate(new Uint8Array(rawBuffer));
-      _fontKey.ur.uA = JSON.parse(readUint16.IK(inflatedBytes));
-      _fontKey.ur.redrawPreview();
+      _FontManager.ur.uA = JSON.parse(binaryReader.IK(inflatedBytes));
+      _FontManager.ur.redrawPreview();
     }
-    _fontKey.googleFonts.initFromStorage();
-    void _fontKey.hydrateImportedFontsFromStore();
-    void _fontKey.googleFonts.hydrateCachedFromStore();
-    void _fontKey.tryAutoEnableLocalSystemFonts();
+    _FontManager.googleFonts.initFromStorage();
+    void _FontManager.hydrateImportedFontsFromStore();
+    void _FontManager.googleFonts.hydrateCachedFromStore();
+    void _FontManager.tryAutoEnableLocalSystemFonts();
   },
   load(fontNameQuery) {
-    const cache = _fontKey.ur.uA;
+    const cache = _FontManager.ur.uA;
     let matchedPostscriptName;
     if (cache) {
       const postscriptNameMap = cache.toPSN;
@@ -966,11 +966,11 @@ _fontKey.ur = {
       }
     }
     const targetPsn = matchedPostscriptName ?? fontNameQuery;
-    void _fontKey.loadLocalSystemFontOnDemand(targetPsn);
+    void _FontManager.loadLocalSystemFontOnDemand(targetPsn);
   },
   redrawPreview() {
-    const instance = _fontKey.l1;
-    const cache = _fontKey.ur.uA;
+    const instance = _FontManager.l1;
+    const cache = _FontManager.ur.uA;
     if (!instance || !cache) return;
     const recordMap = cache.imap;
     const entries = instance.wZ();
@@ -984,33 +984,33 @@ _fontKey.ur = {
     }
   },
   persistLocalFontsToStorage() {
-    const fontData = _fontKey.ur.uA;
-    const compressedFontData = pako.deflate(readUint16.i1(JSON.stringify(fontData)));
+    const fontData = _FontManager.ur.uA;
+    const compressedFontData = pako.deflate(binaryReader.i1(JSON.stringify(fontData)));
     const encodedFontData = encodeOptions.encodeBytesToBase64(compressedFontData.buffer);
     window.appLocalStorage.setItem("localFonts", encodedFontData);
   },
   GD() {
-    const added = _fontKey.ur.uA;
+    const added = _FontManager.ur.uA;
     return added != null && added.added;
   },
   _6(shouldClearLocalFonts, fontContext, onFontsUnavailable) {
     if (shouldClearLocalFonts == false) {
-      _fontKey.ur.uA = null;
+      _FontManager.ur.uA = null;
       window.appLocalStorage.removeItem("localFonts");
       void sharedFontStore.clearSource("local-system");
       return;
     }
-    const localFontState = _fontKey.ur.uA;
+    const localFontState = _FontManager.ur.uA;
     if (localFontState) {
       localFontState.added = !localFontState.added;
-      _fontKey.ur.persistLocalFontsToStorage();
-      _fontKey.ur.redrawPreview();
+      _FontManager.ur.persistLocalFontsToStorage();
+      _FontManager.ur.redrawPreview();
       return;
     }
     const desktopBridge = window.osphotoDesktop;
     if (desktopBridge && typeof desktopBridge.listSystemFonts === "function") {
       desktopBridge.listSystemFonts().then((entries) => {
-        _fontKey.indexSystemFontMetadata(entries);
+        _FontManager.indexSystemFontMetadata(entries);
         fontContext();
       }).catch(() => onFontsUnavailable());
       return;
@@ -1022,7 +1022,7 @@ _fontKey.ur = {
       return;
     }
     queryLocalFonts().then(
-      _fontKey.ur.handleLocalFontsQueryResult.bind({
+      _FontManager.ur.handleLocalFontsQueryResult.bind({
         aav: fontContext,
         avc: onFontsUnavailable
       })
@@ -1034,13 +1034,13 @@ _fontKey.ur = {
       if (this && typeof this.avc === "function") this.avc();
       return;
     }
-    if (fontFiles.length == 1 && _fontKey.ur.uA != null) {
+    if (fontFiles.length == 1 && _FontManager.ur.uA != null) {
       try {
         const fontBlob = await fontFiles[0].blob();
         const fontBuffer = await fontBlob.arrayBuffer();
-        await _fontKey.cacheAndDispatchFontBuffer(fontBuffer, "local-system", fontFiles[0].postscriptName);
+        await _FontManager.cacheAndDispatchFontBuffer(fontBuffer, "local-system", fontFiles[0].postscriptName);
       } catch (_err) {
-        const instance = _fontKey.l1;
+        const instance = _FontManager.l1;
         const normalizedPsn = String(fontFiles[0].postscriptName || "").replace(/ /g, "-");
         if (instance) {
           delete instance.Du[fontFiles[0].postscriptName];
@@ -1063,21 +1063,21 @@ _fontKey.ur = {
         fullName: entry.fullName
       });
     }
-    const changed = _fontKey.indexSystemFontMetadata(metadata);
+    const changed = _FontManager.indexSystemFontMetadata(metadata);
     if (changed && this && typeof this.aav === "function") {
       this.aav();
     }
   }
 };
-_fontKey.previewUpdateListeners = [];
-_fontKey.googleFonts = {
+_FontManager.previewUpdateListeners = [];
+_FontManager.googleFonts = {
   STORAGE_KEY: "googleFontsEnabled",
   isEnabled() {
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     const provider = instance ? instance.providerRegistry.getGoogleFontsProvider() : null;
     if (provider) return provider.isEnabled();
     try {
-      return window.appLocalStorage?.getItem(_fontKey.googleFonts.STORAGE_KEY) === "1";
+      return window.appLocalStorage?.getItem(_FontManager.googleFonts.STORAGE_KEY) === "1";
     } catch (_err) {
       return false;
     }
@@ -1085,32 +1085,32 @@ _fontKey.googleFonts = {
   initFromStorage() {
     let enabled = false;
     try {
-      enabled = window.appLocalStorage?.getItem(_fontKey.googleFonts.STORAGE_KEY) === "1";
+      enabled = window.appLocalStorage?.getItem(_FontManager.googleFonts.STORAGE_KEY) === "1";
     } catch (_err) {
       enabled = false;
     }
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     const provider = instance ? instance.providerRegistry.getGoogleFontsProvider() : null;
     if (provider) provider.setEnabled(enabled);
     if (enabled) {
-      _fontKey.googleFonts.registerCatalogEntries();
+      _FontManager.googleFonts.registerCatalogEntries();
     }
   },
   setEnabled(enabled) {
     const flag = Boolean(enabled);
     try {
-      window.appLocalStorage?.setItem(_fontKey.googleFonts.STORAGE_KEY, flag ? "1" : "0");
+      window.appLocalStorage?.setItem(_FontManager.googleFonts.STORAGE_KEY, flag ? "1" : "0");
     } catch (_err) {
     }
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     const provider = instance ? instance.providerRegistry.getGoogleFontsProvider() : null;
     if (provider) provider.setEnabled(flag);
     if (flag) {
-      _fontKey.googleFonts.registerCatalogEntries();
+      _FontManager.googleFonts.registerCatalogEntries();
     }
   },
   registerCatalogEntries() {
-    const instance = _fontKey.l1;
+    const instance = _FontManager.l1;
     if (!instance) return;
     const existing = instance.wZ();
     for (let i = 0; i < OPT_IN_GOOGLE_FONTS_CATALOG.length; i++) {
@@ -1129,7 +1129,7 @@ _fontKey.googleFonts = {
   },
   async hydrateCachedFromStore() {
     try {
-      const instance = _fontKey.l1;
+      const instance = _FontManager.l1;
       if (!instance) return;
       const rows = await sharedFontStore.listFonts("google-opt-in");
       const existing = instance.wZ();
@@ -1156,17 +1156,17 @@ _fontKey.googleFonts = {
     try {
       const cached = await sharedFontStore.getFont(postScriptName);
       if (cached && cached.bytes) {
-        _fontKey.dispatchFontBufferToApp(cached.bytes, postScriptName);
+        _FontManager.dispatchFontBufferToApp(cached.bytes, postScriptName);
         return;
       }
-      if (!_fontKey.googleFonts.isEnabled()) {
-        _fontKey.aliasLoadedFace(postScriptName, void 0);
+      if (!_FontManager.googleFonts.isEnabled()) {
+        _FontManager.aliasLoadedFace(postScriptName, void 0);
         return;
       }
       const spec = location.startsWith(GOOGLE_FONT_LOCATION_PREFIX) ? location.slice(GOOGLE_FONT_LOCATION_PREFIX.length) : "";
       const [family, weightStr, italicFlag] = spec.split(":");
       if (!family) {
-        _fontKey.aliasLoadedFace(postScriptName, void 0);
+        _FontManager.aliasLoadedFace(postScriptName, void 0);
         return;
       }
       const fontFileUrl = buildGoogleFontWoffUrl(
@@ -1177,30 +1177,31 @@ _fontKey.googleFonts = {
       const fontResp = await fetch(fontFileUrl);
       if (!fontResp.ok) throw new Error(`Google Fonts binary HTTP ${fontResp.status}`);
       const fontBuf = await fontResp.arrayBuffer();
-      await _fontKey.cacheAndDispatchFontBuffer(fontBuf, "google-opt-in", postScriptName, family);
+      await _FontManager.cacheAndDispatchFontBuffer(fontBuf, "google-opt-in", postScriptName, family);
       return;
     } catch (_err) {
     }
-    _fontKey.aliasLoadedFace(postScriptName, void 0);
+    _FontManager.aliasLoadedFace(postScriptName, void 0);
   }
 };
-var fontKey = _fontKey;
+var FontManager = _FontManager;
 
 // src/engine/webgl-state.ts
-import { layoutRect as layoutRect19 } from "./core.js";
+import { Rect as Rect19 } from "./core.js";
 
 // src/engine/adjustment-type-definitions.ts
 import { absoluteColorMethod, adjustmentBuilder, curveUtil as curveUtil2, filterEffectBuffer, filterCatalog as filterCatalog4 } from "./filters.js";
-import { keyCodeHelper } from "./core.js";
+import { KeyboardState } from "./core.js";
 
 // src/engine/util-core.ts
-import { layoutRect as layoutRect18 } from "./core.js";
-import { matrixTransform as matrixTransform13 } from "./core.js";
+import { Rect as Rect18 } from "./core.js";
+import { Matrix2D as Matrix2D13 } from "./core.js";
+import { util } from "./core.js";
 
 // src/engine/layer-effect-processor.ts
-import { layoutRect as layoutRect9 } from "./core.js";
-import { matrixTransform as matrixTransform7 } from "./core.js";
-import { pointVector as pointVector7 } from "./core.js";
+import { Rect as Rect9 } from "./core.js";
+import { Matrix2D as Matrix2D7 } from "./core.js";
+import { Point as Point7 } from "./core.js";
 
 // src/engine/blend-mode-helper.ts
 var blendModeHelper = {
@@ -1314,29 +1315,29 @@ var blendModeHelper = {
 };
 
 // src/engine/text-layout-engine.ts
-import { layoutRect as layoutRect8 } from "./core.js";
-import { matrixTransform as matrixTransform6 } from "./core.js";
+import { Rect as Rect8 } from "./core.js";
+import { Matrix2D as Matrix2D6 } from "./core.js";
 
 // src/engine/paint-state.ts
-import { encodeOptions as encodeOptions5, decoder as decoder2, advanceOffset, readUint16 as readUint163 } from "./codecs.js";
-import { TransformTool as TransformTool4 } from "./codecs.js";
+import { encodeOptions as encodeOptions5, decoder as decoder2, psdCodec, binaryReader as binaryReader3 } from "./codecs.js";
+import { toolRegistryBridge as TransformTool4 } from "./core.js";
 import { filterCatalog as filterCatalog3 } from "./filters.js";
 import { productVariant as productVariant4 } from "./core.js";
-import { layoutRect as layoutRect7 } from "./core.js";
-import { matrixTransform as matrixTransform5 } from "./core.js";
-import { pointVector as pointVector6 } from "./core.js";
+import { Rect as Rect7 } from "./core.js";
+import { Matrix2D as Matrix2D5 } from "./core.js";
+import { Point as Point6 } from "./core.js";
 
 // src/engine/path-rasterizer.ts
 import { productVariant } from "./core.js";
-import { layoutRect as layoutRect2 } from "./core.js";
-import { matrixTransform as matrixTransform2 } from "./core.js";
+import { Rect as Rect2 } from "./core.js";
+import { Matrix2D as Matrix2D2 } from "./core.js";
 
 // src/engine/text-layout.ts
 import { encodeOptions as encodeOptions2 } from "./codecs.js";
 import { localSettings } from "./core.js";
-import { layoutRect } from "./core.js";
-import { matrixTransform } from "./core.js";
-import { pointVector } from "./core.js";
+import { Rect } from "./core.js";
+import { Matrix2D } from "./core.js";
+import { Point } from "./core.js";
 
 // src/engine/tool-identifiers.ts
 import { colorTable, ContourCodec, createCubeLut, frameSet, GradientPresetCodec, patternEntriesReader, SwatchPaletteCodec, toolEncoder } from "./codecs.js";
@@ -1434,7 +1435,7 @@ var toolIdentifiers = {
 };
 
 // src/engine/text-layout.ts
-import { messageTypeCodes, stateEventPayload } from "./ui.js";
+import { AppMessages, AppEvent } from "./core.js";
 var TextWordSegment = class {
   constructor(lineOrientationDoc, _ignoredInput, entries, alphaStartIndex, bits, alpha, blend) {
     this.textStyleFontName = "";
@@ -1443,15 +1444,15 @@ var TextWordSegment = class {
     this.isNewlineSegment = blend == 1 && entries[alpha].dF == "\n";
     this.start = alpha;
     this.end = alpha + blend;
-    this.contentRectBounds = new layoutRect();
-    this.textBaselineOrigin = new pointVector(0, 0);
+    this.contentRectBounds = new Rect();
+    this.textBaselineOrigin = new Point(0, 0);
     this.textBaselineOffset = 0;
     this.lineHeight = 0;
     let kerningOffset = 0;
     if (blend == 0) {
       this.lineHeight = entries[alpha].lineHeight;
       this.textBaselineOffset = entries[alpha].textBaselineOffset;
-      this.contentRectBounds = new layoutRect(
+      this.contentRectBounds = new Rect(
         0,
         -entries[alpha].lineHeight,
         0,
@@ -1487,7 +1488,7 @@ var TextWordSegment = class {
       if (!styleData.AutoKerning) {
         kerningOffset += styleData.Kerning * 2 * unitsScale * lineHeight.scale.x;
       }
-      record.textBaselineOrigin = new pointVector(kerningOffset, 0);
+      record.textBaselineOrigin = new Point(kerningOffset, 0);
       record.viewRotationRadians = 0;
       if (azp && record.path.p.length > 0) {
         record.viewRotationRadians = -Math.PI / 2;
@@ -1496,7 +1497,7 @@ var TextWordSegment = class {
         record.Vt = fontSize / unitsScale;
       }
       const ratio = record.Vt * unitsScale * lineHeight.scale.x;
-      record.contentRectBounds = new layoutRect(
+      record.contentRectBounds = new Rect(
         0,
         -lineHeight.lineHeight,
         ratio,
@@ -1524,7 +1525,7 @@ var ParagraphLayoutRun = class {
   constructor(engineDictionary, inputDirectionValue, entries, paragraphEntryOffset, bits, items, directionBufferOffset) {
     this.wordSegments = [];
     this.textLineEntries = [];
-    this.textBaselineOrigin = new pointVector(0, 0);
+    this.textBaselineOrigin = new Point(0, 0);
     this.shapedGlyphs = [];
     this.textRunStyleData = textLayoutEngine.resolveParagraphRunProperties(
       engineDictionary,
@@ -1619,9 +1620,9 @@ var ParagraphLayoutRun = class {
           KP: part.dx,
           LQ: part.dy,
           path: { I: [], p: [] },
-          textBaselineOrigin: new pointVector(0, 0),
+          textBaselineOrigin: new Point(0, 0),
           viewRotationRadians: 0,
-          contentRectBounds: new layoutRect()
+          contentRectBounds: new Rect()
         });
       }
       for (let mask = 0; mask < cell; mask++) {
@@ -1689,8 +1690,8 @@ var ParagraphLayoutRun = class {
       const endValue = {
         start,
         end: 0,
-        contentRectBounds: new layoutRect(),
-        textBaselineOrigin: new pointVector(0, 0),
+        contentRectBounds: new Rect(),
+        textBaselineOrigin: new Point(0, 0),
         Kv: true
       };
       let lineStartX = 0;
@@ -1895,12 +1896,12 @@ var _TextLayout = class _TextLayout {
     let transform;
     let curvePoints;
     const bounds = textLayoutEngine.getTextBoxBounds(textFrame);
-    const lineTransform = textFrame._LineOrientation == 2 ? new matrixTransform() : null;
+    const lineTransform = textFrame._LineOrientation == 2 ? new Matrix2D() : null;
     let fontStyle = {};
     let paraStyle = {};
     if (textFrame.Curve) curvePoints = _TextLayout.buildTextOnPathCurveSamples(textFrame.Curve);
     if (orientation != 0) {
-      transform = new layoutRect(bounds[0], bounds[1], bounds[2], bounds[3]);
+      transform = new Rect(bounds[0], bounds[1], bounds[2], bounds[3]);
       if (lineTransform) {
         const swapTemp = transform.width;
         transform.width = transform.height;
@@ -1950,7 +1951,7 @@ var _TextLayout = class _TextLayout {
         TL: -1,
         RV: textLayoutEngine.getAlternateGlyphId(textFrame, index),
         azj: 0,
-        scale: new pointVector(0, 0),
+        scale: new Point(0, 0),
         textBaselineOffset: 0,
         lineHeight: 0,
         G9: 0
@@ -2070,7 +2071,7 @@ var _TextLayout = class _TextLayout {
     if (hhhhValue == null) {
       const unitsPerEmInverse = Typr.U;
       const codeGlyphValue = unitsPerEmInverse.codeToGlyph(head, 104);
-      const alpha = util.R.computeBoundingBox(Typr.U.glyphToPath(head, codeGlyphValue).crds).height;
+      const alpha = util.vectorPathOps.computeBoundingBox(Typr.U.glyphToPath(head, codeGlyphValue).crds).height;
       hhhhValue = head._hhhh = alpha * (1 / head.head.unitsPerEm);
     }
     return hhhhValue;
@@ -2249,7 +2250,7 @@ var _TextLayout = class _TextLayout {
   }
   getCharacterCursorMetrics(alpha) {
     const result = {
-      contentRectBounds: new layoutRect(),
+      contentRectBounds: new Rect(),
       j7: 0
     };
     let kIndex = 0;
@@ -2272,7 +2273,7 @@ var _TextLayout = class _TextLayout {
                 const valueSpanX = record.textBaselineOrigin.x + end.textBaselineOrigin.x + endValue.textBaselineOrigin.x + entry.textBaselineOrigin.x;
                 const valueSpanY = record.textBaselineOrigin.y + end.textBaselineOrigin.y + endValue.textBaselineOrigin.y + entry.textBaselineOrigin.y;
                 result.contentRectBounds = result.contentRectBounds.unionWith(
-                  new layoutRect(
+                  new Rect(
                     valueSpanX,
                     valueSpanY - indexAtAlpha.lineHeight,
                     entry.contentRectBounds.width,
@@ -2315,7 +2316,7 @@ var _TextLayout = class _TextLayout {
         }
       }
     }
-    return new layoutRect(minXExtent, minYExtent, maxXExtent - minXExtent, maxYExtent - minYExtent);
+    return new Rect(minXExtent, minYExtent, maxXExtent - minXExtent, maxYExtent - minYExtent);
   }
   static isCjkCodePoint(bits) {
     return 19968 <= bits && bits <= 40959 || 12288 <= bits && bits <= 12543;
@@ -2370,9 +2371,9 @@ var _TextLayout = class _TextLayout {
       const hasAlpha = entries[ratio].textBaselineOffset;
       const blendOffsetIndex = blend + (blend == 0 ? hasAlpha : entries[ratio].lineHeight);
       const testState = blendOffsetIndex - hasAlpha * 0.9;
-      const record = util.R.getSortedHorizontalIntersections(items[0], testState);
+      const record = util.vectorPathOps.getSortedHorizontalIntersections(items[0], testState);
       const bits = record.length;
-      const item = util.R.getSortedHorizontalIntersections(items[0], blendOffsetIndex);
+      const item = util.vectorPathOps.getSortedHorizontalIntersections(items[0], blendOffsetIndex);
       const flag = item.length;
       if (bits != 0 && flag != 0) {
         let aggValue = 0;
@@ -2471,9 +2472,9 @@ var _TextLayout = class _TextLayout {
           return items;
         };
         _TextLayout.IC = 2;
-        const data = new stateEventPayload(messageTypeCodes.E.b, true);
+        const data = new AppEvent(AppMessages.E.b, true);
         data.data = {
-          S: messageTypeCodes.m.Am,
+          S: AppMessages.m.Am,
           activeSmartObjectRef: "add",
           GJ: toolIdentifiers.MK,
           VV: null
@@ -2545,14 +2546,14 @@ var pathRasterizer = {
       I: slice.I,
       p: slice.p.slice(0)
     };
-    util.R.t(workingSlice.p, bias, workingSlice.p);
-    const renderContext = util.R.computeRoundedBoundsFromCoordinates(workingSlice.p);
+    util.vectorPathOps.t(workingSlice.p, bias, workingSlice.p);
+    const renderContext = util.vectorPathOps.computeRoundedBoundsFromCoordinates(workingSlice.p);
     let gain = 0;
     let hasZeroScaleMarker = false;
     if (renderContext.isEmpty()) {
       return {
         BY: util.allocatePixelBuffer(0),
-        contentRectBounds: new layoutRect2()
+        contentRectBounds: new Rect2()
       };
     }
     for (let item = 0; item < workingSlice.I.length; item++) {
@@ -2607,22 +2608,22 @@ var pathRasterizer = {
   transformTextPath(result, alpha, bits, applyAlphaTransform) {
     if (result == null) return result;
     let current = result;
-    if (bits && bits.textLineTransform) util.R.t(current.p, bits.textLineTransform, current.p);
+    if (bits && bits.textLineTransform) util.vectorPathOps.t(current.p, bits.textLineTransform, current.p);
     if (bits && !util.warpMeshEngine.isWarpIdentity(alpha.At)) {
       const conversionResult = textLayoutEngine.getBoundsRect(alpha, bits);
       if (!conversionResult.isEmpty()) {
         if (current.I) {
-          current = util.R.convertPathCommandsToCubicCurves(current);
+          current = util.vectorPathOps.convertPathCommandsToCubicCurves(current);
           let minValue = Math.min(conversionResult.width, conversionResult.height) / 8;
           if (minValue < 1) minValue = 1;
-          current = util.R.simplifyPolylinePoints(current, minValue);
+          current = util.vectorPathOps.simplifyPolylinePoints(current, minValue);
         }
         const mappedAlpha = util.warpMeshEngine.buildWarpMeshDescriptor(alpha.At, conversionResult);
         util.cR.t(mappedAlpha, current.p, conversionResult);
       }
     }
     const alphaTransform = alpha.t;
-    if (applyAlphaTransform) util.R.t(current.p, alphaTransform, current.p);
+    if (applyAlphaTransform) util.vectorPathOps.t(current.p, alphaTransform, current.p);
     return current;
   },
   drawPathToCanvasContext(contextState, pathContext) {
@@ -2690,7 +2691,7 @@ var pathRasterizer = {
     }
   },
   appendLayoutBlocksToPath(sourceRecord, processingContext, lookupKey, processingOptions) {
-    const resultAccumulator = new matrixTransform2();
+    const resultAccumulator = new Matrix2D2();
     for (let item = 0; item < sourceRecord.textParaStyleData.length; item++) {
       pathRasterizer.appendTextLayoutToTransform(
         sourceRecord.textCharStyleData,
@@ -2747,10 +2748,10 @@ var pathRasterizer = {
         glyphIndex.textBaselineOrigin.x + glyphIndex.KP * ratio,
         glyphIndex.textBaselineOrigin.y - glyphIndex.LQ * ratio
       );
-      const concat = new matrixTransform2();
+      const concat = new Matrix2D2();
       concat.scale(ratio, -ratio);
       if (strokeFlag.textRunStyleData.FauxItalic) {
-        concat.concat(new matrixTransform2(1, 0, -Math.tan(0.18), 1, 0, 0));
+        concat.concat(new Matrix2D2(1, 0, -Math.tan(0.18), 1, 0, 0));
       }
       concat.translate(0, strokeFlag.azj);
       concat.scale(strokeFlag.scale.x, strokeFlag.scale.y);
@@ -2765,7 +2766,7 @@ var pathRasterizer = {
       if (bits) {
         push.I.push(pathRasterizer.resolveColorValue(strokeFlag.textRunStyleData._FillBackgroundColor));
         const strokeJoinId = 1.005 * glyphIndex.contentRectBounds.height / ratio;
-        const scale = new layoutRect2(
+        const scale = new Rect2(
           -glyphIndex.KP,
           -strokeJoinId * 0.27,
           1.03 * glyphIndex.contentRectBounds.width / (ratio * strokeFlag.scale.x),
@@ -2774,7 +2775,7 @@ var pathRasterizer = {
         if (strokeFlag.textRunStyleData.StrokeFlag) {
           scale.inflate(outlineWidth / ratio, outlineWidth / ratio);
         }
-        util.R.concat(push, util.R.createRectPath(scale), concat);
+        util.vectorPathOps.concat(push, util.vectorPathOps.createRectPath(scale), concat);
         push.I.push("X");
         continue;
       }
@@ -2798,12 +2799,12 @@ var pathRasterizer = {
           const sinValue = Math.sin(glyphIndex.viewRotationRadians) * fontShearCompensation;
           concat.matrixTx += cosValue;
           concat.matrixTy += sinValue;
-          util.R.concat(push, glyphIndex.path, concat);
+          util.vectorPathOps.concat(push, glyphIndex.path, concat);
           concat.matrixTx -= cosValue + cosValue;
           concat.matrixTy -= sinValue + sinValue;
-          util.R.concat(push, glyphIndex.path, concat);
+          util.vectorPathOps.concat(push, glyphIndex.path, concat);
         } else {
-          util.R.concat(push, glyphIndex.path, concat);
+          util.vectorPathOps.concat(push, glyphIndex.path, concat);
         }
       }
       if (strokeFlag.dF != "\n") {
@@ -2822,7 +2823,7 @@ var pathRasterizer = {
           const strikeUnderlineSlope = -rate * unitHeight;
           const height = -strikeUnderlineSlope * bias.ao1 * 1.6;
           const topOffset = strikeUnderlineSlope * 0.3;
-          util.R.concat(
+          util.vectorPathOps.concat(
             push,
             {
               I: ["M", "L", "L", "L", "Z"],
@@ -2846,7 +2847,7 @@ var pathRasterizer = {
           const pointsOffsets = 0;
           const topOffset = item + record / 2;
           const height = -record;
-          util.R.concat(
+          util.vectorPathOps.concat(
             push,
             {
               I: ["M", "L", "L", "L", "Z"],
@@ -2923,25 +2924,24 @@ var layerStructureTypes = {
 };
 
 // src/engine/parsed-doc.ts
-import { encodeOptions as encodeOptions4, loadBlobMedia, readUint16 as readUint162, pdfEncoder, render as render2 } from "./codecs.js";
-import { TransformTool as TransformTool3 } from "./codecs.js";
+import { encodeOptions as encodeOptions4, loadBlobMedia, binaryReader as binaryReader2, pdfEncoder, render as render2 } from "./codecs.js";
+import { toolRegistryBridge as TransformTool3 } from "./core.js";
 import { productVariant as productVariant3 } from "./core.js";
-import { layoutRect as layoutRect6 } from "./core.js";
+import { Rect as Rect6 } from "./core.js";
 import { localizationTable as localizationTable3 } from "./core.js";
-import { pointVector as pointVector5 } from "./core.js";
-import { messageTypeCodes as messageTypeCodes3, stateEventPayload as stateEventPayload3 } from "./ui.js";
+import { Point as Point5 } from "./core.js";
+import { AppMessages as AppMessages3, AppEvent as AppEvent3 } from "./core.js";
 
 // src/engine/action-descriptor-factory.ts
 import { encodeOptions as encodeOptions3, decoder } from "./codecs.js";
-import { TransformTool } from "./codecs.js";
+import { toolRegistryBridge as TransformTool } from "./core.js";
 import { effectCatalog, filterCatalog } from "./filters.js";
 import { localizationTable as localizationTable2 } from "./core.js";
-import { layoutRect as layoutRect3 } from "./core.js";
-import { pointVector as pointVector2 } from "./core.js";
-import { messageTypeCodes as messageTypeCodes2, stateEventPayload as stateEventPayload2 } from "./ui.js";
-import { xmpMetadataHelper } from "./ui.js";
-import { panelModel } from "./ui.js";
-import { fileInputPanel } from "./ui.js";
+import { Rect as Rect3 } from "./core.js";
+import { Point as Point2 } from "./core.js";
+import { AppMessages as AppMessages2, AppEvent as AppEvent2 } from "./core.js";
+import { xmpMetadataHelper } from "./codecs.js";
+import { buildGuidePointGroups, loadRemoteFileBridge } from "./core.js";
 var actionDescriptorFactory = {
   createObjectReference(classID, isEnum, enumValue) {
     let options = {
@@ -2983,7 +2983,7 @@ var actionDescriptorFactory = {
     };
   },
   executeActionDescriptorSteps(bitsContext, inputHandler, key, thenValue, settingsKey) {
-    const data = new stateEventPayload2(messageTypeCodes2.E.FB, true);
+    const data = new AppEvent2(AppMessages2.E.FB, true);
     const entries = [];
     let count = 0;
     actionDescriptorFactory.pushReversedMatchingFrameEntries(inputHandler, key, thenValue, entries);
@@ -3032,9 +3032,9 @@ var actionDescriptorFactory = {
         }
       } else if (flag.v3 === "play") {
         const items = flag.Kg.null.v;
-        const playData = new stateEventPayload2(messageTypeCodes2.E.b, true);
+        const playData = new AppEvent2(AppMessages2.E.b, true);
         playData.data = {
-          S: messageTypeCodes2.m.NQ,
+          S: AppMessages2.m.NQ,
           brushDimensionSpec: [items[0].v.val, items[1].v.val]
         };
         settingsKey.dispatchEvent(playData);
@@ -3295,13 +3295,13 @@ var actionDescriptorFactory = {
   dispatchActionDescriptorCommand(actionKey, targetLayerList, actionList, history) {
     const entries = actionKey.v3;
     const actionDescriptor = actionKey.Kg;
-    const eventBuilder = new stateEventPayload2(messageTypeCodes2.E.B, true);
+    const eventBuilder = new AppEvent2(AppMessages2.E.B, true);
     let loopKey;
     let toolId;
     let fallbackKey;
     let items;
     eventBuilder.U = TransformTool.layersPanelId;
-    const data = new stateEventPayload2(messageTypeCodes2.E.b, true);
+    const data = new AppEvent2(AppMessages2.E.b, true);
     const actionNames = ["purge", "updatePlacedLayer"];
     if (actionNames.indexOf(entries) !== -1) return;
     let entryIndex = entries;
@@ -3377,7 +3377,7 @@ var actionDescriptorFactory = {
       if (flag != null && entries === "fill" && flag.layerExtraData.TySh) {
         const classId = "var c = new SolidColor();  c.rgb.red=" + slotKey.o + ";  c.rgb.green=" + slotKey.f + ";  c.rgb.blue=" + slotKey.c + ";  app.activeDocument.activeLayer.textItem.color = c;";
         data.data = {
-          S: messageTypeCodes2.m.ut,
+          S: AppMessages2.m.ut,
           t4: classId
         };
       } else if (flag != null && entries === "delete" && flag.layerExtraData.TySh) {
@@ -3387,7 +3387,7 @@ var actionDescriptorFactory = {
           n: ""
         };
       } else if (flag != null && entries === "fill" && flag.isVectorFillLayer() && flag.jv <= 0) {
-        const fillEvent = new stateEventPayload2(messageTypeCodes2.E.FB, true);
+        const fillEvent = new AppEvent2(AppMessages2.E.FB, true);
         const fillDescriptor = {
           classID: "setd",
           null: actionDescriptorFactory.createObjectReference("contentLayer", true),
@@ -3400,7 +3400,7 @@ var actionDescriptorFactory = {
           {
             Clr: {
               t: "Objc",
-              v: util.Iw.dG(util.unpackInt24ToRgbObject(actionList.strokeStepSpacing))
+              v: util.gradientRenderer.dG(util.unpackInt24ToRgbObject(actionList.strokeStepSpacing))
             }
           },
           fillDescriptor.T.v,
@@ -3458,17 +3458,17 @@ var actionDescriptorFactory = {
       };
     } else if (entries === "rasterizeLayer") {
       eventBuilder.data = {
-        S: actionDescriptor.What ? actionDescriptor.What.v.rasterizeItem === "vectorMask" ? paintState.Wn : paintState.a5I : paintState.P5
+        S: actionDescriptor.What ? actionDescriptor.What.v.rasterizeItem === "vectorMask" ? Layer.Wn : Layer.a5I : Layer.P5
       };
     }
     const layerRecordMap = {
-      copyToLayer: paintState.UR,
-      cutToLayer: paintState._8,
-      mergeLayersNew: paintState.ce,
-      mergeVisible: paintState.Tx,
-      flattenImage: paintState.aFh,
-      newPlacedLayer: paintState.i9,
-      placedLayerMakeCopy: paintState.G3
+      copyToLayer: Layer.UR,
+      cutToLayer: Layer._8,
+      mergeLayersNew: Layer.ce,
+      mergeVisible: Layer.Tx,
+      flattenImage: Layer.aFh,
+      newPlacedLayer: Layer.i9,
+      placedLayerMakeCopy: Layer.G3
     };
     if (layerRecordMap[entries]) {
       eventBuilder.data = {
@@ -3502,12 +3502,12 @@ var actionDescriptorFactory = {
     if (entries === "close") {
       if (actionDescriptor && actionDescriptor.Svng.v.YsN === "Ys") {
         data.data = {
-          S: messageTypeCodes2.m.Y0
+          S: AppMessages2.m.Y0
         };
         targetLayerList.dispatchEvent(data);
       }
       data.data = {
-        S: messageTypeCodes2.m.d_,
+        S: AppMessages2.m.d_,
         CQ: history
       };
       targetLayerList.dispatchEvent(data);
@@ -3515,14 +3515,14 @@ var actionDescriptorFactory = {
     }
     if (entries === "save") {
       data.data = {
-        S: messageTypeCodes2.m.Y0
+        S: AppMessages2.m.Y0
       };
       targetLayerList.dispatchEvent(data);
       return;
     }
     if (entries === "copyMerged") {
       data.data = {
-        S: messageTypeCodes2.m.X9,
+        S: AppMessages2.m.X9,
         Nl: true,
         Eu: true
       };
@@ -3531,13 +3531,13 @@ var actionDescriptorFactory = {
     }
     if (entries === "placedLayerReplaceContents") {
       data.data = {
-        S: messageTypeCodes2.m.Ay,
+        S: AppMessages2.m.Ay,
         p1: true
       };
     }
     if (entries === "placedLayerConvertToLayers") {
       data.data = {
-        S: messageTypeCodes2.m.eN
+        S: AppMessages2.m.eN
       };
       targetLayerList.dispatchEvent(data);
       const nodeIndex = targetLayerList.K_[targetLayerList.K_.length - 1];
@@ -3547,13 +3547,13 @@ var actionDescriptorFactory = {
       }
       eventBuilder.U = TransformTool.layersPanelId;
       eventBuilder.data = {
-        S: paintState.groupLayersAction
+        S: Layer.groupLayersAction
       };
       targetLayerList.dispatchEvent(eventBuilder);
       const record = history.layers[history.selectedLayerIndices[0]];
       eventBuilder.U = TransformTool.layersPanelId;
       eventBuilder.data = {
-        S: paintState.hM,
+        S: Layer.hM,
         Z: nodeIndex.L3(),
         BV: nodeIndex,
         Dl: history,
@@ -3561,7 +3561,7 @@ var actionDescriptorFactory = {
       };
       targetLayerList.dispatchEvent(eventBuilder);
       data.data = {
-        S: messageTypeCodes2.m.d_
+        S: AppMessages2.m.d_
       };
       targetLayerList.dispatchEvent(data);
       const name2 = history.history[history.history.length - 1];
@@ -3587,10 +3587,10 @@ var actionDescriptorFactory = {
       return;
     }
     const appEventMap = {
-      placedLayerEditContents: messageTypeCodes2.m.eN,
-      placedLayerExportContents: messageTypeCodes2.m.aLE,
-      copyEvent: messageTypeCodes2.m.X9,
-      paste: messageTypeCodes2.m.H_
+      placedLayerEditContents: AppMessages2.m.eN,
+      placedLayerExportContents: AppMessages2.m.aLE,
+      copyEvent: AppMessages2.m.X9,
+      paste: AppMessages2.m.H_
     };
     if (appEventMap[entries]) {
       data.data = {
@@ -3613,11 +3613,11 @@ var actionDescriptorFactory = {
       }
       if (maskSource === "AdjL") {
         eventBuilder.data = {
-          S: paintState.makeAdjustmentLayer,
+          S: Layer.makeAdjustmentLayer,
           Kg: actionDescriptor
         };
       } else if (maskSource === "layerSection") {
-        eventBuilder.data = actionDescriptor.From ? { S: paintState.groupLayersAction } : { S: paintState.makeLayerGroup };
+        eventBuilder.data = actionDescriptor.From ? { S: Layer.groupLayersAction } : { S: Layer.makeLayerGroup };
         if (actionDescriptor.Usng) {
           const vectorMaskEnabled = actionDescriptor.Usng.v;
           if (vectorMaskEnabled.Nm) eventBuilder.data.Gn = vectorMaskEnabled.Nm.v;
@@ -3630,29 +3630,29 @@ var actionDescriptorFactory = {
       } else if (maskSource === "Lyr") {
         if (actionDescriptor.Usng && actionDescriptor.Usng.v.length === 2) {
           eventBuilder.data = {
-            S: paintState.aqQ
+            S: Layer.aqQ
           };
         } else {
           eventBuilder.data = {
-            S: paintState.makeLayer
+            S: Layer.makeLayer
           };
           if (actionDescriptor.Usng) eventBuilder.data.Gn = actionDescriptor.Usng.v.Nm.v;
           if (actionDescriptor.below && actionDescriptor.below.v) eventBuilder.data.abP = true;
         }
       } else if (maskSource === "Chnl" && actionDescriptor.At && actionDescriptor.At.v[0].v.enum === "Msk") {
         eventBuilder.data = {
-          S: paintState.n9,
+          S: Layer.n9,
           symmetryAngleCount: actionDescriptor.Usng.v.UsrM
         };
       } else if (maskSource === "Chnl" || maskSource === "SCch") {
         eventBuilder.data = {
-          S: paintState.sn,
+          S: Layer.sn,
           yR: "fromAction",
           n: actionKey
         };
       } else if (maskSource === "contentLayer") {
         eventBuilder.data = {
-          S: paintState.dj,
+          S: Layer.dj,
           Kg: actionDescriptor
         };
       } else if (maskSource === "BckL") {
@@ -3662,20 +3662,20 @@ var actionDescriptorFactory = {
         if (actionDescriptor.Nw == null) return;
         const guidePointGridValues = actionDescriptor.Nw.v;
         data.data = {
-          S: messageTypeCodes2.m.cY,
-          currentDocument: parsedDoc.createDocumentFromPreset(
+          S: AppMessages2.m.cY,
+          currentDocument: EditorDocument.createDocumentFromPreset(
             guidePointGridValues,
             actionList
           )
         };
       } else if (maskSource === "Ptrn") {
         data.data = {
-          S: messageTypeCodes2.m.Rx,
+          S: AppMessages2.m.Rx,
           GJ: 0
         };
       } else if (maskSource === "Brsh") {
         data.data = {
-          S: messageTypeCodes2.m.Rx,
+          S: AppMessages2.m.Rx,
           GJ: 1
         };
       } else if (maskSource === "Path") {
@@ -3692,7 +3692,7 @@ var actionDescriptorFactory = {
             );
           }
           eventBuilder.data = {
-            S: paintState.S4,
+            S: Layer.S4,
             an8: !valueFlag,
             aH1: isPathComponent
           };
@@ -3721,7 +3721,7 @@ var actionDescriptorFactory = {
         map[guidePointGridValues.Ornt.v.Ornt === "Vrtc" ? 0 : 1].push(
           guidePointGridValues.Pstn.v.val
         );
-        const inputParam = panelModel.buildGuidePointGroups(map);
+        const inputParam = buildGuidePointGroups(map);
         TransformTool.MoveTool.mergeGuidePoints(inputParam, history.getArtboardGuideLayerMap());
         eventBuilder.U = TransformTool.moveToolId;
         eventBuilder.data = {
@@ -3781,7 +3781,7 @@ var actionDescriptorFactory = {
           temporaryClassId = 1;
         }
         eventBuilder.data = {
-          S: paintState.ds,
+          S: Layer.ds,
           z: classIdValue,
           aqJ: selectionModifier ? ["addToSelection", "addToSelectionContinuous"].indexOf(selectionModifier) : null,
           jv: temporaryClassId
@@ -3813,7 +3813,7 @@ var actionDescriptorFactory = {
           };
         } else {
           eventBuilder.data = {
-            S: paintState.ds,
+            S: Layer.ds,
             z: classIdValue,
             jv: separator === "RGB" ? 0 : 1
           };
@@ -3821,7 +3821,7 @@ var actionDescriptorFactory = {
       } else if (maskSource === "Dcmn") {
         if (targetLayerList.K_.length < 2) return;
         data.data = {
-          S: messageTypeCodes2.m.acx,
+          S: AppMessages2.m.acx,
           curveSegmentDirection: actionDescriptor.null.v[0].v.val
         };
       } else if (maskSource === "Brsh") {
@@ -3834,26 +3834,26 @@ var actionDescriptorFactory = {
         }
         if (actionList.activeToolCode === TransformTool.moveToolId) {
           data.data = {
-            S: messageTypeCodes2.m.hF,
+            S: AppMessages2.m.hF,
             U: TransformTool.paintbrushToolId
           };
           targetLayerList.dispatchEvent(data);
         }
         data.data = {
-          S: messageTypeCodes2.m.Am,
+          S: AppMessages2.m.Am,
           GJ: toolIdentifiers.ME,
           selectedPresetItem: toolState
         };
       } else if (maskSource === "Mn") {
         if (keyValueValue[0].v.enum === "FrTr") {
           data.data = {
-            S: messageTypeCodes2.m.hF,
+            S: AppMessages2.m.hF,
             U: TransformTool.Rz
           };
         }
         if (keyValueValue[0].v.enum === "Scl") {
           data.data = {
-            S: messageTypeCodes2.m.hF,
+            S: AppMessages2.m.hF,
             U: TransformTool.Rz,
             Cz: {
               symmetryAngleCount: 3
@@ -3862,7 +3862,7 @@ var actionDescriptorFactory = {
         }
         if (keyValueValue[0].v.enum === "Plce") {
           data.data = {
-            S: messageTypeCodes2.m.Ay,
+            S: AppMessages2.m.Ay,
             anU: true
           };
         }
@@ -3896,7 +3896,7 @@ var actionDescriptorFactory = {
         } else throw "e";
       } else if (rotationSign[maskSource]) {
         data.data = {
-          S: messageTypeCodes2.m.hF,
+          S: AppMessages2.m.hF,
           U: rotationSign[maskSource]
         };
       } else throw maskSource;
@@ -3914,13 +3914,13 @@ var actionDescriptorFactory = {
       };
     } else if ((entries === "set" || entries === "reset" || entries === "exchange") && maskSource === "Clr") {
       data.data = {
-        S: messageTypeCodes2.m.Am,
+        S: AppMessages2.m.Am,
         GJ: toolIdentifiers.jZ,
         yR: entries === "reset" ? 3 : 2
       };
       if (entries === "set") {
         data.data.yR = keyValueValue[0].v.keyID === "FrgC" ? 0 : 1;
-        const channelGroup = util.Iw.resolveRgbColor(actionDescriptor.T.v);
+        const channelGroup = util.gradientRenderer.resolveRgbColor(actionDescriptor.T.v);
         data.data.n = channelGroup.o << 16 | channelGroup.f << 8 | channelGroup.c;
       }
     } else if (entries === "set") {
@@ -3945,29 +3945,29 @@ var actionDescriptorFactory = {
           eventBuilder.U = TransformTool.layersPanelId;
           if (numericValue === "Nm") {
             eventBuilder.data = {
-              S: paintState.Hg,
+              S: Layer.Hg,
               name: layerInfoMap.Nm.v
             };
           } else if (numericValue === "Opct") {
             eventBuilder.data = {
-              S: paintState.t_,
+              S: Layer.t_,
               nR: Math.round(layerInfoMap.Opct.v.val * 255 / 100)
             };
           } else if (numericValue === "fillOpacity") {
             eventBuilder.data = {
-              S: paintState.h7,
+              S: Layer.h7,
               nR: Math.round(
                 layerInfoMap.fillOpacity.v.val * 255 / 100
               )
             };
           } else if (numericValue === "Md") {
             eventBuilder.data = {
-              S: paintState.WC,
+              S: Layer.WC,
               nR: blendModeHelper.nC.indexOf(layerInfoMap.Md.v.BlnM) + (history.layers[classIdValue].isLayerGroup() ? 1 : 0)
             };
           } else if (numericValue === "Usrs") {
             eventBuilder.data = {
-              S: paintState.o5,
+              S: Layer.o5,
               z: classIdValue
             };
           } else if (numericValue === "Blnd") {
@@ -3995,7 +3995,7 @@ var actionDescriptorFactory = {
             if (maskFeatherValue) blendPreset.channelMinValue = maskFeatherValue.v.val;
             if (val) blendPreset.channelUpperLimit = val.v.val;
             eventBuilder.data = {
-              S: paintState.eP,
+              S: Layer.eP,
               n3: classIdValue,
               serializedStateItems: blendPreset
             };
@@ -4004,7 +4004,7 @@ var actionDescriptorFactory = {
               layerInfoMap
             );
             eventBuilder.data = {
-              S: paintState.q7,
+              S: Layer.q7,
               atN: slotKey
             };
           } else if (numericValue === "Lefx") {
@@ -4019,7 +4019,7 @@ var actionDescriptorFactory = {
               return;
             }
             eventBuilder.data = {
-              S: paintState.Fl,
+              S: Layer.Fl,
               z: classIdValue
             };
           } else {
@@ -4035,7 +4035,7 @@ var actionDescriptorFactory = {
         const flag = history.layers[classIdValue];
         flag.convertBackgroundToLayer();
       } else if (maskSource === "Prpr") {
-        let layerInfoMap = util.C(actionDescriptor.T.v);
+        let layerInfoMap = util.deepClone(actionDescriptor.T.v);
         const classIdValue = actionDescriptorFactory.resolveLayerReferenceIndex(
           history,
           actionDescriptor.null.v[1]
@@ -4044,7 +4044,7 @@ var actionDescriptorFactory = {
         const keyValue = keyValueValue[0].v.keyID;
         if (keyValue === "TxtS" || keyValue === "paragraphStyle") {
           const valueDelta = flag.layerExtraData.TySh;
-          const selectionName = util.C(valueDelta.d6);
+          const selectionName = util.deepClone(valueDelta.d6);
           const lowerBoundValue = textLayoutEngine.getNormalizedText(selectionName);
           const upperBoundValue = textLayoutEngine.getCommonTextStyleForRange(
             selectionName,
@@ -4090,7 +4090,7 @@ var actionDescriptorFactory = {
           eventBuilder.data = {};
         } else if (keyValue === "FlIn") {
           layerInfoMap = actionDescriptor.T.v;
-          const xmpColorValues = util.C(history.layerSliceMetadata);
+          const xmpColorValues = util.deepClone(history.layerSliceMetadata);
           for (const colorValue in xmpMetadataHelper.RA) {
             const ratioValue = xmpMetadataHelper.RA[colorValue][3];
             if (ratioValue == null || layerInfoMap[ratioValue] == null) continue;
@@ -4098,7 +4098,7 @@ var actionDescriptorFactory = {
           }
           eventBuilder.U = TransformTool.layersPanelId;
           eventBuilder.data = {
-            S: paintState.Hd,
+            S: Layer.Hd,
             serializedHistoryPayload: xmpColorValues
           };
         } else if (keyValue === "GnrP") return;
@@ -4126,14 +4126,14 @@ var actionDescriptorFactory = {
           }[layerInfoMap.classID];
           const entry = sourceData.extractFillStyle(history.layers[classIdValue].layerExtraData);
           let fillDesc = entry.linkedResourceType === fillModeIndex + 1 ? entry.k8 : sourceData.TV[fillModeIndex];
-          fillDesc = util.C(fillDesc);
+          fillDesc = util.deepClone(fillDesc);
           TransformTool.LayersPanel.copyFillLayerPropertiesToDescriptor(
             layerInfoMap,
             fillDesc,
             fillModeIndex
           );
           eventBuilder.data = {
-            S: paintState.so,
+            S: Layer.so,
             uV: [classIdValue],
             $X: true,
             n: {
@@ -4142,19 +4142,19 @@ var actionDescriptorFactory = {
             }
           };
         } else {
-          const channelIndex = util.C(
+          const channelIndex = util.deepClone(
             history.layers[classIdValue].layerExtraData.vstk
           );
           for (const ratioValue in layerInfoMap) channelIndex[ratioValue] = layerInfoMap[ratioValue];
           eventBuilder.data = {
-            S: paintState.so,
+            S: Layer.so,
             uV: [classIdValue],
             $X: false,
             n: channelIndex
           };
         }
       } else if (maskSource === "Brsh") {
-        const toolState = util.C(actionList.w7.Ks);
+        const toolState = util.deepClone(actionList.w7.Ks);
         const brushDiameterValue = actionDescriptor.T.v;
         if (brushDiameterValue.masterDiameter) {
           toolState.Brsh.v.Dmtr.v.val = brushDiameterValue.masterDiameter.v.val;
@@ -4162,7 +4162,7 @@ var actionDescriptorFactory = {
           console.log("unknown brush parameters");
         }
         data.data = {
-          S: messageTypeCodes2.m.Am,
+          S: AppMessages2.m.Am,
           GJ: toolIdentifiers.ME,
           selectedPresetItem: toolState
         };
@@ -4213,7 +4213,7 @@ var actionDescriptorFactory = {
             if (classIdValue === -1) classIdValue = null;
           }
           eventBuilder.data = {
-            S: paintState.Ku,
+            S: Layer.Ku,
             z: classIdValue,
             target: targetLayerIndex,
             yR: targetBindingSpec,
@@ -4239,26 +4239,26 @@ var actionDescriptorFactory = {
       eventBuilder.U = TransformTool.moveToolId;
     } else if (entries === "groupEvent" || entries === "ungroup") {
       eventBuilder.data = {
-        S: paintState.Ko
+        S: Layer.Ko
       };
     } else if (entries === "show" || entries === "hide") {
       const offsetValue = actionDescriptor.null.t;
       if (offsetValue === "obj ") {
         if (keyValueValue[0].v.val != null) {
           eventBuilder.data = {
-            S: paintState.MG,
+            S: Layer.MG,
             index: keyValueValue[0].v.val - 1
           };
         } else {
           eventBuilder.data = {
-            S: paintState.SA
+            S: Layer.SA
           };
         }
       } else if (offsetValue === "VlLs") {
         maskSource = keyValueValue[0].v[0].v.classID;
         if (maskSource === "Chnl") {
           eventBuilder.data = {
-            S: paintState.sn,
+            S: Layer.sn,
             yR: "fromAction",
             n: actionKey
           };
@@ -4267,7 +4267,7 @@ var actionDescriptorFactory = {
           for (let item = 0; item < word.length; item++) {
             if (maskSource === "filterFX") {
               eventBuilder.data = {
-                S: paintState.MG,
+                S: Layer.MG,
                 index: word[item].v[0].v.val - 1
               };
             } else if (word[item].v.enum === "Trgt") {
@@ -4279,7 +4279,7 @@ var actionDescriptorFactory = {
                 colorValues.push(classIdValue);
               }
               eventBuilder.data = {
-                S: paintState.sU,
+                S: Layer.sU,
                 uV: colorValues
               };
             } else {
@@ -4290,7 +4290,7 @@ var actionDescriptorFactory = {
               const cell = history.layers[classIdValue].isLayerVisible();
               if (entries === "show" && cell || entries === "hide" && !cell) continue;
               eventBuilder.data = {
-                S: paintState.sU,
+                S: Layer.sU,
                 uV: [classIdValue]
               };
             }
@@ -4310,7 +4310,7 @@ var actionDescriptorFactory = {
     } else if (entries === "flip") {
       eventBuilder.U = maskSource === "Lyr" ? TransformTool.Rz : TransformTool.cropToolId;
       const ratio = actionDescriptor.Axis.v.Ornt === "Hrzn";
-      const flipAxisSign = ratio ? new pointVector2(-1, 1) : new pointVector2(1, -1);
+      const flipAxisSign = ratio ? new Point2(-1, 1) : new Point2(1, -1);
       eventBuilder.data = {
         S: "scl",
         FS: [
@@ -4327,7 +4327,7 @@ var actionDescriptorFactory = {
     } else if (entries === "duplicate") {
       if (maskSource === "Chnl") {
         eventBuilder.data = {
-          S: paintState.sn,
+          S: Layer.sn,
           yR: "fromAction",
           n: actionKey
         };
@@ -4337,7 +4337,7 @@ var actionDescriptorFactory = {
         if (actionDescriptor.Mrgd && actionDescriptor.Mrgd.v) {
           const buffer = history.createLayerNode();
           buffer.setLayerNamePaintState("Layer 1");
-          buffer.boundsRect = new layoutRect3(0, 0, history.docWidth, history.docHeight);
+          buffer.boundsRect = new Rect3(0, 0, history.docWidth, history.docHeight);
           buffer.buffer = history.getCompositeBuffer().slice(0);
           history.layers = [buffer];
           history.selectedLayerIndices = [];
@@ -4345,7 +4345,7 @@ var actionDescriptorFactory = {
         const getCodecValue = encodeOptions3.getCodec("PSD").encode(history);
         history.layers = codecValue;
         history.selectedLayerIndices = itemsValue;
-        fileInputPanel.Ol({ url: history.name }, getCodecValue, targetLayerList);
+        loadRemoteFileBridge({ url: history.name }, getCodecValue, targetLayerList);
         return;
       } else if (maskSource === "Actn") {
         const index = actionList.x$;
@@ -4359,13 +4359,13 @@ var actionDescriptorFactory = {
           keyValueValue[0].v.val,
           part
         );
-        splice = util.C(splice);
+        splice = util.deepClone(splice);
         splice.FS += " copy";
         actionIndex.iA.push(splice);
         return;
       } else {
         eventBuilder.data = {
-          S: paintState.kL,
+          S: Layer.kL,
           Gn: actionDescriptor.Nm ? actionDescriptor.Nm.v : null
         };
       }
@@ -4373,19 +4373,19 @@ var actionDescriptorFactory = {
       if (maskSource === "filterFX") {
         if (keyValueValue[0].v.val != null) {
           eventBuilder.data = {
-            S: paintState.p4,
+            S: Layer.p4,
             zr: keyValueValue[0].v.val - 1
           };
         } else {
           eventBuilder.data = {
-            S: paintState.ln
+            S: Layer.ln
           };
         }
       } else if (maskSource === "Path") {
         if (keyValueValue && keyValueValue.length === 2 && keyValueValue[0].v.enum === "vectorMask" && keyValueValue[1].v.classID === "Lyr") {
           eventBuilder.U = TransformTool.layersPanelId;
           eventBuilder.data = {
-            S: paintState.A$
+            S: Layer.A$
           };
         } else {
           eventBuilder.U = TransformTool.pathComponentSelectToolId;
@@ -4396,15 +4396,15 @@ var actionDescriptorFactory = {
         }
       } else if (maskSource === "Lyr") {
         eventBuilder.data = {
-          S: paintState.lD
+          S: Layer.lD
         };
       } else if (maskSource === "Chnl" && keyValueValue[0].v.enum === "Msk") {
         eventBuilder.data = {
-          S: paintState.b_
+          S: Layer.b_
         };
       } else if (maskSource === "Chnl") {
         eventBuilder.data = {
-          S: paintState.sn,
+          S: Layer.sn,
           yR: "fromAction",
           n: actionKey
         };
@@ -4494,13 +4494,13 @@ var actionDescriptorFactory = {
         throw "e";
       }
       eventBuilder.data = {
-        S: paintState.AE,
+        S: Layer.AE,
         nR: bindingIndex
       };
     } else if (entries === "play") {
       const playTarget = actionDescriptor.target.v;
       data.data = {
-        S: messageTypeCodes2.m.NQ,
+        S: AppMessages2.m.NQ,
         brushDimensionSpec: [playTarget[0].v.val, playTarget[1].v.val]
       };
     }
@@ -4513,7 +4513,7 @@ var actionDescriptorFactory = {
     }
   },
   applyLayerEffectsDescriptor(commandTarget, commandContext, entries, alpha) {
-    entries = util.C(entries);
+    entries = util.deepClone(entries);
     decoder.normalizeLayerEffectsDescriptor(entries);
     if (entries.masterFXSwitch == null) {
       entries.masterFXSwitch = {
@@ -4539,13 +4539,13 @@ var actionDescriptorFactory = {
                 const record = alphaRecords[itemIndex].Nm.v.split("=").pop();
                 if (record === curveName) count = itemIndex;
               }
-              curveProperties.Crv = util.C(alphaRecords[count].Crv);
+              curveProperties.Crv = util.deepClone(alphaRecords[count].Crv);
             }
           }
         }
       }
     }
-    const data = new stateEventPayload2(messageTypeCodes2.E.B, true);
+    const data = new AppEvent2(AppMessages2.E.B, true);
     data.U = TransformTool.vs;
     data.data = {
       S: "setstl",
@@ -4706,12 +4706,12 @@ var HistoryRecord = class {
 
 // src/engine/layer-renderer.ts
 import { render } from "./codecs.js";
-import { TransformTool as TransformTool2 } from "./codecs.js";
+import { toolRegistryBridge as TransformTool2 } from "./core.js";
 import { regionProcessor, filterCatalog as filterCatalog2 } from "./filters.js";
 import { productVariant as productVariant2 } from "./core.js";
-import { layoutRect as layoutRect4 } from "./core.js";
-import { matrixTransform as matrixTransform3 } from "./core.js";
-import { pointVector as pointVector3 } from "./core.js";
+import { Rect as Rect4 } from "./core.js";
+import { Matrix2D as Matrix2D3 } from "./core.js";
+import { Point as Point3 } from "./core.js";
 
 // src/engine/css-color-util.ts
 var namedCssColors = {
@@ -4878,12 +4878,12 @@ var cssColorUtil = {
     const opacityRatio = layer.layerOpacity / 255 * (fillOpacity != null ? fillOpacity / 255 : 1);
     if (opacityRatio !== 1) declarations.push("opacity: " + opacityRatio.toFixed(3));
     if (layer.isVectorFillLayer() && vectorMask) {
-      const bounds = util.l.computePathBounds(vectorMask.h);
+      const bounds = util.vectorPathOperations.computePathBounds(vectorMask.h);
       if (bounds && !bounds.isEmpty()) {
         declarations.push("width: " + Math.round(bounds.width) + "px");
         declarations.push("height: " + Math.round(bounds.height) + "px");
       }
-      const radius = util.l.inferRoundedPathCornerRadius(vectorMask.h);
+      const radius = util.vectorPathOperations.inferRoundedPathCornerRadius(vectorMask.h);
       if (radius > 0) declarations.push("border-radius: " + Math.round(radius) + "px");
     } else if (textDescriptor) {
       const engineData = textDescriptor.d6;
@@ -5021,7 +5021,7 @@ var cssColorUtil = {
     return rgbObject;
   },
   formatColorDescriptorToCss(colorDesc, alpha) {
-    return cssColorUtil.serializeColorValue(util.Iw.resolveRgbColor(colorDesc), alpha);
+    return cssColorUtil.serializeColorValue(util.gradientRenderer.resolveRgbColor(colorDesc), alpha);
   },
   serializeColorValue(color, alpha) {
     const resolvedAlpha = alpha == null ? 1 : alpha;
@@ -5048,7 +5048,7 @@ var cssColorUtil = {
     const kind = (isRadial === 1 ? "radial" : "linear") + "-gradient";
     let stopsText = isRadial === 0 ? Math.round(-val.Angl.v.val + 90) + "deg" : "circle at center";
     const reverseStops = val.Rvrs.v;
-    const colorStops = util.Iw.aB4(grad, reverseStops);
+    const colorStops = util.gradientRenderer.aB4(grad, reverseStops);
     for (let item = 0; item < colorStops.length; item++) {
       const stopEntry = colorStops[item];
       const stopColorRgb = stopEntry[1];
@@ -5085,15 +5085,15 @@ var cssColorUtil = {
     );
     const postScriptName = styleBundle.eb[font.Font].Name;
     if (postScriptName) {
-      let fontRecord = fontKey.l1.Kc(postScriptName);
+      let fontRecord = FontManager.l1.Kc(postScriptName);
       let fontFamilyList = "";
       let familyName = null;
       let fontWeight = null;
-      if (fontRecord != null && postScriptName !== fontKey.mp(fontRecord)) fontRecord = null;
+      if (fontRecord != null && postScriptName !== FontManager.mp(fontRecord)) fontRecord = null;
       if (includePostScriptName && fontRecord) fontFamilyList += '"' + postScriptName + '", ';
       const lowerName = postScriptName.toLowerCase();
       if (fontRecord) {
-        familyName = fontKey.deriveFontFamilyAndSubfamily(fontRecord)[0];
+        familyName = FontManager.deriveFontFamilyAndSubfamily(fontRecord)[0];
         const os2 = fontRecord["OS/2"];
         if (os2 && os2.usWeightClass != null) {
           fontWeight = os2.usWeightClass;
@@ -5156,7 +5156,7 @@ function fillClipPath(vectorData, pathContext) {
     const segmentLength = pathSegments[segmentIndex].length ?? 0;
     if (segmentLength === 0) continue;
     const isMoveSegment = pathSegments[segmentIndex].J === 3;
-    util.l.traceSubpathToContext(
+    util.vectorPathOperations.traceSubpathToContext(
       pathContext,
       pathSegments,
       segmentIndex + 1,
@@ -5188,13 +5188,13 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
         "repeat"
       );
     }
-    const transformMatrixArray = new matrixTransform3(1 / scaleIndex, 0, 0, 1 / scaleIndex, 0, 0);
+    const transformMatrixArray = new Matrix2D3(1 / scaleIndex, 0, 0, 1 / scaleIndex, 0, 0);
     const yawRadians = resourceLookup.docResolutionDpi / 72;
-    const matrixAccumulator = new matrixTransform3();
+    const matrixAccumulator = new Matrix2D3();
     matrixAccumulator.concat(transformMatrixArray);
     const matrixComponent = lengthSpecifier[1][1];
     matrixAccumulator.concat(
-      new matrixTransform3(
+      new Matrix2D3(
         matrixComponent[0],
         matrixComponent[1],
         matrixComponent[2],
@@ -5215,7 +5215,7 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
     let transformMatrixArray;
     if (returnIndex === 0) {
       const gradientVector = [0, 0, 1, 0];
-      util.R.t(gradientVector, baseTransform, gradientVector);
+      util.vectorPathOps.t(gradientVector, baseTransform, gradientVector);
       resultGradient = canvasSource.createLinearGradient(
         gradientVector[0],
         gradientVector[1],
@@ -5239,7 +5239,7 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
       ) < 1e-9;
       const useRadialGradient = isParallelCondition && isOrthogonalCondition;
       if (useRadialGradient || useRadialFallback) {
-        util.R.t(gradientVector, baseTransform, gradientVector);
+        util.vectorPathOps.t(gradientVector, baseTransform, gradientVector);
         const radialInnerRadius = gradientVector[4] - gradientVector[2];
         const radialOuterRadius = gradientVector[5] - gradientVector[3];
         resultGradient = canvasSource.createRadialGradient(
@@ -5262,12 +5262,12 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
         transformMatrixArray = baseTransform;
       }
     }
-    util.Iw.aI8(resultGradient, gradientMatrix);
+    util.gradientRenderer.aI8(resultGradient, gradientMatrix);
     return [resultGradient, transformMatrixArray];
   }
 }
 function previewClipPath(qualityScale, sourceFrame, contextTransform, transformMatrix, dimensionsOverride) {
-  if (transformMatrix == null) transformMatrix = new matrixTransform3();
+  if (transformMatrix == null) transformMatrix = new Matrix2D3();
   let bufferData = sourceFrame.buffer;
   let pow2Offset = sourceFrame.boundsRect;
   if (dimensionsOverride) {
@@ -5280,7 +5280,7 @@ function previewClipPath(qualityScale, sourceFrame, contextTransform, transformM
     pow2Offset = dimensionsOverride[pow2Width + 1].clone();
     pow2Offset.x = pow2Offset.y = 0;
     scaleVal = 1 << pow2Width / 2;
-    const scaledTransform = new matrixTransform3();
+    const scaledTransform = new Matrix2D3();
     scaledTransform.scale(scaleVal, scaleVal);
     scaledTransform.concat(transformMatrix);
     transformMatrix = scaledTransform;
@@ -5335,7 +5335,7 @@ var _layerRenderer = class _layerRenderer {
       width = Math.floor(targetSize * (bounds.width / bounds.height));
       height = Math.floor(targetSize);
     }
-    return new pointVector3(width, height);
+    return new Point3(width, height);
   }
   static getLayerColorTagHex(trackCode) {
     if (trackCode === 200) return "#666666";
@@ -5419,7 +5419,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (productVariant2 === 1) {
       const flagValue = parentContext.getLayerBoundsQuadPoints();
-      if (source.intersectsRect(util.R.computeBoundingBox(flagValue)) && candidateList.indexOf(this.index) === -1) {
+      if (source.intersectsRect(util.vectorPathOps.computeBoundingBox(flagValue)) && candidateList.indexOf(this.index) === -1) {
         candidateList.push(this.index);
       }
     } else if (parentContext.boundsRect.intersectsRect(source)) {
@@ -5453,7 +5453,7 @@ var _layerRenderer = class _layerRenderer {
         const val = styleNode.layerExtraData.vstk;
         const fillEnabled = !val.fillEnabled.v && !styleNode.isClippingPathMask;
         const strokeWidth = val.strokeStyleLineWidth.v.val * 0.5;
-        const hitResult = util.l.hitTestAtPoint(
+        const hitResult = util.vectorPathOperations.hitTestAtPoint(
           styleNode.layerExtraData.vmsk.h,
           frame,
           fillEnabled,
@@ -5476,7 +5476,7 @@ var _layerRenderer = class _layerRenderer {
     }
     const rule = source.layerExtraData.vmsk;
     if (rule && rule.isEnabled) {
-      const offset = util.l.hitTestAtPoint(rule.h, frame).P8;
+      const offset = util.vectorPathOperations.hitTestAtPoint(rule.h, frame).P8;
       if (offset !== -1) {
         return {
           a3z: this,
@@ -5544,7 +5544,7 @@ var _layerRenderer = class _layerRenderer {
     const vmskValue = layerState.isVectorFillLayer() && layerState.layerExtraData.vmsk;
     if (productVariant2 === 1 && !layerState.isLayerGroup()) {
       if (flag) {
-        util.fj.renderVectorLayerThumbnail(
+        util.thumbnailRenderer.renderVectorLayerThumbnail(
           layerState.layerThumbContext,
           drawSize,
           baselineY,
@@ -5554,7 +5554,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (vmskValue) {
       if (flag && layerState.layerExtraData.vstk) {
-        util.fj.renderLayerBufferThumbnail(
+        util.thumbnailRenderer.renderLayerBufferThumbnail(
           layerState.layerThumbContext,
           drawSize,
           baselineY,
@@ -5566,10 +5566,10 @@ var _layerRenderer = class _layerRenderer {
           !layerState.layerExtraData.vstk.fillEnabled.v && !layerState.layerExtraData.vstk.strokeEnabled.v
         );
       }
-      if (flag) util.fj.renderVectorMaskCornerBadge(layerState.layerThumbContext, drawSize, baselineY);
+      if (flag) util.thumbnailRenderer.renderVectorMaskCornerBadge(layerState.layerThumbContext, drawSize, baselineY);
     } else if (layerState.layerExtraData.TySh) {
       if (flag) {
-        util.fj.renderTextLayerThumbnail(
+        util.thumbnailRenderer.renderTextLayerThumbnail(
           layerState.layerThumbContext,
           baselineY,
           baselineY,
@@ -5578,7 +5578,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (layerState.layerExtraData.SoCo) {
       if (flag) {
-        util.fj.renderSolidColorFillThumbnail(
+        util.thumbnailRenderer.renderSolidColorFillThumbnail(
           layerState.layerThumbContext,
           baselineY,
           baselineY,
@@ -5587,7 +5587,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (layerState.layerExtraData.GdFl) {
       if (flag) {
-        util.fj.renderGradientFillThumbnail(
+        util.thumbnailRenderer.renderGradientFillThumbnail(
           layerState.layerThumbContext,
           baselineY,
           baselineY,
@@ -5596,7 +5596,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (layerState.layerExtraData.PtFl) {
       if (flag) {
-        util.fj.renderPatternFillThumbnail(
+        util.thumbnailRenderer.renderPatternFillThumbnail(
           layerState.layerThumbContext,
           baselineY,
           baselineY,
@@ -5606,7 +5606,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (needsRetry) {
       if (flag) {
-        util.fj.renderAdjustmentTypeThumbnail(
+        util.thumbnailRenderer.renderAdjustmentTypeThumbnail(
           layerState.layerThumbContext,
           baselineY,
           baselineY,
@@ -5615,7 +5615,7 @@ var _layerRenderer = class _layerRenderer {
       }
     } else if (layerState.layerExtraData.SoLd || layerState.layerExtraData.PxSc) {
       if (flag) {
-        util.fj.renderLayerBufferThumbnail(
+        util.thumbnailRenderer.renderLayerBufferThumbnail(
           layerState.layerThumbContext,
           drawSize,
           baselineY,
@@ -5626,7 +5626,7 @@ var _layerRenderer = class _layerRenderer {
         );
       }
       if (flag && layerState.layerExtraData.SoLd) {
-        util.fj.renderSmartObjectThumbnailBadge(
+        util.thumbnailRenderer.renderSmartObjectThumbnailBadge(
           layerState.layerThumbContext,
           drawSize,
           baselineY,
@@ -5634,7 +5634,7 @@ var _layerRenderer = class _layerRenderer {
         );
       }
       if (flag && layerState.layerExtraData.PxSc) {
-        util.fj.renderVideoLayerCornerBadge(
+        util.thumbnailRenderer.renderVideoLayerCornerBadge(
           layerState.layerThumbContext,
           drawSize,
           baselineY,
@@ -5645,7 +5645,7 @@ var _layerRenderer = class _layerRenderer {
     } else {
       if (flag) {
         if (layerState.hasRelevantPixelData()) {
-          util.fj.renderLayerBufferThumbnail(
+          util.thumbnailRenderer.renderLayerBufferThumbnail(
             layerState.layerThumbContext,
             drawSize,
             baselineY,
@@ -5655,14 +5655,14 @@ var _layerRenderer = class _layerRenderer {
             false
           );
         } else {
-          util.fj.renderSadFaceLayerThumbnail(layerState.layerThumbContext, baselineY, baselineY);
+          util.thumbnailRenderer.renderSadFaceLayerThumbnail(layerState.layerThumbContext, baselineY, baselineY);
         }
       }
     }
     const valueBounds = layerState.getActiveMask();
     if (flag) {
       if (valueBounds) {
-        util.fj.renderMaskThumbnail(
+        util.thumbnailRenderer.renderMaskThumbnail(
           layerState.userMaskThumbContext,
           widthIndex.x,
           widthIndex.y,
@@ -5672,7 +5672,7 @@ var _layerRenderer = class _layerRenderer {
       }
       if (layerState.hasSmartFilterConfiguration() && layerState.getSmartFilterEffectBuffer(doc) && layerState.getSmartFilterEffectBuffer(doc).userMask) {
         const styleOverride = layerState.getSmartFilterEffectBuffer(doc).userMask;
-        util.fj.renderMaskThumbnail(
+        util.thumbnailRenderer.renderMaskThumbnail(
           layerState.filterMaskThumbContext,
           widthIndex.x,
           widthIndex.y,
@@ -5681,7 +5681,7 @@ var _layerRenderer = class _layerRenderer {
         );
       }
       if (!vmskValue && layerState.layerExtraData.vmsk) {
-        util.fj.renderMaskThumbnail(
+        util.thumbnailRenderer.renderMaskThumbnail(
           layerState.vectorMaskThumbContext,
           widthIndex.x,
           widthIndex.y,
@@ -5746,7 +5746,7 @@ var _layerRenderer = class _layerRenderer {
   }
   getBoundsRect(bounds, includeEffects) {
     const state = this.z;
-    let alpha = new layoutRect4();
+    let alpha = new Rect4();
     if (!state.isLayerVisible()) return alpha;
     const enabled = state.getActiveMask();
     if (state.isLayerGroup()) {
@@ -5755,15 +5755,15 @@ var _layerRenderer = class _layerRenderer {
         alpha = alpha.unionWith(record);
       }
     } else if (adjustmentTypeDefinitions.get(state.layerExtraData) != null) {
-      alpha = state.hasActiveLayerMask() && state.userMask.color === 0 ? state.userMask.getBoundsRect().clone() : new layoutRect4(0, 0, bounds.docWidth, bounds.docHeight);
+      alpha = state.hasActiveLayerMask() && state.userMask.color === 0 ? state.userMask.getBoundsRect().clone() : new Rect4(0, 0, bounds.docWidth, bounds.docHeight);
     } else if (state.isVectorFillLayer() && state.layerExtraData.vmsk && state.layerExtraData.vmsk.isEnabled && state.layerExtraData.vstk) {
       alpha = state.boundsRect.clone();
     } else if (state.isVectorFillLayer() && enabled && enabled.isEnabled && enabled.resolveRgbColor() !== 0) {
-      alpha = new layoutRect4(0, 0, bounds.docWidth, bounds.docHeight);
+      alpha = new Rect4(0, 0, bounds.docWidth, bounds.docHeight);
     } else {
       alpha = state.getBoundsRect(bounds, false, true);
       if (state.layerExtraData.vmsk) {
-        alpha = util.R.roundRectToIntegerBounds(alpha);
+        alpha = util.vectorPathOps.roundRectToIntegerBounds(alpha);
       }
     }
     return includeEffects ? state.expandRectForLayerEffects(alpha, bounds) : alpha;
@@ -5928,7 +5928,7 @@ var _layerRenderer = class _layerRenderer {
       coverageFactor = this.getBoundsRect(targetDepthMode, false);
       if (coverageFactor.getArea() > blend.getArea()) {
         coverageFactor = coverageFactor.intersectRect(
-          new layoutRect4(0, 0, targetDepthMode.docWidth, targetDepthMode.docHeight)
+          new Rect4(0, 0, targetDepthMode.docWidth, targetDepthMode.docHeight)
         );
       }
       spanOffset = ratio.ib(coverageFactor, pixelHeight);
@@ -6315,7 +6315,7 @@ var _layerRenderer = class _layerRenderer {
           }
         }
         if (styleState.Dg.length !== 0) {
-          util.l.applyStrokeStyleToContext(styleState, renderContext);
+          util.vectorPathOperations.applyStrokeStyleToContext(styleState, renderContext);
           const strokePaint = resolveCanvasPaintStyle(
             styleState.Dg,
             transformData.h,
@@ -6345,7 +6345,7 @@ var _layerRenderer = class _layerRenderer {
         sourceTransform,
         filterResource.Crop ? filterResource.Crop.v : null
       );
-      const pathStart = util.w.computeTransformedBoundsMatrix(filterResource);
+      const pathStart = util.imageWarp.computeTransformedBoundsMatrix(filterResource);
       const pathOptions = viewport.decodedMipmapPyramid;
       if (previewRequired) {
         const transformMatrix = TransformTool2.TransformTool.readTransformMatrix(filterResource.Trnf);
@@ -6405,7 +6405,7 @@ _layerRenderer.U7 = {
     );
   },
   compositePixelsWithMask(source, state, key, resultValue, context, options, element, left, right, dimensions, property) {
-    (webglState.CP ? webglState.v.compositeTextureWithMask : util.v.compositePixelsWithMask)(
+    (webglState.CP ? webglState.v.compositeTextureWithMask : util.pixelCompositor.compositePixelsWithMask)(
       source,
       state,
       key,
@@ -6459,7 +6459,7 @@ _layerRenderer.U7 = {
         eighthArg
       );
     } else {
-      util.v.blendLayersWithMode(
+      util.pixelCompositor.blendLayersWithMode(
         firstArg,
         secondArg,
         thirdArg,
@@ -6536,7 +6536,7 @@ _layerRenderer.U7 = {
 var layerRenderer = _layerRenderer;
 
 // src/engine/render-buffer-cache.ts
-var renderBufferCacheManager = class {
+var RenderBufferCache = class {
   constructor() {
     this.poolGenerationCounter = 0;
     this.xJ = {};
@@ -6615,40 +6615,40 @@ var renderBufferCacheManager = class {
     this.poolGenerationCounter++;
   }
 };
-var renderBufferCache = new renderBufferCacheManager();
+var renderBufferCache = new RenderBufferCache();
 
 // src/engine/view-state.ts
-import { layoutRect as layoutRect5 } from "./core.js";
-import { matrixTransform as matrixTransform4 } from "./core.js";
-import { pointVector as pointVector4 } from "./core.js";
-var _viewState = class _viewState {
+import { Rect as Rect5 } from "./core.js";
+import { Matrix2D as Matrix2D4 } from "./core.js";
+import { Point as Point4 } from "./core.js";
+var _ViewportState = class _ViewportState {
   static ensureViewportScratchBuffers(viewportRect) {
     const area = viewportRect.getArea();
-    if (_viewState.gt == null || _viewState.gt.length !== area * 4) {
-      _viewState.MA = util.allocatePixelBuffer(area);
-      _viewState.gt = util.allocatePixelBuffer(area * 4);
+    if (_ViewportState.gt == null || _ViewportState.gt.length !== area * 4) {
+      _ViewportState.MA = util.allocatePixelBuffer(area);
+      _ViewportState.gt = util.allocatePixelBuffer(area * 4);
     }
   }
   constructor(source) {
     this.currentDocument = source;
     this.viewportZoomScale = 0;
-    this.viewportPanOffset = new pointVector4(0, 0);
+    this.viewportPanOffset = new Point4(0, 0);
     this.verticalPitchZoomScale = 1;
     this.animatedZoomScale = 1;
-    this.e = new pointVector4(0, 0);
-    this.animatedPanOffset = new pointVector4(0, 0);
+    this.e = new Point4(0, 0);
+    this.animatedPanOffset = new Point4(0, 0);
     this.viewRotationRadians = 0;
     this.activeChannelMask = [1, 1, 1];
     this.activeAnnotationIndex = 0;
-    this.iA = new layoutRect5(0, 0, 1, 1);
-    this.initialDocumentBounds = new layoutRect5(0, 0, source.docWidth, source.docHeight);
+    this.iA = new Rect5(0, 0, 1, 1);
+    this.initialDocumentBounds = new Rect5(0, 0, source.docWidth, source.docHeight);
     this.selectionPreviewRect = null;
     this.horizontalRulerImageData = null;
     this.verticalRulerImageData = null;
     this.overlayWebGlTexture = null;
   }
   getViewportToDocumentMatrix(useAnimated) {
-    const transform = new matrixTransform4();
+    const transform = new Matrix2D4();
     const viewportSize = this.iA;
     const doc = this.currentDocument;
     const zoomScale = useAnimated ? this.animatedZoomScale : this.viewportZoomScale;
@@ -6682,11 +6682,11 @@ var _viewState = class _viewState {
     if (Math.abs(scaleFactor - Math.round(scaleFactor)) < 1e-6) scaleFactor = Math.round(scaleFactor);
     this.viewRotationRadians = rotationRadians;
     this.viewportZoomScale = scaleFactor;
-    this.e = new pointVector4(panX, panY);
+    this.e = new Point4(panX, panY);
   }
   canvasToDocumentPoint(x, y, roundToInteger) {
     const transform = this.getViewportToDocumentMatrix();
-    const result = transform.transformPoint(new pointVector4(x, y));
+    const result = transform.transformPoint(new Point4(x, y));
     if (roundToInteger) {
       result.x = Math.round(result.x);
       result.y = Math.round(result.y);
@@ -6696,15 +6696,15 @@ var _viewState = class _viewState {
   documentToViewportPoint(x, y) {
     const transform = this.getViewportToDocumentMatrix();
     transform.invertTransformOrBuffer();
-    return transform.transformPoint(new pointVector4(x, y));
+    return transform.transformPoint(new Point4(x, y));
   }
 };
-_viewState.gt = null;
-_viewState.MA = null;
-var viewState = _viewState;
+_ViewportState.gt = null;
+_ViewportState.MA = null;
+var ViewportState = _ViewportState;
 
 // src/engine/parsed-doc.ts
-var _parsedDoc = class _parsedDoc {
+var _EditorDocument = class _EditorDocument {
   static isStandardSrgbIccProfile(iccProfile, add) {
     if (iccProfile == null || iccProfile.tags.desc == null) return false;
     const colorSpace = iccProfile.header.spaceIn.toLowerCase();
@@ -6751,7 +6751,7 @@ var _parsedDoc = class _parsedDoc {
     if (linkContainer.docExtraData.lnk2) {
       for (let linkIndex = 0; linkIndex < linkContainer.docExtraData.lnk2.length; linkIndex++) {
         const linkIdentifier = linkContainer.docExtraData.lnk2[linkIndex].mediaChunkFourCc;
-        const updatedId = _parsedDoc.generateRandomHexPrefix() + linkIdentifier.slice(8);
+        const updatedId = _EditorDocument.generateRandomHexPrefix() + linkIdentifier.slice(8);
         linkContainer.docExtraData.lnk2[linkIndex].mediaChunkFourCc = updatedId;
         for (let itemIndex = 0; itemIndex < linkContainer.layers.length; itemIndex++) {
           const linkedRecord = linkContainer.layers[itemIndex].layerExtraData.SoLd;
@@ -6775,7 +6775,7 @@ var _parsedDoc = class _parsedDoc {
   }
   static cloneSmartObjectComposite(slice) {
     return {
-      id: _parsedDoc.generateRandomHexPrefix(slice.id.slice(0, 8)) + slice.id.slice(8),
+      id: _EditorDocument.generateRandomHexPrefix(slice.id.slice(0, 8)) + slice.id.slice(8),
       buffer: slice.buffer.slice(0),
       V: slice.V.clone(),
       userMask: slice.userMask ? slice.userMask.Y() : null
@@ -6784,23 +6784,23 @@ var _parsedDoc = class _parsedDoc {
   static createPlacedEffectBuffer(id, bitDepth) {
     return {
       id,
-      V: new layoutRect6(),
+      V: new Rect6(),
       buffer: util.allocatePixelBuffer(1, bitDepth),
-      userMask: new paintState.maskChannel(bitDepth)
+      userMask: new Layer.maskChannel(bitDepth)
     };
   }
   static createPathEntry(entryName, vogk, dfPair) {
     if (dfPair == null) dfPair = [0, 0];
     if (vogk == null) {
       vogk = {
-        vmsk: new paintState.vectorMaskState()
+        vmsk: new Layer.vectorMaskState()
       };
     }
     if (vogk.vogk == null) {
       vogk.vogk = [];
-      const entryCount = util.l.countPathSubpaths(vogk.vmsk.h);
+      const entryCount = util.vectorPathOperations.countPathSubpaths(vogk.vmsk.h);
       for (let item = 0; item < entryCount; item++) {
-        vogk.vogk.push(util.Lq.createInvalidatedKeyOrigin());
+        vogk.vogk.push(util.liveShapeOps.createInvalidatedKeyOrigin());
       }
     }
     return {
@@ -6863,7 +6863,7 @@ var _parsedDoc = class _parsedDoc {
       width = Math.round(width * resolution / 72);
       height = Math.round(height * resolution / 72);
     }
-    const rawBuffer = new _parsedDoc(
+    const rawBuffer = new _EditorDocument(
       (preset.Nm ? preset.Nm.v : localizationTable3.get([11, 7])) + "." + ["psd", "ai"][productVariant3]
     );
     rawBuffer.docWidth = width;
@@ -6875,7 +6875,7 @@ var _parsedDoc = class _parsedDoc {
       const parentLayer = rawBuffer.createLayerNode();
       parentLayer.setLayerNamePaintState(localizationTable3.get([1, 16, 0]) + " 1");
       parentLayer.layerExtraData.lsct = layerStructureTypes.ip;
-      parentLayer.setArtboardRect(new layoutRect6(0, 0, width, height));
+      parentLayer.setArtboardRect(new Rect6(0, 0, width, height));
       const artboardBgLookup = {
         Wht: 1,
         Blck: 2,
@@ -6890,7 +6890,7 @@ var _parsedDoc = class _parsedDoc {
       if (artboardIndex === "Clr") {
         parentLayer.layerExtraData.artb.Clr = {
           t: "Objc",
-          v: util.Iw.dG(util.Iw.resolveRgbColor(preset.FlCl.v))
+          v: util.gradientRenderer.dG(util.gradientRenderer.resolveRgbColor(preset.FlCl.v))
         };
       }
       parentLayer.layerBlendMode = "pass";
@@ -6907,7 +6907,7 @@ var _parsedDoc = class _parsedDoc {
       rawBuffer.fy([bgLayer]);
       bgLayer.layerExtraData.lspf = 1 << 2;
       if (artboardIndex === "Clr") {
-        fillRgb = util.Iw.resolveRgbColor(preset.FlCl.v);
+        fillRgb = util.gradientRenderer.resolveRgbColor(preset.FlCl.v);
       } else if (artboardIndex !== "Trns") {
         const flag = envConfig.strokeFillColor;
         const fillLookup = {
@@ -6918,9 +6918,9 @@ var _parsedDoc = class _parsedDoc {
         fillRgb = fillLookup[artboardIndex];
       }
       if (fillRgb) {
-        bgLayer.boundsRect = new layoutRect6(0, 0, width, height);
+        bgLayer.boundsRect = new Rect6(0, 0, width, height);
         bgLayer.buffer = util.allocatePixelBuffer(width * height * 4, depth);
-        layerEffectProcessor.fillBufferWithSolidColor(bgLayer.buffer, util.Iw.dG(fillRgb));
+        layerEffectProcessor.fillBufferWithSolidColor(bgLayer.buffer, util.gradientRenderer.dG(fillRgb));
       }
     }
     if (productVariant3 === 0) {
@@ -6928,8 +6928,8 @@ var _parsedDoc = class _parsedDoc {
     }
     const profile = preset.profile;
     if (profile) {
-      const profileIndex = _parsedDoc.y5.indexOf(profile.v);
-      let profileKey = _parsedDoc.j8[profileIndex];
+      const profileIndex = _EditorDocument.y5.indexOf(profile.v);
+      let profileKey = _EditorDocument.j8[profileIndex];
       if (profileIndex === 0 && depth !== 32) profileKey = null;
       else if (depth === 32) profileKey += "_lin";
       if (profileKey) rawBuffer.setIccColorProfile(encodeOptions4.bindb.get(profileKey));
@@ -6948,7 +6948,7 @@ var _parsedDoc = class _parsedDoc {
     const fillVariantA = sourceData.extractFillStyle(entries);
     const fillVariantB = sourceData.readStrokeStyle(variantKey);
     function resolveNormalizedRgb(colorInput) {
-      const parsedColor = util.Iw.resolveRgbColor(colorInput.Clr.v);
+      const parsedColor = util.gradientRenderer.resolveRgbColor(colorInput.Clr.v);
       return [parsedColor.o / 255, parsedColor.f / 255, parsedColor.c / 255];
     }
     const fillConfig = entries.lmfx;
@@ -6957,7 +6957,7 @@ var _parsedDoc = class _parsedDoc {
     if (fillConfig && fillConfig.frameFXMulti.v[0]) strokeOverlay = fillConfig.frameFXMulti.v[0].v;
     if (strokeOverlay && (!strokeOverlay.enab.v || strokeOverlay.Opct.v.val < 50)) strokeOverlay = null;
     const timeIndexFlag = entries.vmsk;
-    const computedSize = timeIndexFlag ? timeIndexFlag.h : util.l.buildSvgLayerPath.Rect(0, 0, inputRect.docWidth, inputRect.docHeight);
+    const computedSize = timeIndexFlag ? timeIndexFlag.h : util.vectorPathOperations.buildSvgLayerPath.Rect(0, 0, inputRect.docWidth, inputRect.docHeight);
     for (let timeScale = 0; timeScale < 2; timeScale++) {
       const colorVariant = timeScale === 0 ? fillVariantA : fillVariantB;
       let blend = [];
@@ -7013,7 +7013,7 @@ var _parsedDoc = class _parsedDoc {
     this.guidesLocked = false;
     this.documentSlices = [];
     this.selectedSliceIndices = [];
-    this.vectorPaths = [_parsedDoc.createPathEntry("Work Path")];
+    this.vectorPaths = [_EditorDocument.createPathEntry("Work Path")];
     this.activeChannelIndex = -1;
     this.artboardGuidesList = [];
     this.selectedLayerPathIndices = null;
@@ -7080,7 +7080,7 @@ var _parsedDoc = class _parsedDoc {
     this.lastCheckpointTimestampMs = Date.now();
     this.nativeFileHandle = null;
     this.isSavingToFileHandle = false;
-    this.A = new viewState(this);
+    this.A = new ViewportState(this);
     this.iccColorProfileBundle = null;
     this.cmykProofLutBundle = null;
   }
@@ -7091,7 +7091,7 @@ var _parsedDoc = class _parsedDoc {
     let previousState;
     const debugLoggingEnabled = false;
     if (commitChanges && previousEntry == null) return;
-    const targetBounds = new layoutRect6(0, 0, alpha.docWidth, alpha.docHeight);
+    const targetBounds = new Rect6(0, 0, alpha.docWidth, alpha.docHeight);
     if (this.requireSingleEditableLayer(false)) getName = alpha.layers[alpha.selectedLayerIndices[0]];
     if (commitChanges) getName = null;
     if (commitChanges) console.log("clearing");
@@ -7220,8 +7220,8 @@ var _parsedDoc = class _parsedDoc {
       const lutSize = 17;
       let set;
       let convertedLutTexture;
-      if (_parsedDoc.shouldIgnoreIccProfile(iccProfile, this)) {
-        if (_parsedDoc.isStandardSrgbIccProfile(iccProfile, this)) {
+      if (_EditorDocument.shouldIgnoreIccProfile(iccProfile, this)) {
+        if (_EditorDocument.isStandardSrgbIccProfile(iccProfile, this)) {
           this.iccColorProfileBundle = null;
           return;
         }
@@ -7239,7 +7239,7 @@ var _parsedDoc = class _parsedDoc {
       const alpha = util.getColorLut("rgbToRgbC");
       const record = alpha[2];
       const item = alpha[3];
-      const convertedLut = _parsedDoc.convertSampledLut(sampledLut, item, record);
+      const convertedLut = _EditorDocument.convertSampledLut(sampledLut, item, record);
       if (webglState.CP) {
         set = new webglState.rgbaRenderTexture(
           lutSize,
@@ -7305,7 +7305,7 @@ var _parsedDoc = class _parsedDoc {
   syncLinearIccProfileForBitDepth(firstDimension, secondDimension) {
     const profileIndex = this.getStandardColorProfileIndex();
     if (profileIndex === -1 || Math.max(secondDimension, firstDimension) !== 32) return false;
-    let profilePath = _parsedDoc.j8[profileIndex];
+    let profilePath = _EditorDocument.j8[profileIndex];
     if (secondDimension === 32) profilePath += "_lin";
     this.setIccColorProfile(profilePath === "icc/srgb" ? null : encodeOptions4.bindb.get(profilePath));
     return true;
@@ -7355,10 +7355,10 @@ var _parsedDoc = class _parsedDoc {
         items[guideIndecesValue[itemIndex].v] = record.index;
       }
     }
-    return [util.C(entries), items];
+    return [util.deepClone(entries), items];
   }
   setArtboardGuideLayerMap(guideData) {
-    this.documentGuidesList = util.C(guideData[0]);
+    this.documentGuidesList = util.deepClone(guideData[0]);
     const guideIndices = guideData[1];
     const childrenValue = this.root.children;
     for (let childIndexChannel = 0; childIndexChannel < childrenValue.length; childIndexChannel++) {
@@ -7508,7 +7508,7 @@ var _parsedDoc = class _parsedDoc {
     if (this.docExtraData.FEid.length === 0) delete this.docExtraData.FEid;
   }
   invalidateRenderRegion(dirtyBounds) {
-    if (dirtyBounds == null) dirtyBounds = new layoutRect6(0, 0, this.docWidth, this.docHeight);
+    if (dirtyBounds == null) dirtyBounds = new Rect6(0, 0, this.docWidth, this.docHeight);
     if (this.dirtyRenderBounds == null) this.dirtyRenderBounds = dirtyBounds;
     else this.dirtyRenderBounds = this.dirtyRenderBounds.unionWith(dirtyBounds);
   }
@@ -7540,17 +7540,17 @@ var _parsedDoc = class _parsedDoc {
     let effectState = this.root.getBoundsRect(this, true);
     if (previewOptions) effectState = effectState.intersectRect(previewOptions);
     if (cropOptions) effectState = effectState.unionWith(cropOptions);
-    if (effectState.isEmpty()) effectState = new layoutRect6(0, 0, 100, 100);
+    if (effectState.isEmpty()) effectState = new Rect6(0, 0, 100, 100);
     const codecBuffer = new Uint8Array(encodeOptions4.getCodec("PSD").encode(this, 0, 0, [true, false]));
     this.fy(clonedSourceFrames);
     this.selectedLayerIndices = clonedTargetFrames;
-    const codec = new _parsedDoc(this.layers[top].getName());
+    const codec = new _EditorDocument(this.layers[top].getName());
     encodeOptions4.getCodec("PSD").decode(codecBuffer.buffer, codec);
     delete codec.docExtraData.artd;
     codec.documentSlices = [];
     codec.fy(codec.layers);
     codec.setArtboardGuideLayerMap([[], []]);
-    _parsedDoc.regenerateLinkedLayerIds(codec);
+    _EditorDocument.regenerateLinkedLayerIds(codec);
     TransformTool3.CropTransformToolBase.applyCanvasBounds(codec, effectState);
     codec.invalidateRenderRegion();
     codec.renderDirtyLayers();
@@ -7612,8 +7612,8 @@ var _parsedDoc = class _parsedDoc {
     }
     if (sourceId == null) {
       const bufferKind = encodeOptions4.detectFileFormat(sourceBuffer.buffer);
-      sourceId = _parsedDoc.generateRandomHexPrefix() + "-d71c-11e5-b1ae-a548a96e5f9f";
-      const optionsObject = new paintState.LinkedLayerResource();
+      sourceId = _EditorDocument.generateRandomHexPrefix() + "-d71c-11e5-b1ae-a548a96e5f9f";
+      const optionsObject = new Layer.LinkedLayerResource();
       optionsObject.mediaChunkFourCc = sourceId;
       optionsObject.fileCreatorCode = bufferKind === "psd" ? "8BIM" : "    ";
       optionsObject.linkedResourcePath = pageBaseName + "." + bufferKind;
@@ -7632,9 +7632,9 @@ var _parsedDoc = class _parsedDoc {
       nodeHandle,
       layerId
     );
-    const placedTextId = _parsedDoc.generateRandomHexPrefix() + "-d71c-11e5-b1ae-a548a96e5f9f";
+    const placedTextId = _EditorDocument.generateRandomHexPrefix() + "-d71c-11e5-b1ae-a548a96e5f9f";
     const outputCommand = this.createLayerNode();
-    const bufferWrapper = resultPosition ? resultPosition.linkedPixelBounds : new layoutRect6();
+    const bufferWrapper = resultPosition ? resultPosition.linkedPixelBounds : new Rect6();
     outputCommand.setLayerNamePaintState(pageBaseName);
     const soLdData = {
       classID: "null",
@@ -7696,10 +7696,10 @@ var _parsedDoc = class _parsedDoc {
         placementState.y + placementState.height / 2
       );
       if (!textFrameData.iA.containsPoint(handler)) {
-        const styleApplyFn = util.R.createRectPath(textFrameData.iA).p;
-        util.R.t(styleApplyFn, textFrameData.getViewportToDocumentMatrix(), styleApplyFn);
+        const styleApplyFn = util.vectorPathOps.createRectPath(textFrameData.iA).p;
+        util.vectorPathOps.t(styleApplyFn, textFrameData.getViewportToDocumentMatrix(), styleApplyFn);
         placementState = placementState.intersectRect(
-          util.R.computeRoundedBoundsFromCoordinates(styleApplyFn)
+          util.vectorPathOps.computeRoundedBoundsFromCoordinates(styleApplyFn)
         );
       }
       const xOffset = placementState.x;
@@ -7722,7 +7722,7 @@ var _parsedDoc = class _parsedDoc {
       scaledPageLayout.x = Math.round(xOffset + (widthValue - scaledPageLayout.width) / 2);
       scaledPageLayout.y = Math.round(yOffset + (heightValue - scaledPageLayout.height) / 2);
     }
-    const applyPlacement = util.R.createRectPath(scaledPageLayout).p;
+    const applyPlacement = util.vectorPathOps.createRectPath(scaledPageLayout).p;
     soLdData.Trnf = TransformTool3.TransformTool.writeTransformMatrix(applyPlacement);
     soLdData.nonAffineTransform = TransformTool3.TransformTool.writeTransformMatrix(applyPlacement);
     if (resultPosition) {
@@ -7737,14 +7737,14 @@ var _parsedDoc = class _parsedDoc {
   }
   getArtboardsUnionBounds(skipPostProcessing) {
     const artEntries = this.docExtraData.arts;
-    let combinedResult = new layoutRect6();
+    let combinedResult = new Rect6();
     for (let artIndex = 0; artIndex < artEntries.length; artIndex++) {
       combinedResult = combinedResult.unionWith(
-        util.R.computeBoundingBox(artEntries[artIndex].zA)
+        util.vectorPathOps.computeBoundingBox(artEntries[artIndex].zA)
       );
     }
     if (skipPostProcessing !== true) {
-      combinedResult = util.R.roundRectToIntegerBounds(combinedResult);
+      combinedResult = util.vectorPathOps.roundRectToIntegerBounds(combinedResult);
     }
     return combinedResult;
   }
@@ -7763,7 +7763,7 @@ var _parsedDoc = class _parsedDoc {
       this,
       renderContext,
       renderOptions,
-      new layoutRect6(0, 0, width, renderHeight)
+      new Rect6(0, 0, width, renderHeight)
     );
     renderContext.restore();
     return renderContext.getImageData(0, 0, width, renderHeight).data.buffer;
@@ -7811,10 +7811,10 @@ var _parsedDoc = class _parsedDoc {
       for (let item = 0; item < this.layers.length; item++) {
         count = Math.max(count, this.layers[item].layerExtraData.lyid ?? 0);
       }
-      readUint162.writeUint32BE(counterBuffer, 0, count);
+      binaryReader2.writeUint32BE(counterBuffer, 0, count);
     }
-    const currentCounter = readUint162.readUnsignedInt32(counterBuffer, 0);
-    readUint162.writeUint32BE(counterBuffer, 0, currentCounter + 1);
+    const currentCounter = binaryReader2.readUnsignedInt32(counterBuffer, 0);
+    binaryReader2.writeUint32BE(counterBuffer, 0, currentCounter + 1);
     return currentCounter + 1;
   }
   requireSingleEditableLayer(showAlert, selectedLayerIndex, allowVector) {
@@ -7862,15 +7862,15 @@ var _parsedDoc = class _parsedDoc {
   }
   confirmRasterizeLayer(layerIdx, messageKey, _ignoredInput) {
     if (layerIdx && typeof layerIdx === "object") {
-      const data = new stateEventPayload3(messageTypeCodes3.E.b);
+      const data = new AppEvent3(AppMessages3.E.b);
       data.data = {
-        S: messageTypeCodes3.m._a,
+        S: AppMessages3.m._a,
         dm: "confirm"
       };
       data.data.n = localizationTable3.get(messageKey) + ". " + localizationTable3.get([6, 8]) + "?";
       const value = layerIdx;
       data.data.dialogCallbackFn = function() {
-        const rasterizeLayerRequest = new stateEventPayload3(messageTypeCodes3.E.FB, true);
+        const rasterizeLayerRequest = new AppEvent3(AppMessages3.E.FB, true);
         rasterizeLayerRequest.data = {
           v3: "rasterizeLayer",
           Kg: {
@@ -7914,9 +7914,9 @@ var _parsedDoc = class _parsedDoc {
     const index = this.getActiveArtboardLayerIndex();
     if (index !== -1) {
       const dimensions = this.layers[index].getArtboardRect();
-      return new pointVector5(dimensions.x, dimensions.y);
+      return new Point5(dimensions.x, dimensions.y);
     }
-    return new pointVector5(0, 0);
+    return new Point5(0, 0);
   }
   verifySelectedPixelsNonEmpty() {
     const selectedRegion = this.layers[this.selectedLayerIndices[0]];
@@ -7942,22 +7942,22 @@ var _parsedDoc = class _parsedDoc {
   }
   getGlobalLightAngle() {
     if (this.imageResources["r1037"] == null) this.setGlobalLightAngle(30);
-    return readUint162.readBigEndianInteger(this.imageResources["r1037"], 0);
+    return binaryReader2.readBigEndianInteger(this.imageResources["r1037"], 0);
   }
   setGlobalLightAngle(targetValue) {
     if (this.imageResources["r1037"] == null) this.imageResources["r1037"] = new Uint8Array(4);
-    if (readUint162.readBigEndianInteger(this.imageResources["r1037"], 0) === targetValue) return;
-    readUint162.writeInt32LE(this.imageResources["r1037"], 0, targetValue);
+    if (binaryReader2.readBigEndianInteger(this.imageResources["r1037"], 0) === targetValue) return;
+    binaryReader2.writeInt32LE(this.imageResources["r1037"], 0, targetValue);
     this.markLayerEffectsDirty();
   }
   getGlobalLightAltitude() {
     if (this.imageResources["r1049"] == null) this.setGlobalLightAltitude(30);
-    return readUint162.readBigEndianInteger(this.imageResources["r1049"], 0);
+    return binaryReader2.readBigEndianInteger(this.imageResources["r1049"], 0);
   }
   setGlobalLightAltitude(targetFrame) {
     if (this.imageResources["r1049"] == null) this.imageResources["r1049"] = new Uint8Array(4);
-    if (readUint162.readBigEndianInteger(this.imageResources["r1049"], 0) === targetFrame) return;
-    readUint162.writeInt32LE(this.imageResources["r1049"], 0, targetFrame);
+    if (binaryReader2.readBigEndianInteger(this.imageResources["r1049"], 0) === targetFrame) return;
+    binaryReader2.writeInt32LE(this.imageResources["r1049"], 0, targetFrame);
     this.markLayerEffectsDirty();
   }
   buildLayerCopyPayload(linkKey) {
@@ -8019,7 +8019,7 @@ var _parsedDoc = class _parsedDoc {
     if (productVariant3 !== 0) throw "redrawing in vector mode";
     const viewportWidth = this.docWidth;
     const viewportHeight = this.docHeight;
-    const renderRect = new layoutRect6(0, 0, viewportWidth, viewportHeight);
+    const renderRect = new Rect6(0, 0, viewportWidth, viewportHeight);
     const alpha = this.isPatternPreviewEnabled ? renderRect : renderRect.intersectRect(this.dirtyRenderBounds);
     this.ensureCompositingBuffer();
     if (alpha.isEmpty()) return;
@@ -8077,14 +8077,14 @@ var _parsedDoc = class _parsedDoc {
     this.gpuReadbackDirtyRect = this.dirtyRenderBounds.clone();
   }
   createLayerNode(layerOptions) {
-    const buffer = new paintState();
-    buffer.boundsRect = new layoutRect6(0, 0, 0, 0);
+    const buffer = new Layer();
+    buffer.boundsRect = new Rect6(0, 0, 0, 0);
     buffer.buffer = util.allocatePixelBuffer(0, this.depth);
     buffer.setLayerNamePaintState("Layer");
     if (layerOptions !== true) buffer.layerExtraData.lyid = this.allocateNextLayerId();
     buffer.layerExtraData.lsct = layerStructureTypes._0;
     buffer.layerExtraData.lclr = 0;
-    buffer.layerExtraData.fxrp = new pointVector5(0, 0);
+    buffer.layerExtraData.fxrp = new Point5(0, 0);
     return buffer;
   }
   createLayerGroupEndMarker(source) {
@@ -8195,12 +8195,12 @@ var _parsedDoc = class _parsedDoc {
       }
       if (layer.hasSmartFilterConfiguration()) {
         const placeResult = layer.getSmartFilterEffectBuffer(context);
-        const position = _parsedDoc.cloneSmartObjectComposite(placeResult);
+        const position = _EditorDocument.cloneSmartObjectComposite(placeResult);
         context.registerFilterEffectResource(position);
         layer.layerExtraData.SoLd.placed.v = position.id;
       } else if (layer.layerExtraData.SoLd) {
         const placedValue = layer.layerExtraData.SoLd.placed.v;
-        layer.layerExtraData.SoLd.placed.v = _parsedDoc.generateRandomHexPrefix(placedValue.slice(0, 8)) + placedValue.slice(8);
+        layer.layerExtraData.SoLd.placed.v = _EditorDocument.generateRandomHexPrefix(placedValue.slice(0, 8)) + placedValue.slice(8);
       }
       layer.updateLayerMasksAndVectorFill(context);
       const nameCandidates = layer.getName();
@@ -8263,7 +8263,7 @@ var _parsedDoc = class _parsedDoc {
       const layer = index.layers[item];
       const add = layer.layerExtraData.TySh;
       if (layer.layerExtraData.vmsk != null) {
-        const record = _parsedDoc.createPathEntry(
+        const record = _EditorDocument.createPathEntry(
           '"' + layer.getName() + '" Shape Path',
           layer.layerExtraData
         );
@@ -8275,7 +8275,7 @@ var _parsedDoc = class _parsedDoc {
         }
       }
       if (add && add.add && util.warpMeshEngine.isWarpIdentity(add.At)) {
-        const record = _parsedDoc.createPathEntry(
+        const record = _EditorDocument.createPathEntry(
           '"' + layer.getName().slice(0, 10) + '.." Text Path',
           add.add
         );
@@ -8299,7 +8299,7 @@ var _parsedDoc = class _parsedDoc {
     return result;
   }
   rebuildAllLayerRenderNodes() {
-    this.root.renderPreviewOrTree(this, new layoutRect6(0, 0, this.docWidth, this.docHeight));
+    this.root.renderPreviewOrTree(this, new Rect6(0, 0, this.docWidth, this.docHeight));
   }
   // Keep `fy()`, `Ji()`, and `QN()` immediately adjacent in exact order, with `this.Ji();` as the
   // final statement of `fy()` and `layerCount` preserved in `Ji()` for
@@ -8411,7 +8411,7 @@ var _parsedDoc = class _parsedDoc {
             artboardDef,
             backgroundColorInfo,
             geometry,
-            util.Iw.resolveRgbColor(layerIndex.Clr.v)
+            util.gradientRenderer.resolveRgbColor(layerIndex.Clr.v)
           ]);
         }
       }
@@ -8422,8 +8422,8 @@ var _parsedDoc = class _parsedDoc {
         const layerArtifact = artboardClippingBackgroundType[artboardMaskCandidate][3];
         const artboardLayer = appContext.createLayerNode();
         artboardLayer.setLayerNamePaintState("Background");
-        artboardLayer.layerExtraData.vmsk = new paintState.vectorMaskState();
-        artboardLayer.layerExtraData.vmsk.h = util.l.buildSvgLayerPath.Rect(
+        artboardLayer.layerExtraData.vmsk = new Layer.vectorMaskState();
+        artboardLayer.layerExtraData.vmsk.h = util.vectorPathOperations.buildSvgLayerPath.Rect(
           geometry.x,
           geometry.y,
           geometry.width,
@@ -8461,7 +8461,7 @@ var _parsedDoc = class _parsedDoc {
       if (artboardLayer.isLayerGroup() && artboardLayer.layerExtraData.vmsk == null && artboardLayer.getActiveMask()) {
         const clippingPathResult = artboardLayer.getActiveMask();
         TransformTool3.LayersPanel.replaceLayerRasterMask(appContext, artboardLayer, null);
-        artboardLayer.layerExtraData.vmsk = new paintState.vectorMaskState();
+        artboardLayer.layerExtraData.vmsk = new Layer.vectorMaskState();
         TransformTool3.PathToolBase.convertSelectionToPath(clippingPathResult, artboardLayer);
       }
       if (artboardLayer.getActiveMask()) {
@@ -8485,8 +8485,8 @@ var _parsedDoc = class _parsedDoc {
         delete artboardLayer.layerExtraData.vmsk;
       } else if (artboardLayer.isVectorFillLayer() && artboardLayer.layerExtraData.vstl == null) {
         if (artboardLayer.layerExtraData.vmsk == null) {
-          artboardLayer.layerExtraData.vmsk = new paintState.vectorMaskState();
-          artboardLayer.layerExtraData.vmsk.h = util.l.buildSvgLayerPath.Rect(
+          artboardLayer.layerExtraData.vmsk = new Layer.vectorMaskState();
+          artboardLayer.layerExtraData.vmsk.h = util.vectorPathOperations.buildSvgLayerPath.Rect(
             0,
             0,
             appContext.docWidth,
@@ -8495,7 +8495,7 @@ var _parsedDoc = class _parsedDoc {
           artboardLayer.layerExtraData.vstk = sourceData.qs.createDefaultConfig(true);
           artboardLayer.buildVectorKeyOrigins();
         }
-        artboardLayer.layerExtraData.vstl = _parsedDoc.buildVectorStrokeStyleDescriptor(
+        artboardLayer.layerExtraData.vstl = _EditorDocument.buildVectorStrokeStyleDescriptor(
           artboardLayer.layerExtraData
         );
       }
@@ -8524,10 +8524,10 @@ var _parsedDoc = class _parsedDoc {
     }
   }
 };
-_parsedDoc.iY = ["sRGB", "Adobe RGB", "ProPhoto RGB", "Display P3"];
-_parsedDoc.y5 = ["sRGB IEC61966-2.1", "Adobe RGB (1998)", "ProPhoto RGB", "image P3"];
-_parsedDoc.j8 = ["icc/srgb", "icc/adobe", "icc/prophoto", "icc/displayp3"];
-var parsedDoc = _parsedDoc;
+_EditorDocument.iY = ["sRGB", "Adobe RGB", "ProPhoto RGB", "Display P3"];
+_EditorDocument.y5 = ["sRGB IEC61966-2.1", "Adobe RGB (1998)", "ProPhoto RGB", "image P3"];
+_EditorDocument.j8 = ["icc/srgb", "icc/adobe", "icc/prophoto", "icc/displayp3"];
+var EditorDocument = _EditorDocument;
 
 // src/engine/paint-state.ts
 var LayerRenderCache = class {
@@ -8578,7 +8578,7 @@ var MaskChannel = class _MaskChannel {
     this.isRenderedFromOtherData = false;
     this.maskDensity = 255;
     this.maskFeather = 0;
-    this.V = new layoutRect7();
+    this.V = new Rect7();
     this.G = util.allocatePixelBuffer(0, bitDepth);
     this.maskStrokeCache = null;
     this.maskFeatherCache = null;
@@ -8725,19 +8725,19 @@ var LinkedLayerResource = class _LinkedLayerResource {
     this.cachedStackMode = qualityPreset;
     if (!isVectorOrPdfOrAi) formatKind = 0;
     if (bufferKind == null) {
-      alert("Unsupported format: " + readUint163.readAsciiString(codec.raw, 0, 4));
+      alert("Unsupported format: " + binaryReader3.readAsciiString(codec.raw, 0, 4));
       return null;
     }
     const rawBufferView = encodeOptions5.getCodec(bufferKind);
     if (bufferKind === "psd" && productVariant4 === 1) {
-      const imageDepth = advanceOffset.decodePsdMergedImage(codec.raw)[0];
+      const imageDepth = psdCodec.decodePsdMergedImage(codec.raw)[0];
       const outputBuffers = new Uint8Array(imageDepth.data);
       codec.decodedMipmapPyramid = [outputBuffers, imageDepth.framePixelBounds];
     } else if (rawBufferView.JO) {
-      const imageView = new parsedDoc(name + (bufferKind === "psd" ? "" : "-" + bufferKind) + ".psd");
+      const imageView = new EditorDocument(name + (bufferKind === "psd" ? "" : "-" + bufferKind) + ".psd");
       let outputBuffers;
       rawBufferView.decode(codec.raw.buffer, imageView, formatHints);
-      const baseBuffer = new layoutRect7(0, 0, imageView.docWidth, imageView.docHeight);
+      const baseBuffer = new Rect7(0, 0, imageView.docWidth, imageView.docHeight);
       if ("avrg maxx medn minn rang stdv summ vari".split(" ").indexOf(qualityPreset) !== -1) {
         const channelBuffer = [];
         for (let dimensionInfo = 0; dimensionInfo < imageView.layers.length; dimensionInfo++) {
@@ -8814,7 +8814,7 @@ var LinkedLayerResource = class _LinkedLayerResource {
           null,
           4278190080
         );
-        if (dimensions.isEmpty()) dimensions = new layoutRect7(0, 0, 1, 1);
+        if (dimensions.isEmpty()) dimensions = new Rect7(0, 0, 1, 1);
         while ((dimensions.x & 15) !== 0) {
           dimensions.x--;
           dimensions.width++;
@@ -8836,16 +8836,16 @@ var LinkedLayerResource = class _LinkedLayerResource {
     }
   }
 };
-var _paintState = class _paintState {
+var _Layer = class _Layer {
   static getSmartObjectRenderCacheKeyAndOffset(addRecord) {
     const smartObjectData = addRecord.layerExtraData.SoLd;
     const identityValue = smartObjectData.Idnt.v;
     const transformMatrix = TransformTool4.TransformTool.readTransformMatrix(
       smartObjectData.nonAffineTransform
     );
-    const transformedRect = util.w.rectToQuadTransform(
+    const transformedRect = util.imageWarp.rectToQuadTransform(
       transformMatrix,
-      new layoutRect7(0, 0, 1e3, 1e3)
+      new Rect7(0, 0, 1e3, 1e3)
     );
     let quiltWarp = smartObjectData.quiltWarp.v;
     if (util.warpMeshEngine.isWarpIdentity(quiltWarp)) quiltWarp = null;
@@ -8880,8 +8880,8 @@ var _paintState = class _paintState {
   }
   static buildVectorKeyOrigins(sourceCollection) {
     const push = [];
-    const itemCount = util.l.countPathSubpaths(sourceCollection);
-    for (let item = 0; item < itemCount; item++) push.push(util.Lq.createInvalidatedKeyOrigin());
+    const itemCount = util.vectorPathOperations.countPathSubpaths(sourceCollection);
+    for (let item = 0; item < itemCount; item++) push.push(util.liveShapeOps.createInvalidatedKeyOrigin());
     return push;
   }
   constructor() {
@@ -8919,7 +8919,7 @@ var _paintState = class _paintState {
     this.layerEditTargetMode = 0;
     this.or = false;
     this.layerMaskChannel = null;
-    this.layerRenderCacheState = new _paintState.layerRenderCache();
+    this.layerRenderCacheState = new _Layer.layerRenderCache();
   }
   invalidateRenderRegion(dirtyBounds) {
     if (dirtyBounds == null) dirtyBounds = this.boundsRect.clone();
@@ -9033,7 +9033,7 @@ var _paintState = class _paintState {
         const filterResult = buffer.userMask.extractEffectiveMaskRect(filterBounds);
         util.invertTransformOrBuffer(filterResult);
         slice = slice.slice(0);
-        util.v.compositePixelsWithMask(
+        util.pixelCompositor.compositePixelsWithMask(
           compositedBuffer,
           compositingSource,
           slice,
@@ -9089,7 +9089,7 @@ var _paintState = class _paintState {
         );
         if (stateValue.DV) {
           this.userMask = this.getActiveMask().combineTransformOrMask(maskView);
-          this.layerRenderCacheState.combinedToRasterMaskOffset = new pointVector6(
+          this.layerRenderCacheState.combinedToRasterMaskOffset = new Point6(
             this.userMask.V.x - this.getActiveMask().V.x,
             this.userMask.V.y - this.getActiveMask().V.y
           );
@@ -9099,7 +9099,7 @@ var _paintState = class _paintState {
       }
       if (this.userMask) needsUpdate = true;
       if (this.userMask) {
-        this.layerRenderCacheState.layerToMaskOffset = new pointVector6(
+        this.layerRenderCacheState.layerToMaskOffset = new Point6(
           this.boundsRect.x - this.userMask.V.x,
           this.boundsRect.y - this.userMask.V.y
         );
@@ -9119,7 +9119,7 @@ var _paintState = class _paintState {
     if (add.hasRelevantPixelData()) {
       let offsetChannel;
       if (this.userMask) {
-        offsetChannel = new pointVector6(
+        offsetChannel = new Point6(
           this.boundsRect.x - this.userMask.V.x,
           this.boundsRect.y - this.userMask.V.y
         );
@@ -9146,7 +9146,7 @@ var _paintState = class _paintState {
     if (productVariant4 !== 0) return;
     const buffer = this;
     const vertexBuffer = buffer.layerExtraData.vstk;
-    const alpha = new layoutRect7(0, 0, doc.docWidth, doc.docHeight);
+    const alpha = new Rect7(0, 0, doc.docWidth, doc.docHeight);
     let blend;
     const color = buffer.layerExtraData.vmsk ? this.layerExtraData.vmsk.getActiveMask(null, doc.depth) : null;
     let shouldApplyFill = true;
@@ -9171,7 +9171,7 @@ var _paintState = class _paintState {
         layerEffectProcessor.fillBufferWithSolidColor(blendModeFn, buffer.layerExtraData.SoCo.Clr.v);
       }
       if (buffer.layerExtraData.GdFl) {
-        const colorIndex = color && color.color === 0 ? util.l.computePathBounds(buffer.layerExtraData.vmsk.h, null, true) : null;
+        const colorIndex = color && color.color === 0 ? util.vectorPathOperations.computePathBounds(buffer.layerExtraData.vmsk.h, null, true) : null;
         layerEffectProcessor.renderGradientFillBuffer(
           buffer.layerExtraData.GdFl,
           blendModeFn,
@@ -9265,7 +9265,7 @@ var _paintState = class _paintState {
       if (rate !== 1) util.scaleBufferValues(strokeProcessedValue, rate);
       if (strokePaintStyle.color === 255) strokeAlignmentIndex = 2 - strokeAlignmentIndex;
       if (strokeAlignmentIndex < 2) {
-        util.v.compositePixelsWithMask(
+        util.pixelCompositor.compositePixelsWithMask(
           strokeCanvasRect,
           buffer.boundsRect,
           buffer.buffer,
@@ -9282,7 +9282,7 @@ var _paintState = class _paintState {
       if (strokeAlignmentIndex === 2) {
         util.multiplyRgbaAlphaByMaskValues(strokeProcessedValue, strokeCanvasRect);
         util.invertTransformOrBuffer(fill);
-        util.v.compositePixelsWithMask(
+        util.pixelCompositor.compositePixelsWithMask(
           strokeCanvasRect,
           buffer.boundsRect,
           buffer.buffer,
@@ -9299,7 +9299,7 @@ var _paintState = class _paintState {
       if (strokePaintStyle.maskDensity !== 255) {
         const items = strokeCanvasRect.slice(0);
         util.setRgbaBufferAlpha(items, 1);
-        util.v.blendLayersWithMode(
+        util.pixelCompositor.blendLayersWithMode(
           "norm",
           items,
           buffer.boundsRect,
@@ -9323,7 +9323,7 @@ var _paintState = class _paintState {
     const nonAffineTransformMatrix = TransformTool4.TransformTool.readTransformMatrix(
       transformTool.nonAffineTransform
     );
-    let transformParts = util.R.computeBoundingBox(nonAffineTransformMatrix);
+    let transformParts = util.vectorPathOps.computeBoundingBox(nonAffineTransformMatrix);
     const layoutBox = sourceTexture.resolveDecodedLinkedResource(
       cropSource,
       transformTool.Crop ? transformTool.Crop.v : null,
@@ -9344,7 +9344,7 @@ var _paintState = class _paintState {
           const targetSampleLut = 17;
           if (layoutBox.iccProfileBytes) {
             const lutInput = ICC.R(layoutBox.iccProfileBytes.buffer);
-            if (!parsedDoc.shouldIgnoreIccProfile(lutInput, sourceTexture)) {
+            if (!EditorDocument.shouldIgnoreIccProfile(lutInput, sourceTexture)) {
               const sampledLut = ICC.U.sampleLUT(lutInput, targetSampleLut);
               for (let outputLutBuffer = 0; outputLutBuffer < firstNode.length; outputLutBuffer += 2) {
                 const secondLut = firstNode[outputLutBuffer];
@@ -9371,17 +9371,17 @@ var _paintState = class _paintState {
     if (productVariant4 !== 0) return;
     let gridWarpEntry = transformTool.quiltWarp.v;
     if (util.warpMeshEngine.isWarpIdentity(gridWarpEntry)) gridWarpEntry = null;
-    let warpOrigin = util.w.rectToQuadTransform(nonAffineTransformMatrix, layoutBox.linkedPixelBounds);
+    let warpOrigin = util.imageWarp.rectToQuadTransform(nonAffineTransformMatrix, layoutBox.linkedPixelBounds);
     if (gridWarpEntry) {
-      transformParts = util.R.computeBoundingBox(
+      transformParts = util.vectorPathOps.computeBoundingBox(
         util.warpMeshEngine.buildWarpMeshDescriptor(gridWarpEntry)[3]
       );
       const hasXFlip = transformParts.x;
       const hasYFlip = transformParts.y;
       const warpOffsetArray = 1 / transformParts.width;
       const referenceOffsetArray = 1 / transformParts.height;
-      warpOrigin = util.w.rectToQuadTransform(nonAffineTransformMatrix);
-      warpOrigin = util.w.combineTransformOrMask(warpOrigin, [
+      warpOrigin = util.imageWarp.rectToQuadTransform(nonAffineTransformMatrix);
+      warpOrigin = util.imageWarp.combineTransformOrMask(warpOrigin, [
         warpOffsetArray,
         0,
         -hasXFlip * warpOffsetArray,
@@ -9394,11 +9394,11 @@ var _paintState = class _paintState {
     }
     if (!sliceSize && !outputState.hasSmartFilterConfiguration() && gridWarpEntry == null) {
       const segmentIndex = sourceTexture.layers.indexOf(outputState);
-      const sourceUnitOffsets = _paintState.getSmartObjectRenderCacheKeyAndOffset(outputState);
+      const sourceUnitOffsets = _Layer.getSmartObjectRenderCacheKeyAndOffset(outputState);
       for (let outputLutBuffer = 0; outputLutBuffer < segmentIndex; outputLutBuffer++) {
         const targetPixelBlock = sourceTexture.layers[outputLutBuffer];
-        if (targetPixelBlock.layerExtraData.SoLd && !targetPixelBlock.hasSmartFilterConfiguration() && _paintState.getSmartObjectRenderCacheKeyAndOffset(targetPixelBlock)[0] === sourceUnitOffsets[0]) {
-          const renderLutSource = _paintState.getSmartObjectRenderCacheKeyAndOffset(targetPixelBlock);
+        if (targetPixelBlock.layerExtraData.SoLd && !targetPixelBlock.hasSmartFilterConfiguration() && _Layer.getSmartObjectRenderCacheKeyAndOffset(targetPixelBlock)[0] === sourceUnitOffsets[0]) {
+          const renderLutSource = _Layer.getSmartObjectRenderCacheKeyAndOffset(targetPixelBlock);
           pixelCache = {
             buffer: targetPixelBlock.buffer.slice(0),
             V: targetPixelBlock.boundsRect.clone()
@@ -9426,7 +9426,7 @@ var _paintState = class _paintState {
     }
     if (pixelCache == null) {
       outputState.buffer = util.allocatePixelBuffer(0, sourceTexture.depth);
-      outputState.boundsRect = new layoutRect7();
+      outputState.boundsRect = new Rect7();
     } else if (outputState.hasSmartFilterConfiguration()) {
       const warpedOutputEntry = outputState.getSmartFilterEffectBuffer(sourceTexture);
       if (enableDirectWrite) {
@@ -9459,7 +9459,7 @@ var _paintState = class _paintState {
     const bindingOps = this.getSmartFilterEffectBuffer(bufferContext);
     const filterFXConfig = this.layerExtraData.SoLd.filterFX.v;
     const viewportDims = filterCatalog3.computeSmartFilterBoundsMargin(filterFXConfig);
-    const region = new layoutRect7(0, 0, bufferContext.docWidth, bufferContext.docHeight);
+    const region = new Rect7(0, 0, bufferContext.docWidth, bufferContext.docHeight);
     const inStride = bindingOps.V.unionWith(region);
     const inputSurface = bindingOps.V.clone();
     inputSurface.inflate(viewportDims.x, viewportDims.y);
@@ -9477,8 +9477,8 @@ var _paintState = class _paintState {
         const blendOptions = effectItem.blendOptions.v;
         const blendMode = blendModeHelper.toBlendModeKey(blendOptions.Md.v.BlnM);
         const blendFactor = blendOptions.Opct.v.val / 100;
-        const foregroundIndex = util.Iw.resolveRgbColor(effectItem.FrgC.v);
-        const backgroundIndex = util.Iw.resolveRgbColor(effectItem.BckC.v);
+        const foregroundIndex = util.gradientRenderer.resolveRgbColor(effectItem.FrgC.v);
+        const backgroundIndex = util.gradientRenderer.resolveRgbColor(effectItem.BckC.v);
         const matrixHandle = filterCatalog3.resolveFilterDisplayName(effectItem);
         const outputWorkSet = {
           buffer: util.allocatePixelBuffer(workSet.buffer.length, bufferContext.depth),
@@ -9516,7 +9516,7 @@ var _paintState = class _paintState {
         }
         if (blendMode === "norm" && blendFactor === 1) workSet = outputWorkSet;
         else if (blendMode === "norm") {
-          util.v.compositePixelsWithMask(
+          util.pixelCompositor.compositePixelsWithMask(
             outputWorkSet.buffer,
             outputWorkSet.V,
             workSet.buffer,
@@ -9528,7 +9528,7 @@ var _paintState = class _paintState {
             blendFactor
           );
         } else {
-          util.v.blendLayersWithMode(
+          util.pixelCompositor.blendLayersWithMode(
             blendMode,
             outputWorkSet.buffer,
             outputWorkSet.V,
@@ -9586,7 +9586,7 @@ var _paintState = class _paintState {
     if (this.layerEditTargetMode <= 0) {
       const helperValue = util.allocatePixelBuffer(this.boundsRect.getArea(), frame.depth);
       util.extractInterleavedChannel(this.buffer, helperValue, 3);
-      const imageBytes = util.Bp.combineMasks(
+      const imageBytes = util.maskCombiner.combineMasks(
         previewState,
         {
           G: helperValue,
@@ -9619,7 +9619,7 @@ var _paintState = class _paintState {
       if (!skipColorCopy) {
         const chunkSource = util.allocatePixelBuffer(height.getArea(), frame.depth);
         if (planeA.color === 255) chunkSource.fill(util.maxChannelValueForBitDepth(frame.depth));
-        util.v.compositeWeightedOverlay(
+        util.pixelCompositor.compositeWeightedOverlay(
           chunkSource,
           height,
           frameBuffer,
@@ -9674,9 +9674,9 @@ var _paintState = class _paintState {
           QT: buffer.slice(0),
           if: view.clone(),
           zA: util.allocatePixelBuffer(0),
-          E5: new layoutRect7(),
+          E5: new Rect7(),
           a7Q: util.allocatePixelBuffer(0),
-          azK: new layoutRect7()
+          azK: new Rect7()
         };
         return true;
       }
@@ -9693,7 +9693,7 @@ var _paintState = class _paintState {
       if (!util.equals(source.G, byteBuffer)) return false;
       const scale = util.allocatePixelBuffer(textureView.getArea() * 4, depthValue);
       util.copyRgbaPixelsInRect(cachedState.zA, cachedState.E5, scale, textureView);
-      util.v.blendLayersWithMode(
+      util.pixelCompositor.blendLayersWithMode(
         "norm",
         cachedState.QT,
         cachedState.if,
@@ -9710,7 +9710,7 @@ var _paintState = class _paintState {
       const outBuffer = util.allocatePixelBuffer(textureView.getArea(), depthValue);
       outBuffer.fill(pixelFormat.color * util.maxChannelValueForBitDepth(depthValue) / 255);
       util.convertColorDepth(cachedState.zA, cachedState.E5, outBuffer, textureView);
-      util.v.compositeWeightedOverlay(
+      util.pixelCompositor.compositeWeightedOverlay(
         cachedState.QT,
         cachedState.if,
         outBuffer,
@@ -9729,7 +9729,7 @@ var _paintState = class _paintState {
     if (grid.layerEditTargetMode <= 0) {
       const pixelBuffer = util.allocatePixelBuffer(sourceTexture.getArea() * 4, doc.depth);
       util.copyRgbaPixelsInRect(grid.zA, grid.E5, pixelBuffer, sourceTexture);
-      util.v.blendLayersWithMode(
+      util.pixelCompositor.blendLayersWithMode(
         "norm",
         grid.QT,
         grid.if,
@@ -9746,7 +9746,7 @@ var _paintState = class _paintState {
       const pixelData = util.allocatePixelBuffer(sourceTexture.getArea());
       pixelData.fill(fillColor.color);
       util.convertColorDepth(grid.zA, grid.E5, pixelData, sourceTexture);
-      util.v.compositeWeightedOverlay(
+      util.pixelCompositor.compositeWeightedOverlay(
         grid.QT,
         grid.if,
         pixelData,
@@ -9861,17 +9861,17 @@ var _paintState = class _paintState {
       );
     }
     if (transformType && this.layerRenderCacheState.BL) {
-      result = util.R.createRectPath(add.layerRenderCacheState.BL).p;
-      util.R.t(result, transformType.t, result);
+      result = util.vectorPathOps.createRectPath(add.layerRenderCacheState.BL).p;
+      util.vectorPathOps.t(result, transformType.t, result);
     }
-    if (apd) result = util.R.createRectPath(apd.computeVectorPathBounds()).p;
+    if (apd) result = util.vectorPathOps.createRectPath(apd.computeVectorPathBounds()).p;
     return result;
   }
   getBoundsRect(frameRect, useTextureSources, includeEffects, flag) {
     if (productVariant4 === 1) {
-      return util.R.computeBoundingBox(this.getLayerBoundsQuadPoints());
+      return util.vectorPathOps.computeBoundingBox(this.getLayerBoundsQuadPoints());
     }
-    let result = new layoutRect7();
+    let result = new Rect7();
     const entries = this.getEditableChannelIndices(frameRect, includeEffects, flag);
     if (entries.indexOf(0) !== -1) result = result.unionWith(this.boundsRect);
     if (entries.indexOf(1) !== -1) {
@@ -9885,22 +9885,22 @@ var _paintState = class _paintState {
       let joinShape = null;
       if (useTextureSources) {
         if (strokeParams.selectedAnchorIndices.length > 1) {
-          const hitValue = util.l.readPathPoints(
+          const hitValue = util.vectorPathOperations.readPathPoints(
             strokeParams.h,
             null,
             strokeParams.selectedAnchorIndices
           );
-          joinShape = util.R.computeBoundingBox(hitValue);
+          joinShape = util.vectorPathOps.computeBoundingBox(hitValue);
           if (joinShape.isEmpty()) joinShape = null;
         }
         if (joinShape == null) {
-          joinShape = util.l.computePathBounds(
+          joinShape = util.vectorPathOperations.computePathBounds(
             strokeParams.h,
             strokeParams.j.length !== 0 ? strokeParams.j : null
           );
         }
       } else {
-        joinShape = util.l.computePathBounds(strokeParams.h);
+        joinShape = util.vectorPathOperations.computePathBounds(strokeParams.h);
       }
       if (!flag && strokeState && strokeState.strokeEnabled.v) {
         const lineAlignment = strokeState.strokeStyleLineAlignment.v.strokeStyleLineAlignment;
@@ -9908,7 +9908,7 @@ var _paintState = class _paintState {
         if (lineAlignment !== "strokeStyleAlignInside") {
           const val = strokeState.strokeStyleLineWidth.v.val;
           if (strokeStyleLineJoinType === "strokeStyleMiterJoin") {
-            joinShape = new layoutRect7(0, 0, frameRect.docWidth, frameRect.docHeight);
+            joinShape = new Rect7(0, 0, frameRect.docWidth, frameRect.docHeight);
           } else {
             joinShape.inflate(val, val);
           }
@@ -9923,7 +9923,7 @@ var _paintState = class _paintState {
       result = result.unionWith(this.getSmartFilterEffectBuffer(frameRect).userMask.getBoundsRect());
     }
     if (entries.length === 0 && this.isVectorFillLayer()) {
-      result = flag ? new layoutRect7(0, 0, 0, 0) : new layoutRect7(0, 0, frameRect.docWidth, frameRect.docHeight);
+      result = flag ? new Rect7(0, 0, 0, 0) : new Rect7(0, 0, frameRect.docWidth, frameRect.docHeight);
     }
     return result;
   }
@@ -9946,10 +9946,10 @@ var _paintState = class _paintState {
     const left = artboardBounds.Left.v;
     const right = artboardBounds.Rght.v;
     const top = artboardBounds.Top.v;
-    return new layoutRect7(left, top, right - left, bottom - top);
+    return new Rect7(left, top, right - left, bottom - top);
   }
   setArtboardRect(artboardIndex) {
-    const artboardRectValue = _paintState.buildFloatRectDescriptor(artboardIndex);
+    const artboardRectValue = _Layer.buildFloatRectDescriptor(artboardIndex);
     if (this.layerExtraData.artb == null) {
       this.layerExtraData.artb = {
         classID: "artboard",
@@ -10043,7 +10043,7 @@ var _paintState = class _paintState {
     if (receiver) receiver.trimMaskToNonZeroBounds();
   }
   Y() {
-    const bufferClone = new _paintState();
+    const bufferClone = new _Layer();
     bufferClone.boundsRect = this.boundsRect.clone();
     bufferClone.buffer = this.buffer.slice(0);
     bufferClone.layerBlendMode = this.layerBlendMode;
@@ -10052,7 +10052,7 @@ var _paintState = class _paintState {
     bufferClone.layerFlags = this.layerFlags;
     bufferClone.name = this.name;
     bufferClone.blendingRanges = this.blendingRanges.slice(0);
-    bufferClone.m = util.C(this.m);
+    bufferClone.m = util.deepClone(this.m);
     if (this.userMask) bufferClone.userMask = this.userMask.Y();
     if (this.resolvedMaskChannel) bufferClone.resolvedMaskChannel = this.resolvedMaskChannel.Y();
     for (const entryKey in this.layerExtraData) {
@@ -10149,21 +10149,21 @@ var _paintState = class _paintState {
     const vogk = this;
     const memberValue = vogk.layerExtraData.vmsk;
     if (memberValue == null) return;
-    vogk.layerExtraData.vogk = util.Lq.buildKeyOriginsFromPath(memberValue.h);
+    vogk.layerExtraData.vogk = util.liveShapeOps.buildKeyOriginsFromPath(memberValue.h);
   }
 };
-_paintState.layerRenderCache = LayerRenderCache;
-_paintState.maskChannel = MaskChannel;
-_paintState.LinkedLayerResource = LinkedLayerResource;
+_Layer.layerRenderCache = LayerRenderCache;
+_Layer.maskChannel = MaskChannel;
+_Layer.LinkedLayerResource = LinkedLayerResource;
 // Assigned directly as a static class expression so esbuild lowers to
 // `_paintState.vectorMaskState = class { constructor() { this.pathMaskRotationRadians = 0; ... } }`
 // matching `tests/e2e/support/path-mask-rotation-instrumentation.js` (`/^_?paintState\.vectorMaskState$/`).
-_paintState.vectorMaskState = class {
+_Layer.vectorMaskState = class {
   static clonePathEntryRecords(entries) {
     const push = [];
     for (let item = 0; item < entries.length; item++) {
       const entry = entries[item];
-      if (entry.J > 5 || entry.J === 0 || entry.J === 3) push.push(util.C(entry));
+      if (entry.J > 5 || entry.J === 0 || entry.J === 3) push.push(util.deepClone(entry));
       else {
         push.push({
           J: entry.J,
@@ -10209,24 +10209,24 @@ _paintState.vectorMaskState = class {
   // Preserve `shouldRotate` as first parameter (`arguments[0]`) and single final ReturnStatement
   // for `tests/e2e/support/path-mask-rotation-instrumentation.js`.
   computeVectorPathBounds(shouldRotate) {
-    const path = _paintState.vectorMaskState.clonePathEntryRecords(this.h);
-    const rotationMatrix = new matrixTransform5();
+    const path = _Layer.vectorMaskState.clonePathEntryRecords(this.h);
+    const rotationMatrix = new Matrix2D5();
     if (shouldRotate) rotationMatrix.rotate(-this.pathMaskRotationRadians);
-    util.l.transformPathPointsByMatrix(path, rotationMatrix);
-    return util.l.computePathBounds(path);
+    util.vectorPathOperations.transformPathPointsByMatrix(path, rotationMatrix);
+    return util.vectorPathOperations.computePathBounds(path);
   }
   // Preserve single final ReturnStatement for `tests/e2e/support/path-mask-rotation-instrumentation.js`.
   getOrientedBoundsQuad() {
     const rotationState = this.computeVectorPathBounds(true);
-    const point = util.R.createRectPath(rotationState).p;
-    const rotationTransform = new matrixTransform5();
+    const point = util.vectorPathOps.createRectPath(rotationState).p;
+    const rotationTransform = new Matrix2D5();
     rotationTransform.rotate(this.pathMaskRotationRadians);
-    util.R.t(point, rotationTransform, point);
+    util.vectorPathOps.t(point, rotationTransform, point);
     return point;
   }
   offset(x, y) {
     this.resolvedMaskChannel = this.getActiveMask();
-    util.l.transformPathPointsByMatrix(this.h, new matrixTransform5(1, 0, 0, 1, x, y));
+    util.vectorPathOperations.transformPathPointsByMatrix(this.h, new Matrix2D5(1, 0, 0, 1, x, y));
     this.resolvedMaskChannel.V.offset(x, y);
   }
   getActiveMask(entries, flag, bits) {
@@ -10235,16 +10235,16 @@ _paintState.vectorMaskState = class {
       return this.resolvedMaskChannel;
     }
     const sourceStrokeSettings = this.h;
-    let strokeAlignmentStyle = util.l.computePathBounds(sourceStrokeSettings);
+    let strokeAlignmentStyle = util.vectorPathOperations.computePathBounds(sourceStrokeSettings);
     const lineAlignmentKey = "strokeStyleLineAlignment";
     const lineJoinTypeKey = "strokeStyleLineJoinType";
     if (strokeAlignmentStyle.getArea() > 2e4 * 2e4) {
-      strokeAlignmentStyle = new layoutRect7(0, 0, 100, 100);
+      strokeAlignmentStyle = new Rect7(0, 0, 100, 100);
     }
     if (entries && entries[lineAlignmentKey].v[lineAlignmentKey] !== "strokeStyleAlignInside") {
       let joinLength = 1;
       if (entries[lineJoinTypeKey].v[lineJoinTypeKey] === "strokeStyleMiterJoin") {
-        const alpha = util.l.computeMinimumSubpathCornerAngleRadians(sourceStrokeSettings);
+        const alpha = util.vectorPathOperations.computeMinimumSubpathCornerAngleRadians(sourceStrokeSettings);
         const halfJoinAngle = alpha / 2;
         let sineOfHalfAngle = Math.sin(halfJoinAngle);
         let cosineOfHalfAngle = Math.cos(halfJoinAngle);
@@ -10261,9 +10261,9 @@ _paintState.vectorMaskState = class {
       ceilValue = Math.min(ceilValue, 600, bias * 20);
       strokeAlignmentStyle.inflate(ceilValue, ceilValue);
     }
-    strokeAlignmentStyle = util.R.roundRectToIntegerBounds(strokeAlignmentStyle);
-    const enabled = new _paintState.maskChannel();
-    enabled.color = util.l.isPathFillInitiallyEmptyOrIntersecting(sourceStrokeSettings) ? 0 : 255;
+    strokeAlignmentStyle = util.vectorPathOps.roundRectToIntegerBounds(strokeAlignmentStyle);
+    const enabled = new _Layer.maskChannel();
+    enabled.color = util.vectorPathOperations.isPathFillInitiallyEmptyOrIntersecting(sourceStrokeSettings) ? 0 : 255;
     enabled.isLinkedToLayer = this.isLinkedToLayer;
     enabled.isEnabled = this.isEnabled;
     enabled.isRenderedFromOtherData = true;
@@ -10272,7 +10272,7 @@ _paintState.vectorMaskState = class {
     enabled.maskFeather = this.maskFeather;
     enabled.G = util.allocatePixelBuffer(enabled.V.getArea());
     if (!strokeAlignmentStyle.isEmpty() && bits !== true) {
-      util.l.rasterizePathMask(sourceStrokeSettings, enabled.G, enabled.V, entries);
+      util.vectorPathOperations.rasterizePathMask(sourceStrokeSettings, enabled.G, enabled.V, entries);
     }
     if (flag != null && flag !== 8) enabled.G = util.convertBufferToBitDepth(enabled.G, flag);
     if (entries == null) {
@@ -10282,14 +10282,14 @@ _paintState.vectorMaskState = class {
     return enabled;
   }
   Y() {
-    const enabledValue = new _paintState.vectorMaskState();
+    const enabledValue = new _Layer.vectorMaskState();
     enabledValue.isLinkedToLayer = this.isLinkedToLayer;
     enabledValue.isEnabled = this.isEnabled;
     enabledValue.maskDensity = this.maskDensity;
     enabledValue.maskFeather = this.maskFeather;
     enabledValue.pathMaskRotationRadians = this.pathMaskRotationRadians;
     enabledValue.vectorPathFillRule = this.vectorPathFillRule;
-    enabledValue.h = _paintState.vectorMaskState.clonePathEntryRecords(this.h);
+    enabledValue.h = _Layer.vectorMaskState.clonePathEntryRecords(this.h);
     enabledValue.symmetryAxisPoints = this.symmetryAxisPoints.slice(0);
     enabledValue.isPathReversed = this.isPathReversed;
     enabledValue.j = this.j.slice(0);
@@ -10311,96 +10311,96 @@ _paintState.vectorMaskState = class {
     }
   }
 };
-_paintState.kL = "0";
-_paintState.lD = "2";
-_paintState.gC = "2.5";
-_paintState.Fa = "2.6";
-_paintState.i9 = "3";
-_paintState.m8 = "4";
-_paintState.sA = "4.4";
-_paintState.z$ = "4.5";
-_paintState.atj = "4.6";
-_paintState.x7 = "5";
-_paintState.G3 = "5.5";
-_paintState.P5 = "6";
-_paintState.a5I = "7";
-_paintState.aqQ = "8";
-_paintState.ce = "9";
-_paintState.au$ = "9.2";
-_paintState.Tx = "9.3";
-_paintState.tG = "9.4";
-_paintState.aFh = "9.5";
-_paintState.$d = "9.6";
-_paintState.Fl = "10";
-_paintState.lw = "11";
-_paintState.eI = "12";
-_paintState.n9 = "13";
-_paintState.b_ = "13.1";
-_paintState.aub = "13.2";
-_paintState.Qk = "13.3";
-_paintState.Zf = "13.4";
-_paintState.S4 = "14";
-_paintState.A$ = "14.1";
-_paintState.OL = "14.2";
-_paintState.Wn = "14.3";
-_paintState.o5 = "17";
-_paintState.VH = "18";
-_paintState.avJ = "19";
-_paintState.Ps = "19.5";
-_paintState.sn = "19.6";
-_paintState.Il = "19.7";
-_paintState.Px = "19.8";
-_paintState.WC = "20";
-_paintState.t_ = "21";
-_paintState.wv = "21.2";
-_paintState.t7 = "21.3";
-_paintState.xU = "21.4";
-_paintState.AE = "21.5";
-_paintState.h7 = "22";
-_paintState.Th = "22.5";
-_paintState.sU = "23";
-_paintState.anW = "24";
-_paintState.ds = "25";
-_paintState.ajL = "26";
-_paintState.aez = "27";
-_paintState.yw = "28";
-_paintState.J8 = "29";
-_paintState.hM = "30";
-_paintState.Ko = "31";
-_paintState.makeLayer = "32";
-_paintState.a3g = "32.5";
-_paintState.makeLayerGroup = "33";
-_paintState.makeAdjustmentLayer = "34";
-_paintState.kp = "35";
-_paintState.Db = "36";
-_paintState.mE = "36.5";
-_paintState.groupLayersAction = "37";
-_paintState.Ku = "37.5";
-_paintState.a0j = "37.6";
-_paintState.Hg = "38";
-_paintState.m_ = "38.5";
-_paintState.Hd = "38.6";
-_paintState.aM = "39";
-_paintState.q7 = "40";
-_paintState.Bh = "41";
-_paintState.ayO = "42";
-_paintState.SA = "50";
-_paintState.MG = "51";
-_paintState.cu = "52";
-_paintState.g0 = "53";
-_paintState.ln = "54";
-_paintState.alM = "54.5";
-_paintState.p4 = "54.6";
-_paintState.anu = "54.7";
-_paintState.Od = "54.8";
-_paintState.so = "55";
-_paintState.Jl = "55.5";
-_paintState.dj = "56";
-_paintState.UR = "57";
-_paintState._8 = "58";
-_paintState.eP = "59";
-_paintState.eS = "60";
-var paintState = _paintState;
+_Layer.kL = "0";
+_Layer.lD = "2";
+_Layer.gC = "2.5";
+_Layer.Fa = "2.6";
+_Layer.i9 = "3";
+_Layer.m8 = "4";
+_Layer.sA = "4.4";
+_Layer.z$ = "4.5";
+_Layer.atj = "4.6";
+_Layer.x7 = "5";
+_Layer.G3 = "5.5";
+_Layer.P5 = "6";
+_Layer.a5I = "7";
+_Layer.aqQ = "8";
+_Layer.ce = "9";
+_Layer.au$ = "9.2";
+_Layer.Tx = "9.3";
+_Layer.tG = "9.4";
+_Layer.aFh = "9.5";
+_Layer.$d = "9.6";
+_Layer.Fl = "10";
+_Layer.lw = "11";
+_Layer.eI = "12";
+_Layer.n9 = "13";
+_Layer.b_ = "13.1";
+_Layer.aub = "13.2";
+_Layer.Qk = "13.3";
+_Layer.Zf = "13.4";
+_Layer.S4 = "14";
+_Layer.A$ = "14.1";
+_Layer.OL = "14.2";
+_Layer.Wn = "14.3";
+_Layer.o5 = "17";
+_Layer.VH = "18";
+_Layer.avJ = "19";
+_Layer.Ps = "19.5";
+_Layer.sn = "19.6";
+_Layer.Il = "19.7";
+_Layer.Px = "19.8";
+_Layer.WC = "20";
+_Layer.t_ = "21";
+_Layer.wv = "21.2";
+_Layer.t7 = "21.3";
+_Layer.xU = "21.4";
+_Layer.AE = "21.5";
+_Layer.h7 = "22";
+_Layer.Th = "22.5";
+_Layer.sU = "23";
+_Layer.anW = "24";
+_Layer.ds = "25";
+_Layer.ajL = "26";
+_Layer.aez = "27";
+_Layer.yw = "28";
+_Layer.J8 = "29";
+_Layer.hM = "30";
+_Layer.Ko = "31";
+_Layer.makeLayer = "32";
+_Layer.a3g = "32.5";
+_Layer.makeLayerGroup = "33";
+_Layer.makeAdjustmentLayer = "34";
+_Layer.kp = "35";
+_Layer.Db = "36";
+_Layer.mE = "36.5";
+_Layer.groupLayersAction = "37";
+_Layer.Ku = "37.5";
+_Layer.a0j = "37.6";
+_Layer.Hg = "38";
+_Layer.m_ = "38.5";
+_Layer.Hd = "38.6";
+_Layer.aM = "39";
+_Layer.q7 = "40";
+_Layer.Bh = "41";
+_Layer.ayO = "42";
+_Layer.SA = "50";
+_Layer.MG = "51";
+_Layer.cu = "52";
+_Layer.g0 = "53";
+_Layer.ln = "54";
+_Layer.alM = "54.5";
+_Layer.p4 = "54.6";
+_Layer.anu = "54.7";
+_Layer.Od = "54.8";
+_Layer.so = "55";
+_Layer.Jl = "55.5";
+_Layer.dj = "56";
+_Layer.UR = "57";
+_Layer._8 = "58";
+_Layer.eP = "59";
+_Layer.eS = "60";
+var Layer = _Layer;
 
 // src/engine/text-layout-engine.ts
 var DEFAULT_PARAGRAPH_PROPS = {
@@ -10669,7 +10669,7 @@ var textLayoutEngine = {
   createTextLayerData(translateX, translateY, alpha, rotationAngle) {
     const renderState = textLayoutEngine.cloneDefaultTextEngineTemplate();
     if (alpha) textLayoutEngine.applyTextStyleBundleToRange(renderState, 0, 0, alpha);
-    const transform = new matrixTransform6();
+    const transform = new Matrix2D6();
     if (rotationAngle != null) transform.rotate(rotationAngle);
     transform.translate(Math.round(translateX), Math.round(translateY));
     const result = {
@@ -10677,7 +10677,7 @@ var textLayoutEngine = {
       d6: renderState,
       rg: textLayoutEngine.createDefaultTextLayerDescriptor(),
       At: util.warpMeshEngine.L(),
-      iy: new layoutRect8()
+      iy: new Rect8()
     };
     return result;
   },
@@ -10717,10 +10717,10 @@ var textLayoutEngine = {
     const curveRepresentation = curve.Curve;
     const sliceValue = add.add.vmsk;
     const encodedPath = sliceValue.h;
-    const entries = util.R.Vw(encodedPath, 2).p;
+    const entries = util.vectorPathOps.Vw(encodedPath, 2).p;
     const pathTransform = add.t.Y();
     pathTransform.invertTransformOrBuffer();
-    util.R.t(entries, pathTransform, entries);
+    util.vectorPathOps.t(entries, pathTransform, entries);
     const curvePoints = entries.slice(0, 8);
     for (let count = 8; count < entries.length; count += 6) {
       curvePoints.push(
@@ -10739,7 +10739,7 @@ var textLayoutEngine = {
     curveRepresentation.Reversed = sliceValue.isPathReversed;
     if (textLayoutEngine.determineTextShapeType(curve) == 1) {
       const sampledCurve = TextLayout.buildTextOnPathCurveSamples(curve.Curve);
-      const curveBounds = util.R.computeBoundingBox(sampledCurve[0]);
+      const curveBounds = util.vectorPathOps.computeBoundingBox(sampledCurve[0]);
       textLayoutEngine.setTextLayoutBoxBounds(
         curve,
         [0, 0, curveBounds.width, curveBounds.height].map(Math.round)
@@ -10748,7 +10748,7 @@ var textLayoutEngine = {
         curvePoints[xPosition] -= curveBounds.x;
         curvePoints[xPosition + 1] -= curveBounds.y;
       }
-      const combinedTransform = new matrixTransform6(1, 0, 0, 1, curveBounds.x, curveBounds.y);
+      const combinedTransform = new Matrix2D6(1, 0, 0, 1, curveBounds.x, curveBounds.y);
       combinedTransform.concat(add.t);
       add.t = combinedTransform;
     }
@@ -10773,12 +10773,12 @@ var textLayoutEngine = {
         entries[item + 7]
       );
     }
-    util.R.t(push.p, vogk.t, push.p);
-    const alpha = util.R.buildBezierSubpathEntries(push, true);
+    util.vectorPathOps.t(push.p, vogk.t, push.p);
+    const alpha = util.vectorPathOps.buildBezierSubpathEntries(push, true);
     vectorMask.h = alpha;
     vectorMask.isPathReversed = curve.Reversed;
     vectorMask.symmetryAxisPoints = curve.TextOnPathTRange.slice(0);
-    vogk.add.vogk = paintState.buildVectorKeyOrigins(alpha);
+    vogk.add.vogk = Layer.buildVectorKeyOrigins(alpha);
   },
   resolveRgbColor(values) {
     let optionsValue = {
@@ -10815,7 +10815,7 @@ var textLayoutEngine = {
             v: channelPoints[4] * 100
           }
         };
-        optionsValue = util.Iw.resolveRgbColor(options);
+        optionsValue = util.gradientRenderer.resolveRgbColor(options);
       } else {
         console.log("Unknown color type");
       }
@@ -10838,14 +10838,14 @@ var textLayoutEngine = {
     let bounds;
     if (textLayoutEngine.determineTextShapeType(src.d6) == 1) {
       const entries = textLayoutEngine.getTextBoxBounds(src.d6);
-      bounds = new layoutRect8(0, 0, entries[2] - entries[0], entries[3] - entries[1]);
+      bounds = new Rect8(0, 0, entries[2] - entries[0], entries[3] - entries[1]);
     } else {
       bounds = alpha.computeVisibleTextBounds();
       if (alpha.textLineTransform) {
         const sourcePath = alpha.textLineTransform.Y();
-        const pathBuffer = util.R.createRectPath(bounds);
-        util.R.t(pathBuffer.p, sourcePath, pathBuffer.p);
-        bounds = util.R.computeBoundingBox(pathBuffer.p);
+        const pathBuffer = util.vectorPathOps.createRectPath(bounds);
+        util.vectorPathOps.t(pathBuffer.p, sourcePath, pathBuffer.p);
+        bounds = util.vectorPathOps.computeBoundingBox(pathBuffer.p);
       }
     }
     return bounds;
@@ -11192,7 +11192,7 @@ var textLayoutEngine = {
         const fill = stylePropertyValue;
         fontPostScriptName.Clr = {
           t: "Objc",
-          v: util.Iw.dG({
+          v: util.gradientRenderer.dG({
             o: 255 * fill.Values[1],
             f: 255 * fill.Values[2],
             c: 255 * fill.Values[3]
@@ -11235,7 +11235,7 @@ var textLayoutEngine = {
     splice.RunArray.splice(
       paragraphRunInfo.mm + 1,
       0,
-      util.C(splice.RunArray[paragraphRunInfo.mm])
+      util.deepClone(splice.RunArray[paragraphRunInfo.mm])
     );
     paraLengths[paragraphRunInfo.mm] -= paraLengths[paragraphRunInfo.mm + 1];
     paraLengths[paragraphRunInfo.mm] += entryLines[0].length + 1;
@@ -11243,7 +11243,7 @@ var textLayoutEngine = {
       splice.RunArray.splice(
         paragraphRunInfo.mm + count,
         0,
-        util.C(splice.RunArray[paragraphRunInfo.mm + count - 1])
+        util.deepClone(splice.RunArray[paragraphRunInfo.mm + count - 1])
       );
       splice.RunLengthArray.splice(paragraphRunInfo.mm + count, 0, entryLines[count].length + 1);
     }
@@ -11306,7 +11306,7 @@ var textLayoutEngine = {
       }
       if (count == -1) {
         count = entries.length;
-        entries.push(util.C(fontEntry));
+        entries.push(util.deepClone(fontEntry));
       }
       font.textCharStyleData.Font = count;
     }
@@ -11352,7 +11352,7 @@ var textLayoutEngine = {
     const blend = textLayoutEngine.findRunAtOffset(styleRunRangeEnd, fontIndexRangeStart).mm;
     const ratio = textLayoutEngine.findRunAtOffset(styleRunRangeEnd, alpha).mm;
     for (let styleRunPosition = blend; styleRunPosition <= ratio; styleRunPosition++) {
-      const styleSheetData = util.C(
+      const styleSheetData = util.deepClone(
         resourceDict.ResourceDict.StyleSheetSet[0].StyleSheetData
       );
       const entries = resourceDict.EngineDict.StyleRun.RunArray;
@@ -11371,7 +11371,7 @@ var textLayoutEngine = {
       const items = resourceDict.EngineDict.ParagraphRun.RunArray;
       if (items.length == 0) continue;
       paraStyles.push(
-        util.C(items[styleRunPosition].ParagraphSheet.Properties)
+        util.deepClone(items[styleRunPosition].ParagraphSheet.Properties)
       );
     }
     return {
@@ -11391,7 +11391,7 @@ var textLayoutEngine = {
         runArray.RunArray.splice(
           startRun.mm + 1,
           0,
-          util.C(runArray.RunArray[startRun.mm])
+          util.deepClone(runArray.RunArray[startRun.mm])
         );
       }
       const endRun = textLayoutEngine.findRunAtOffset(entries, blend);
@@ -11402,7 +11402,7 @@ var textLayoutEngine = {
         runArray.RunArray.splice(
           endRun.mm + 1,
           0,
-          util.C(runArray.RunArray[endRun.mm])
+          util.deepClone(runArray.RunArray[endRun.mm])
         );
       }
     }
@@ -11494,7 +11494,7 @@ var textLayoutEngine = {
   },
   createDefaultTextStyle() {
     return textLayoutEngine.getCommonTextStyleForRange(
-      util.C(textLayoutEngine.aKH),
+      util.deepClone(textLayoutEngine.aKH),
       0,
       0
     );
@@ -11547,7 +11547,7 @@ var textLayoutEngine = {
     };
   },
   cloneDefaultTextEngineTemplate() {
-    return util.C(this.aKH);
+    return util.deepClone(this.aKH);
   },
   initializeAlternateGlyphRun() {
     return {
@@ -12060,7 +12060,7 @@ var layerEffectProcessor = {
   effectParamDefaults: {
     aS: new Uint8Array(4),
     o9: new Uint8Array(4),
-    o: new layoutRect9(0, 0, 1, 1)
+    o: new Rect9(0, 0, 1, 1)
   },
   effectDistanceFieldCache: EffectDistanceFieldCache,
   resolveLayerFillOverlays(abdInput, alpha) {
@@ -12082,7 +12082,7 @@ var layerEffectProcessor = {
     if (flag == null && mask == null) return [clrValue, bits];
     const colorMixer = layerEffectProcessor.blendColorDescriptors;
     if (clrValue && flag && mask == null) {
-      const convertedColorValue = util.C(clrValue);
+      const convertedColorValue = util.deepClone(clrValue);
       convertedColorValue.Clr.v = colorMixer(
         flag.Clr.v,
         clrValue.Clr.v,
@@ -12091,7 +12091,7 @@ var layerEffectProcessor = {
       return [convertedColorValue, null];
     }
     if (bits && flag && mask == null) {
-      const gradientFill = util.C(bits);
+      const gradientFill = util.deepClone(bits);
       const colorStops = gradientFill.Grad.v.Clrs.v;
       for (let item = 0; item < colorStops.length; item++) {
         const color = colorStops[item].v.Clr;
@@ -12104,7 +12104,7 @@ var layerEffectProcessor = {
       return [null, gradientFill];
     }
     if (clrValue && mask) {
-      const gradientFill = util.C(mask);
+      const gradientFill = util.deepClone(mask);
       const colorStops = gradientFill.Grad.v.Clrs.v;
       for (let item = 0; item < colorStops.length; item++) {
         const color = colorStops[item].v.Clr;
@@ -12122,8 +12122,8 @@ var layerEffectProcessor = {
     const blendMode = blendModeHelper.toBlendModeKey(blendSettings.Md.v.BlnM);
     const opacity = blendSettings.Opct.v.val / 100;
     const blendState = layerEffectProcessor.effectParamDefaults;
-    const srcRgb = util.Iw.resolveRgbColor(sourceColor);
-    const dstRgb = util.Iw.resolveRgbColor(destinationColor);
+    const srcRgb = util.gradientRenderer.resolveRgbColor(sourceColor);
+    const dstRgb = util.gradientRenderer.resolveRgbColor(destinationColor);
     blendState.aS[0] = srcRgb.o;
     blendState.aS[1] = srcRgb.f;
     blendState.aS[2] = srcRgb.c;
@@ -12132,7 +12132,7 @@ var layerEffectProcessor = {
     blendState.o9[1] = dstRgb.f;
     blendState.o9[2] = dstRgb.c;
     blendState.o9[3] = 255;
-    util.v.blendLayersWithMode(
+    util.pixelCompositor.blendLayersWithMode(
       blendMode,
       blendState.aS,
       blendState.o,
@@ -12161,11 +12161,11 @@ var layerEffectProcessor = {
     const originalAlphaBytes = frameBuffer;
     const outBuffer = frameBuffer.slice(0);
     const pixelFormatValue = blendModeHelper.toBlendModeKey(sourceChannelMap.Md.v.BlnM);
-    const colorComponent = util.Iw.resolveRgbColor(sourceChannelMap.Clr.v);
+    const colorComponent = util.gradientRenderer.resolveRgbColor(sourceChannelMap.Clr.v);
     const packedAlphaMask = 4278190080 | Math.round(colorComponent.c) << 16 | Math.round(colorComponent.f) << 8 | Math.round(colorComponent.o);
     const byteOffset = util.allocatePixelBuffer(targetState.getArea() * 4);
     util.fillBufferUint32(byteOffset, packedAlphaMask);
-    util.v.blendLayersWithMode(
+    util.pixelCompositor.blendLayersWithMode(
       pixelFormatValue,
       byteOffset,
       targetState,
@@ -12215,7 +12215,7 @@ var layerEffectProcessor = {
   computeLayerEffectExpansionRect(alphaInput, lightContextInput, flag) {
     const alpha = alphaInput;
     const lightContext = lightContextInput;
-    let yPosition = new layoutRect9(-0.5, -0.5, 1, 1);
+    let yPosition = new Rect9(-0.5, -0.5, 1, 1);
     for (let item = 0; item < sourceData.order.length; item++) {
       const record = sourceData.order[item];
       const pixel = alpha[sourceData.bk[item]].v;
@@ -12225,12 +12225,12 @@ var layerEffectProcessor = {
         if (element.enab && !element.enab.v) continue;
         let axt = element.blur ? element.blur.v.val + 1 : 0;
         if (record == "DrSh" || record == "IrSh" && flag) {
-          transform = new layoutRect9(-0.5, -0.5, 1, 1);
+          transform = new Rect9(-0.5, -0.5, 1, 1);
           transform.inflate(axt, axt);
           layerEffectProcessor.offsetPointByEffectLightVector(transform, element, lightContext, 0);
         }
         if (record == "St3D") {
-          transform = new layoutRect9(-0.5, -0.5, 1, 1);
+          transform = new Rect9(-0.5, -0.5, 1, 1);
           layerEffectProcessor.offsetPointByEffectLightVector(
             transform,
             element,
@@ -12240,14 +12240,14 @@ var layerEffectProcessor = {
           );
         }
         if (record == "OrGl" || record == "IrGl" && flag) {
-          transform = new layoutRect9(-0.5, -0.5, 1, 1);
+          transform = new Rect9(-0.5, -0.5, 1, 1);
           transform.inflate(axt, axt);
         }
         if (record == "FrFX") {
           const axtValue = layerEffectProcessor.computeStrokeInnerOuterWidths(element);
           let entry = axtValue[1];
           if (flag) entry = Math.max(axtValue[0], entry);
-          transform = new layoutRect9(-0.5, -0.5, 1, 1);
+          transform = new Rect9(-0.5, -0.5, 1, 1);
           transform.inflate(Math.ceil(entry), Math.ceil(entry));
         }
         if (record == "ebbl") {
@@ -12255,7 +12255,7 @@ var layerEffectProcessor = {
           const besl = element.bvlS.v.BESl;
           if (besl == "Embs" || besl == "PlEb") axt /= 2;
           const roundValue = Math.round(axt);
-          transform = new layoutRect9(
+          transform = new Rect9(
             -roundValue - 1,
             -roundValue - 1,
             2 * roundValue + 2,
@@ -12263,7 +12263,7 @@ var layerEffectProcessor = {
           );
         }
         if (flag && record == "ChFX") {
-          transform = new layoutRect9(-0.5, -0.5, 1, 1);
+          transform = new Rect9(-0.5, -0.5, 1, 1);
           transform.inflate(axt, axt);
           const angleHalfRotation = transform.clone();
           layerEffectProcessor.offsetPointByEffectLightVector(transform, element, lightContext, 0);
@@ -12500,7 +12500,7 @@ var layerEffectProcessor = {
             const horizontalTranslation = Math.cos(angleRadians) * translationMagnitude;
             const verticalTranslation = -Math.sin(angleRadians) * translationMagnitude;
             const interpolatedScale = effectRecordOffset + eA * (1 - effectRecordOffset);
-            const canvasTransform = new matrixTransform7();
+            const canvasTransform = new Matrix2D7();
             canvasTransform.translate(-canvas.width / 2, -canvas.height / 2);
             canvasTransform.scale(interpolatedScale, interpolatedScale);
             canvasTransform.translate(canvas.width / 2, canvas.height / 2);
@@ -12522,7 +12522,7 @@ var layerEffectProcessor = {
           util.convertColorDepth(vertexItems, colorConversionTable, items, channelBounds);
           util.jF.applyMultiPassBoxBlur(items, channelBounds, 2);
           const channelValueLimit = util.maxChannelValueForBitDepth(8);
-          const packedOffsets = util.Iw.resolveRgbColor(val.Clr.v);
+          const packedOffsets = util.gradientRenderer.resolveRgbColor(val.Clr.v);
           const kernelWeight = packedOffsets.o / 255;
           const secondColorChannelValue = packedOffsets.f / 255;
           const gradientEnergy = packedOffsets.c / 255;
@@ -12577,11 +12577,11 @@ var layerEffectProcessor = {
           fill.fill(0);
           util.convertColorDepth(vertexItems, colorConversionTable, fill, channelBounds);
           const conditionalMarker = canvasTransformBuilder(colorConversionTable, 0, val);
-          const slice = util.R.createRectPath(colorConversionTable).p;
+          const slice = util.vectorPathOps.createRectPath(colorConversionTable).p;
           const map = slice.slice(0);
-          util.R.t(slice, conditionalMarker, map);
+          util.vectorPathOps.t(slice, conditionalMarker, map);
           const transformedBounds = colorConversionTable.unionWith(
-            util.R.computeRoundedBoundsFromCoordinates(map)
+            util.vectorPathOps.computeRoundedBoundsFromCoordinates(map)
           );
           const effectPixelData = util.allocatePixelBuffer(transformedBounds.getArea() * 4, 8);
           const distanceScale = transformedBounds.width;
@@ -12648,7 +12648,7 @@ var layerEffectProcessor = {
                     layerPixelCursor += skipStep;
                     betaAccumulation += skipStep * colorTransformParams._;
                   } else {
-                    const verticalOffset = util.w.sampleBilinearGrayscalePixel(
+                    const verticalOffset = util.imageWarp.sampleBilinearGrayscalePixel(
                       betaAccumulation + rowStride,
                       sampleWeightValue + rowStride,
                       fill,
@@ -12682,7 +12682,7 @@ var layerEffectProcessor = {
           let effectSurface = distanceFieldBuffer.contentRectBounds.clone();
           layerEffectProcessor.applyContourAndNoiseToBuffer(effectRasterData, val, false);
           if (val.Cntn && val.Cntn.v) {
-            const mappingOffsets = new layoutRect9();
+            const mappingOffsets = new Rect9();
             layerEffectProcessor.offsetPointByEffectLightVector(mappingOffsets, val, add, 0);
             let offset = effectSurface.clone();
             offset.offset(-mappingOffsets.x, -mappingOffsets.y);
@@ -12823,9 +12823,9 @@ var layerEffectProcessor = {
           if (val.useShape.v) {
             let rate = Math.min(100, val.Inpr.v.val + 1) / 100;
             if (radiusThreshold != "OtrB" && radiusThreshold != "InrB") rate = 1;
-            let outputIntermediateBuffer = util.xD.sampleCurveValues(val.MpgS.v.Crv.v, 2e3);
+            let outputIntermediateBuffer = util.toneCurveOps.sampleCurveValues(val.MpgS.v.Crv.v, 2e3);
             const radiusQuantile = Math.round(2e3 / rate);
-            outputIntermediateBuffer = util.xD.extendCurveSampleBuffer(
+            outputIntermediateBuffer = util.toneCurveOps.extendCurveSampleBuffer(
               outputIntermediateBuffer,
               radiusQuantile,
               radiusThreshold == "InrB"
@@ -13208,7 +13208,7 @@ var layerEffectProcessor = {
           if (isOverprintEnabled) {
             let fill11 = offsetDistanceBuffer ? offsetDistanceBuffer : projectionBuffer;
             if (offsetDistanceBuffer && projectionBuffer) {
-              util.Bp.Ky(offsetDistanceBuffer, projectionBuffer, fill11);
+              util.maskCombiner.Ky(offsetDistanceBuffer, projectionBuffer, fill11);
             }
             fill11 = util.convertBufferToBitDepth(fill11, limeMask);
             if (effectPixelData instanceof Array) effectPixelData[1].set(fill11);
@@ -13308,7 +13308,7 @@ var layerEffectProcessor = {
     const arv = 1 / gain;
     const arvStep3Lookup = util.getBufferBitDepth(items);
     const alpha = util.maxChannelValueForBitDepth(arvStep3Lookup);
-    const sourceCurveIndex = util.xD.sampleCurveValues(trnCurve.TrnS.v.Crv.v, 1024);
+    const sourceCurveIndex = util.toneCurveOps.sampleCurveValues(trnCurve.TrnS.v.Crv.v, 1024);
     const arrayValue = new Float32Array(2500);
     for (let item = 0; item < 2500; item++) {
       const curveRecord = Math.max(0, Math.min(1, (item - 500) * 1e-3));
@@ -13386,10 +13386,10 @@ var layerEffectProcessor = {
   },
   applyPatternFillTransform(layoutData, targetParams, maxScaleX, maxScaleY, layoutMode, outputShape, translateX, scale) {
     let resolvedScale = scale == null ? 1 : scale;
-    const resolvedTranslate = translateX == null ? new matrixTransform7() : translateX;
+    const resolvedTranslate = translateX == null ? new Matrix2D7() : translateX;
     const inputWidth = layoutData.IN[1].width;
     const inputHeight = layoutData.IN[1].height;
-    const transformMatrix = new matrixTransform7();
+    const transformMatrix = new Matrix2D7();
     const shouldCenter = layoutMode < 2;
     if (shouldCenter) transformMatrix.translate(-inputWidth / 2, -inputHeight / 2);
     if (layoutMode == 0) {
@@ -13516,8 +13516,8 @@ var layerEffectProcessor = {
     const shapeSizeX = shapeSizeXInput;
     const resolvedBounds = interpolationAmount == null ? blend : interpolationAmount;
     const shapeType = type.Type ? type.Type.v.GrdT : "shapeburst";
-    const reverseFlag = type.Algn && type.Algn.v ? resolvedBounds : new layoutRect9(0, 0, shapeSizeX.docWidth, shapeSizeX.docHeight);
-    const anglePair = type.Angl ? util.Iw.aIY(type, reverseFlag) : [new pointVector7(0, 0), new pointVector7(100, 0)];
+    const reverseFlag = type.Algn && type.Algn.v ? resolvedBounds : new Rect9(0, 0, shapeSizeX.docWidth, shapeSizeX.docHeight);
+    const anglePair = type.Angl ? util.gradientRenderer.aIY(type, reverseFlag) : [new Point7(0, 0), new Point7(100, 0)];
     const record = anglePair[0].x;
     const item = anglePair[0].y;
     const pixel = anglePair[1].x - record;
@@ -13530,7 +13530,7 @@ var layerEffectProcessor = {
     let gradientInterpolationMethod = type.gradientsInterpolationMethod;
     if (gradientInterpolationMethod == null) gradientInterpolationMethod = type.gs99;
     const separator = gradientInterpolationMethod ? gradientInterpolationMethod.v.gradientInterpolationMethodType : "Gcls";
-    util.Iw.GV(
+    util.gradientRenderer.GV(
       type.Grad.v,
       sourceInputValue,
       blend,
@@ -13565,7 +13565,7 @@ var layerEffectProcessor = {
   applyCompositeLayerStyleEffects(_ignoredArg, ebblInput, _unusedParam, paintStyle, targetStyle, options, offset, color, seed, alpha, entryIndex, blend) {
     const ebbl = ebblInput;
     const applyEntry = webglState.CP ? layerEffectProcessor.renderLayerEffectWithWebGL : layerEffectProcessor.applyLayerEffectBlend;
-    const applyRecordAtIndex = webglState.CP ? webglState.v.compositeTextureWithMask : util.v.compositePixelsWithMask;
+    const applyRecordAtIndex = webglState.CP ? webglState.v.compositeTextureWithMask : util.pixelCompositor.compositePixelsWithMask;
     const dropShadows = ebbl.J.DrSh;
     for (let bits = 0; bits < dropShadows.length; bits++) {
       if (dropShadows[bits].aHi) applyEntry(dropShadows[bits], paintStyle, targetStyle, options);
@@ -13642,7 +13642,7 @@ var layerEffectProcessor = {
     const renderStyle = layerEffectProcessor.createDefaultBlendOptions();
     renderStyle.fill = renderOptions.Z8;
     renderStyle.style = true;
-    util.v.blendLayersWithMode(
+    util.pixelCompositor.blendLayersWithMode(
       renderOptions._A,
       renderOptions.BY,
       renderOptions.Yp,
@@ -13691,7 +13691,7 @@ var layerEffectProcessor = {
   },
   applyCurveLookupToBuffer(entries, items, lookupMode) {
     if (items.length == 2) {
-      const toPoint = (frame) => new pointVector7(frame.Hrzn.v, frame.Vrtc.v);
+      const toPoint = (frame) => new Point7(frame.Hrzn.v, frame.Vrtc.v);
       const record = toPoint(items[0].v);
       const bits = toPoint(items[1].v);
       if (record.x == 0 && record.y == 0 && bits.x == 255 && bits.y == 255) return;
@@ -13700,7 +13700,7 @@ var layerEffectProcessor = {
     const entryMap = util.getBufferBitDepth(entries);
     const entryDomainSize = util.maxChannelValueForBitDepth(entryMap);
     const entryIndexScale = (count - 1) / entryDomainSize;
-    const itemLookupTable = util.xD.buildCurveLookupTable(items, count, lookupMode, entryMap);
+    const itemLookupTable = util.toneCurveOps.buildCurveLookupTable(items, count, lookupMode, entryMap);
     for (let aleValue = 0; aleValue < entries.length; aleValue++) {
       entries[aleValue] = itemLookupTable[~~(entryIndexScale * entries[aleValue])];
     }
@@ -13775,7 +13775,7 @@ var layerEffectProcessor = {
     return bits & 65535;
   },
   packColorDescriptorToUint32(aftSource, result, bias) {
-    const aftValue = util.Iw.resolveRgbColor(aftSource);
+    const aftValue = util.gradientRenderer.resolveRgbColor(aftSource);
     if (bias != null) {
       aftValue.o = Math.round(aftValue.o * bias);
       aftValue.f = Math.round(aftValue.f * bias);
@@ -13791,7 +13791,7 @@ var layerEffectProcessor = {
         layerEffectProcessor.packColorDescriptorToUint32(color, 255, alpha)
       );
     } else {
-      const colorComponents = util.Iw.resolveRgbColor(color);
+      const colorComponents = util.gradientRenderer.resolveRgbColor(color);
       const bias = (alpha == null ? 1 : alpha) / 255;
       util.fillBufferRgbChannels(
         buffer,
@@ -13885,7 +13885,7 @@ var layerEffectProcessor = {
     if (gagl) {
       const val = opa.layerExtraData.lmfx;
       const resolvedScale = alpha == null ? val ? val.Scl.v.val : 100 : alpha;
-      opa.layerExtraData.lmfx = util.C(gagl.v);
+      opa.layerExtraData.lmfx = util.deepClone(gagl.v);
       if (opa.layerExtraData.lmfx.Scl == null) {
         opa.layerExtraData.lmfx.Scl = {
           t: "UntF",
@@ -14016,7 +14016,7 @@ var layerEffectProcessor = {
         classID: "null",
         Idnt: {
           t: "TEXT",
-          v: parsedDoc.generateRandomHexPrefix() + "-bd9f-11d5-b8ba-b73f8571793d"
+          v: EditorDocument.generateRandomHexPrefix() + "-bd9f-11d5-b8ba-b73f8571793d"
         },
         Nm: {
           t: "TEXT",
@@ -14037,7 +14037,8 @@ var layerEffectProcessor = {
 };
 
 // src/engine/pixel-compositor.ts
-var pixelCompositor = {};
+import { util as util2 } from "./core.js";
+var pixelCompositor = util2.pixelCompositor;
 pixelCompositor.qh = new Float64Array(256);
 pixelCompositor.na = new Uint8Array(256 * 256);
 pixelCompositor.avp = new Uint8Array(256 * 256);
@@ -14050,8 +14051,8 @@ pixelCompositor.avp = new Uint8Array(256 * 256);
 })();
 pixelCompositor.blendLayersWithMode = function(bits, entries, alpha, sourceImageChannel, destinationImage, blendContext, bias, fillRaw) {
   const fill = fillRaw == null ? layerEffectProcessor.createDefaultBlendOptions() : fillRaw;
-  const record = util.getBufferBitDepth(entries instanceof Array ? entries[0] : entries);
-  if (record != util.getBufferBitDepth(sourceImageChannel)) throw "e";
+  const record = util2.getBufferBitDepth(entries instanceof Array ? entries[0] : entries);
+  if (record != util2.getBufferBitDepth(sourceImageChannel)) throw "e";
   if ("idiv,lbrn,div ,lddg,vLit,lLit,hMix,diff".split(",").indexOf(bits) == -1) {
     bias = bias * fill.fill;
     fill.fill = 1;
@@ -14098,7 +14099,7 @@ pixelCompositor.lbrnF = function(bias, offset, alpha) {
   return Math.max(0, bias * alpha + offset - alpha);
 };
 pixelCompositor.dkClF = function(firstSource, secondSource, targetObject) {
-  const selectedSource = util.computeRgbLuminance(firstSource) < util.computeRgbLuminance(secondSource) ? firstSource : secondSource;
+  const selectedSource = util2.computeRgbLuminance(firstSource) < util2.computeRgbLuminance(secondSource) ? firstSource : secondSource;
   targetObject.o = selectedSource.o;
   targetObject.f = selectedSource.f;
   targetObject.c = selectedSource.c;
@@ -14119,7 +14120,7 @@ pixelCompositor.lddgF = function(progress, increment, multiplier) {
   return Math.min(1, progress + increment);
 };
 pixelCompositor.lgClF = function(firstCandidate, secondCandidate, targetObject) {
-  const selectedCandidate = util.computeRgbLuminance(firstCandidate) > util.computeRgbLuminance(secondCandidate) ? firstCandidate : secondCandidate;
+  const selectedCandidate = util2.computeRgbLuminance(firstCandidate) > util2.computeRgbLuminance(secondCandidate) ? firstCandidate : secondCandidate;
   targetObject.o = selectedCandidate.o;
   targetObject.f = selectedCandidate.f;
   targetObject.c = selectedCandidate.c;
@@ -14161,21 +14162,21 @@ pixelCompositor.fdivF = function(denominator, numerator, unused) {
   return Math.min(numerator / denominator, 1);
 };
 pixelCompositor["hue F"] = function(B, s, k) {
-  pixelCompositor.clampRangeBounds(B, util.computeColorMaxChannel(s), k);
-  pixelCompositor.projectPointToSegment(k, util.computeRgbLuminance(s), k);
+  pixelCompositor.clampRangeBounds(B, util2.computeColorMaxChannel(s), k);
+  pixelCompositor.projectPointToSegment(k, util2.computeRgbLuminance(s), k);
 };
 pixelCompositor["sat F"] = function(B, s, k) {
-  pixelCompositor.clampRangeBounds(s, util.computeColorMaxChannel(B), k);
-  pixelCompositor.projectPointToSegment(k, util.computeRgbLuminance(s), k);
+  pixelCompositor.clampRangeBounds(s, util2.computeColorMaxChannel(B), k);
+  pixelCompositor.projectPointToSegment(k, util2.computeRgbLuminance(s), k);
 };
 pixelCompositor.colrF = function(color, source, key) {
-  pixelCompositor.projectPointToSegment(color, util.computeRgbLuminance(source), key);
+  pixelCompositor.projectPointToSegment(color, util2.computeRgbLuminance(source), key);
 };
 pixelCompositor["lum F"] = function(B, s, k) {
-  pixelCompositor.projectPointToSegment(s, util.computeRgbLuminance(B), k);
+  pixelCompositor.projectPointToSegment(s, util2.computeRgbLuminance(B), k);
 };
 pixelCompositor.projectPointToSegment = function(sourcePoint, targetPosition, translatedPoint) {
-  const positionOffset = targetPosition - util.computeRgbLuminance(sourcePoint);
+  const positionOffset = targetPosition - util2.computeRgbLuminance(sourcePoint);
   translatedPoint.o = sourcePoint.o + positionOffset;
   translatedPoint.f = sourcePoint.f + positionOffset;
   translatedPoint.c = sourcePoint.c + positionOffset;
@@ -14185,7 +14186,7 @@ pixelCompositor.clipRgbColorPreservingLuminance = function(bounds) {
   let minComponent = bounds.o;
   let midComponent = bounds.f;
   let maxComponent = bounds.c;
-  const normalizedMiddle = util.rgbToLuminance(minComponent, midComponent, maxComponent);
+  const normalizedMiddle = util2.rgbToLuminance(minComponent, midComponent, maxComponent);
   const minOfComponents = Math.min(minComponent, midComponent, maxComponent);
   const maxOfComponents = Math.max(minComponent, midComponent, maxComponent);
   if (minOfComponents < 0) {
@@ -14343,8 +14344,8 @@ pixelCompositor.compositeNormalDitheredAlpha8Bit = function(buffer, alpha, kern,
   }
 };
 pixelCompositor.intersectLineSegments = function(startInput, startOffset, startKey, endInput, endOffset, endKey, rangeOffset, scale) {
-  const lowerBound = util.rgbToLuminance(startInput, startOffset, startKey);
-  const upperSource = util.rgbToLuminance(endInput, endOffset, endKey);
+  const lowerBound = util2.rgbToLuminance(startInput, startOffset, startKey);
+  const upperSource = util2.rgbToLuminance(endInput, endOffset, endKey);
   const minFn = Math.min;
   const computeAix = pixelCompositor.evaluateBlendIfChannelRange;
   let lowerBoundClamped = computeAix(lowerBound, scale, 0);
@@ -14419,7 +14420,7 @@ pixelCompositor.compositeSeparableBlend8Bit = function(entries, alpha, buffer, b
   }
 };
 pixelCompositor.compositeSeparableBlendHighDepth = function(items, sourceAlpha, rate, sourceBlend, inputAlpha, gain, bias, fill) {
-  const ratio = util.getBufferBitDepth(rate);
+  const ratio = util2.getBufferBitDepth(rate);
   const channelMaxValue = ratio == 32 ? 1 : ratio == 16 ? 65535 : 255;
   const channelIndex = 1 / channelMaxValue;
   const yOffset = fill.K3 ? 1 : 0;
@@ -14545,7 +14546,7 @@ pixelCompositor.compositeNonSeparableBlend8Bit = function(entries, alpha, buffer
   }
 };
 pixelCompositor.compositeNonSeparableBlendHighDepth = function(map, alpha, entries, gain, inputAlpha, rate, inputBlend, blend) {
-  const ratio = util.getBufferBitDepth(entries);
+  const ratio = util2.getBufferBitDepth(entries);
   const channelMaximum = ratio == 32 ? 1 : ratio == 16 ? 65535 : 255;
   const channelNormalizationScale = 1 / channelMaximum;
   const preserveEntryAlpha = blend.K3 ? 1 : 0;
@@ -14661,7 +14662,7 @@ pixelCompositor.compositeDissolveBlend8Bit = function(entries, alpha, buffer, bi
   }
 };
 pixelCompositor.compositeDissolveBlendHighDepth = function(entries, alpha, items, bias, inputBox, gain, unusedParam, rate) {
-  const blend = util.getBufferBitDepth(items);
+  const blend = util2.getBufferBitDepth(items);
   const scaleFactor = blend == 32 ? 1 : blend == 16 ? 65535 : 255;
   const rowIndex = 1 / scaleFactor;
   const alphaBounds = alpha.intersectRect(bias).intersectRect(inputBox);
@@ -15262,7 +15263,7 @@ filterGalleryKernels.convertRgbaToHsva = function(sourceBuffer, targetBuffer) {
     const startValue = upperBound;
     let regionType = 0;
     let midValue = upperBound;
-    var outputByte;
+    let outputByte;
     if (nextValue <= upperBound) {
       upperBound = nextValue;
     } else {
@@ -15763,7 +15764,7 @@ filterGalleryKernels.scaleAlphaMaskBuffer = function(outputPixels, source, scale
   const stepSize = 100 / scaleFactor;
   for (let rowIndex = 0; rowIndex < rowCount; rowIndex++)
     for (let columnIndex = 0; columnIndex < columnCount; columnIndex++) {
-      const pixelValue = util.w.sampleBilinearWrappedPixel(columnIndex * stepSize, rowIndex * stepSize, parsedSecond, firstField, thirdField);
+      const pixelValue = util.imageWarp.sampleBilinearWrappedPixel(columnIndex * stepSize, rowIndex * stepSize, parsedSecond, firstField, thirdField);
       outputPixels[rowIndex * columnCount + columnIndex] = invert ? 255 - pixelValue : pixelValue;
     }
 };
@@ -16247,35 +16248,35 @@ filterGalleryEffects.applyFrescoEffect = function(targetRef, sourceEntries, coun
   awpValue.convertHsvaToRgba(transformConfig);
 };
 filterGalleryEffects.applyGrainFilter = function(sourceIndex, value, entry, sourceValue, alpha) {
-  var random = filterGalleryKernels;
+  const random = filterGalleryKernels;
   random.BM(value, entry);
   random.seedMulberry32Rng(alpha[5]);
-  var result = random.segmentPointCount;
-  var state = random.Cj;
+  const result = random.segmentPointCount;
+  const state = random.Cj;
   const record = alpha[0];
-  var buffer = alpha[1];
+  const buffer = alpha[1];
   const frameIndex = alpha[2];
   const heightIndex = alpha[3];
   const item = alpha[4];
-  var addr = 0.05 * record + 1;
-  var gain = record / 100;
-  var bias = record >> 1;
-  var context = 2 * record - 100;
+  const addr = 0.05 * record + 1;
+  const gain = record / 100;
+  const bias = record >> 1;
+  const context = 2 * record - 100;
   const useAltPalette = +(buffer == 9);
   const usePrimaryOrder = +(buffer == 7);
-  var element = [4, 1][useAltPalette];
-  var localValue = [3, 2][useAltPalette];
+  const element = [4, 1][useAltPalette];
+  const localValue = [3, 2][useAltPalette];
   const temp = [1, 2][usePrimaryOrder];
   const unused = [2, 1][usePrimaryOrder];
   const pixel = [50, 75][useAltPalette];
-  var localResult = buffer < 4 ? frameIndex : (frameIndex >> 1) + 50;
-  var byteCount = random.buildContrastToneLut(pixel, localResult);
-  var targetRgb = random.unpackUint32ToRgbaBytes(heightIndex);
-  var selectedColor = random.unpackUint32ToRgbaBytes(item);
-  var tempValue = random.allocateUint8ChannelBuffer(4);
-  var paletteColor = random.allocateUint8ChannelBuffer(4);
-  var selectionThreshold = random.allocateUint8ChannelBuffer(1);
-  var stateContext = random.allocateUint8ChannelBuffer(1);
+  const localResult = buffer < 4 ? frameIndex : (frameIndex >> 1) + 50;
+  const byteCount = random.buildContrastToneLut(pixel, localResult);
+  const targetRgb = random.unpackUint32ToRgbaBytes(heightIndex);
+  const selectedColor = random.unpackUint32ToRgbaBytes(item);
+  const tempValue = random.allocateUint8ChannelBuffer(4);
+  const paletteColor = random.allocateUint8ChannelBuffer(4);
+  const selectionThreshold = random.allocateUint8ChannelBuffer(1);
+  const stateContext = random.allocateUint8ChannelBuffer(1);
   function fallbackColor(fallbackColor2, currentColor) {
     if (localResult != 50) {
       random.scaleRgbaByMaxChannelLut(fallbackColor2, currentColor);
@@ -16407,30 +16408,30 @@ filterGalleryEffects.applyGrainFilter = function(sourceIndex, value, entry, sour
 };
 filterGalleryEffects.applyGraphicPenEffect = function(sourceBuffer, value, item, alphaChannelIndex, alpha) {
   const items = [-1e3, 34, 51, 61, 71, 80, 87, 95, 101, 108, 113, 119, 124, 129, 134, 139, 143, 148, 153, 157, 161, 165, 168, 172, 175, 180, 183, 186, 190, 194, 197, 200, 203, 207, 210, 213, 216, 218, 222, 225, 228, 230, 233, 236, 239, 241, 244, 247, 250, 252, 255];
-  var random = filterGalleryKernels;
-  var sampleCountdown = 0;
-  var sampleState;
+  const random = filterGalleryKernels;
+  let sampleCountdown = 0;
+  let sampleState;
   let accumulatedState;
   let nextSample;
   let pixelIndex;
-  var previousSampleValue;
-  var count = 0;
-  var sampleSentinel = 1;
-  var entry = 255;
+  let previousSampleValue;
+  const count = 0;
+  const sampleSentinel = 1;
+  const entry = 255;
   random.BM(value, item);
   random.seedMulberry32Rng(alpha[3]);
   const scaleThreshold = random.allocateUint8ChannelBuffer(1);
-  var state = random.allocateUint8ChannelBuffer(1);
+  const state = random.allocateUint8ChannelBuffer(1);
   random.rgbaToAverageGrayscale(sourceBuffer, scaleThreshold);
-  var buffer = alpha[0];
+  const buffer = alpha[0];
   const rowIndex = alpha[1];
-  var result = rowIndex <= 50 ? items[rowIndex] / 255 : 1 + (255 - items[101 - rowIndex]) / 255;
+  const result = rowIndex <= 50 ? items[rowIndex] / 255 : 1 + (255 - items[101 - rowIndex]) / 255;
   const record = alpha[2];
   const a0m = scaleThreshold.length;
-  var object = new Float32Array(a0m);
-  var addr = 1 + 1 / 10 * buffer;
-  var element = (1 - 1 / addr) / 2;
-  var rate = 16 / 256;
+  const object = new Float32Array(a0m);
+  const addr = 1 + 1 / 10 * buffer;
+  const element = (1 - 1 / addr) / 2;
+  const rate = 16 / 256;
   const columnIndex = value - 1;
   for (accumulatedState = 0; accumulatedState < random.segmentPointCount; accumulatedState++) {
     object[accumulatedState] = scaleThreshold[accumulatedState] / 255;
@@ -17088,12 +17089,12 @@ filterGalleryEffects.applyIterativeDirectionalSmoothing = function(view, startIn
   }
 };
 filterGalleryEffects.abX = (function() {
-  var entries = [];
-  var uint8LookupTable = new Uint8Array(512);
-  var float32LookupTable = new Float32Array(512);
-  var arrayValue = new Float32Array(512);
-  var item = [1, -1, 1, -1, 1, -1, 0, 0];
-  var pixel = [1, 1, -1, -1, 0, 0, 1, -1];
+  const entries = [];
+  const uint8LookupTable = new Uint8Array(512);
+  const float32LookupTable = new Float32Array(512);
+  const arrayValue = new Float32Array(512);
+  const item = [1, -1, 1, -1, 1, -1, 0, 0];
+  const pixel = [1, 1, -1, -1, 0, 0, 1, -1];
   let alpha = 0;
   let frameIndex;
   for (; alpha < 256; alpha++) entries[alpha] = alpha;
@@ -17631,16 +17632,16 @@ filterGalleryEffects.dm = /* @__PURE__ */ (function() {
   return result;
 })();
 filterGalleryEffects.renderFibersNoise = function(unusedParam, alpha, segmentCount, outputTarget, entries) {
-  var random = filterGalleryKernels;
-  var coefficient = 1;
+  const random = filterGalleryKernels;
+  let coefficient = 1;
   let count = 0;
   let index = 0;
   random.BM(alpha, segmentCount);
   random.seedMulberry32Rng(entries[2]);
-  var value = 3 << 13;
-  var ratio = Math.PI / 2.43;
-  var entry = ratio / 256;
-  var result = Math.PI * 2 / 256;
+  const value = 3 << 13;
+  const ratio = Math.PI / 2.43;
+  const entry = ratio / 256;
+  const result = Math.PI * 2 / 256;
   function sampleFiberNoiseOffset() {
     const randomTangentInput = random.random() * 256;
     const randomCosineInput = random.random() * 256;
@@ -17971,17 +17972,17 @@ colorMatrix.aLW = colorMatrix.normalizeRgbTriplet([2.1861968, -0.8165993, -0.353
 colorMatrix.ae4 = colorMatrix.invertTransformOrBuffer(colorMatrix._j);
 
 // src/engine/image-warp-and-resampling.ts
-import { layoutRect as layoutRect10 } from "./core.js";
-import { matrixTransform as matrixTransform8 } from "./core.js";
-import { pointVector as pointVector8 } from "./core.js";
-import { TransformTool as TransformTool5 } from "./codecs.js";
+import { Rect as Rect10 } from "./core.js";
+import { Matrix2D as Matrix2D8 } from "./core.js";
+import { Point as Point8 } from "./core.js";
+import { toolRegistryBridge as TransformTool5 } from "./core.js";
 var imageWarp = {};
 imageWarp.computeTransformedBoundsMatrix = function(alpha) {
   const transformMatrix = TransformTool5.TransformTool.readTransformMatrix(alpha.Trnf);
-  let transformBounds = new layoutRect10(0, 0, 1e3, 1e3);
+  let transformBounds = new Rect10(0, 0, 1e3, 1e3);
   if (alpha.Sz) {
     const hghtValue = alpha.Sz.v;
-    transformBounds = new layoutRect10(0, 0, hghtValue.Wdth.v, hghtValue.Hght.v);
+    transformBounds = new Rect10(0, 0, hghtValue.Wdth.v, hghtValue.Hght.v);
   }
   const transformedBounds = imageWarp.rectToQuadTransform(transformMatrix, transformBounds);
   return imageWarp.convertTransformArrayToMatrix(transformedBounds);
@@ -18075,7 +18076,7 @@ imageWarp.computeHomographyFromQuads = function(entries, alpha) {
       const scaleRatio = ratio / sourceDistance;
       const slot = entries[2 * scale] - entries[0];
       const addr = entries[2 * scale + 1] - entries[1];
-      const translate = new matrixTransform8();
+      const translate = new Matrix2D8();
       translate.translate(-record, -item);
       translate.rotate(Math.atan2(addr, slot) - (blend ? Math.PI / 2 : 0));
       if (blend) translate.scale(1, scaleRatio);
@@ -18096,7 +18097,7 @@ imageWarp.isAffineTransformMatrix = function(entries) {
   return Math.abs(entries[6]) < 1e-18 && Math.abs(entries[7]) < 1e-18;
 };
 imageWarp.convertTransformArrayToMatrix = function(entries) {
-  return new matrixTransform8(entries[0], entries[3], entries[1], entries[4], entries[2], entries[5]);
+  return new Matrix2D8(entries[0], entries[3], entries[1], entries[4], entries[2], entries[5]);
 };
 imageWarp.convertMatrixToTransformArray = function(selector) {
   return [selector._, selector.matrixSkewX, selector.matrixTx, selector.c, selector.matrixScaleY, selector.matrixTy, 0, 0];
@@ -18119,7 +18120,7 @@ imageWarp.applyHomogeneousPoint2D = function(bias, gain, alpha, entries) {
 imageWarp.transformPointWithHomography = function(a0g2, sourcePoint) {
   const outputCoordinates = new Float64Array(2);
   imageWarp.applyHomogeneousPoint2D(sourcePoint.x, sourcePoint.y, a0g2, outputCoordinates);
-  return new pointVector8(outputCoordinates[0], outputCoordinates[1]);
+  return new Point8(outputCoordinates[0], outputCoordinates[1]);
 };
 imageWarp.convertWarpGridToControlPoints = function(entries, buffer, alpha, bias) {
   const srcWords = new Uint32Array(entries.buffer);
@@ -18183,10 +18184,10 @@ imageWarp.drawImage = function(entries, buffer, alpha, bits, items, blend, drawI
   for (let pairIndex = 0; pairIndex < pairCount; pairIndex++)
     for (let drawSliceIndex = 0; drawSliceIndex < bias; drawSliceIndex++) {
       const rIndex = pairIndex * bias + drawSliceIndex;
-      var gain;
-      var rate;
-      var map;
-      var invDenominator;
+      let gain;
+      let rate;
+      let map;
+      let invDenominator;
       let matrixRowIndex = 0;
       let scale = 0;
       let gValue = 0;
@@ -18256,11 +18257,11 @@ imageWarp.drawImage = function(entries, buffer, alpha, bits, items, blend, drawI
 imageWarp.warpHighDepthImagePixels = function(width, inputDataArray, bias, scaleTerm, entries, alpha, useLerpLookup, shouldQuantize) {
   const gain = alpha.width;
   const rowCount = alpha.height;
-  const blendIndex = new matrixTransform8();
+  const blendIndex = new Matrix2D8();
   blendIndex.scale(bias, scaleTerm);
   blendIndex.translate(1, 1);
   const sourceVector = imageWarp.combineTransformOrMask(imageWarp.convertMatrixToTransformArray(blendIndex), width);
-  const blend = new layoutRect10(0, 0, bias, scaleTerm);
+  const blend = new Rect10(0, 0, bias, scaleTerm);
   const ratio = blend.clone();
   ratio.inflate(1, 1);
   const items = util.allocatePixelBuffer(ratio.getArea() * 4, util.getBufferBitDepth(inputDataArray));
@@ -18820,10 +18821,10 @@ liquifyMesh.applyLiquifyBrushDisplacementKernel = function(width, startRow, star
         } else {
           let massLeft = 0;
           let massRight = 0;
-          var leftChannelDelta;
-          var rightChannelDelta;
-          var rightWeight;
-          var leftWeight;
+          let leftChannelDelta;
+          let rightChannelDelta;
+          let rightWeight;
+          let leftWeight;
           if (mode == 0) {
             massLeft = xStepScale * distanceScale;
             massRight = yStepScale * distanceScale;
@@ -18882,7 +18883,7 @@ liquifyMesh.computeFlatPointsExtents = function(boundsArray) {
 
 // src/engine/gradient-renderer.ts
 import { productVariant as productVariant5 } from "./core.js";
-import { pointVector as pointVector9 } from "./core.js";
+import { Point as Point9 } from "./core.js";
 var gradientRenderer = /* @__PURE__ */ (function() {
   function alpha(normalizedAlpha, alphaScale) {
     const addr = ~~(0.499 + normalizedAlpha * alphaScale);
@@ -18912,7 +18913,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
         else if (coordinateMappingMode == 4) fieldCoordinate = 2 * (Math.abs(firstCoordinate) + Math.abs(secondComponent));
         const componentDataOffset = alpha(fieldCoordinate, alphaInput);
         const unusedLocal = columnIndex * 4;
-        randomState[0] = util.v.hashInt32Wang(pixelIndex + randomSeedOffset);
+        randomState[0] = util.pixelCompositor.hashInt32Wang(pixelIndex + randomSeedOffset);
         for (let componentIndex = 0; componentIndex < 4; componentIndex++) {
           const scaledChannelValue = componentData[componentDataOffset + componentIndex] * 255;
           let channelValue = Math.floor(scaledChannelValue);
@@ -19051,7 +19052,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
     let count = 255;
     for (let item = 0; item < 2; item++)
       for (let itemIndex = 0; itemIndex < entries2[item].length; itemIndex++) {
-        var alpha2;
+        let alpha2;
         const stop = entries2[item][itemIndex].v;
         if (item == 0) {
           const colorType = stop.Type.v.Clry;
@@ -19159,7 +19160,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
           const pixel = result[item] * 100;
           const addr = (result[item + 1] - 0.5) * 255;
           const base = (result[item + 2] - 0.5) * 255;
-          var blend2 = util.labToRgb(pixel, addr, base);
+          const blend2 = util.labToRgb(pixel, addr, base);
           result[item] = blend2.o * gain;
           result[item + 1] = blend2.f * gain;
           result[item + 2] = blend2.c * gain;
@@ -19194,7 +19195,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
     const stride = util.allocatePixelBuffer(pixelCount * 4);
     const blockSize = util.allocatePixelBuffer(pixelCount);
     for (let channelIndex = 0; channelIndex < 3; channelIndex++) {
-      util.H.renderFibersNoise(null, pixelCount, 1, stride, [1 + Math.round(scaleFactor * scaleFactor * scaleFactor * 60), 22, alpha2 * (2 + channelIndex)]);
+      util.filterGalleryEffects.renderFibersNoise(null, pixelCount, 1, stride, [1 + Math.round(scaleFactor * scaleFactor * scaleFactor * 60), 22, alpha2 * (2 + channelIndex)]);
       util.extractInterleavedChannel(stride, blockSize, 0);
       util.copyChannelToRgbaBuffer(blockSize, byteBuffer, channelIndex);
       const minChannelValue = minChannelByIndex[channelIndex];
@@ -19328,7 +19329,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
     const yCoordinate = qCoordinate * scaleX;
     const xCenterPlusOffset = centerSource.x + centerSource.width / 2 + horizontalUnit * centerSource.width;
     const yCenterPlusOffset = centerSource.y + centerSource.height / 2 + verticalUnit * centerSource.height;
-    return [new pointVector9(xCenterPlusOffset, yCenterPlusOffset), new pointVector9(xCenterPlusOffset + cosTheta * yCoordinate, yCenterPlusOffset + negSinTheta * yCoordinate)];
+    return [new Point9(xCenterPlusOffset, yCenterPlusOffset), new Point9(xCenterPlusOffset + cosTheta * yCoordinate, yCenterPlusOffset + negSinTheta * yCoordinate)];
   }
   function renderColorTablePixels(startPoint, endPoint, lengthU, transform) {
     const deltaX = endPoint.x - startPoint.x;
@@ -19410,7 +19411,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
   }
   function prepareGradientStopList(stopPairs, shouldInvert, shouldBlendWithComplement) {
     if (shouldInvert) {
-      stopPairs = util.C(stopPairs);
+      stopPairs = util.deepClone(stopPairs);
       for (var activeStopList = 0; activeStopList < 2; activeStopList++) {
         var startStop = stopPairs[activeStopList == 0 ? "Clrs" : "Trns"].v;
         for (let endStop = 0; endStop < startStop.length; endStop++) startStop[endStop].v.Lctn.v = 4096 - startStop[endStop].v.Lctn.v;
@@ -19490,7 +19491,7 @@ var gradientRenderer = /* @__PURE__ */ (function() {
 })();
 
 // src/engine/inpainting-and-graph-cut.ts
-import { layoutRect as layoutRect11 } from "./core.js";
+import { Rect as Rect11 } from "./core.js";
 var graphMinCut = {};
 graphMinCut.nL = new Uint32Array(1);
 graphMinCut.buildFlowNetworkAdjacency = function(inputBuffer, bias, unusedInput, primaryKeyIndex, alpha, entries) {
@@ -19887,7 +19888,7 @@ patchInpainter.blendPoissonRegion = function(entries, alpha, alphaOffset, blendF
   let count = 0;
   if (!alpha.containsRect(blend)) {
     var maxBlendState = alpha.unionWith(blend);
-    var ratio = util.allocatePixelBuffer(maxBlendState.getArea() * 4);
+    const ratio = util.allocatePixelBuffer(maxBlendState.getArea() * 4);
     util.copyRgbaPixelsInRect(entries, alpha, ratio, maxBlendState);
     entries = ratio;
     alpha = maxBlendState;
@@ -19901,7 +19902,7 @@ patchInpainter.blendPoissonRegion = function(entries, alpha, alphaOffset, blendF
   const rate = firstRate * 3 < firstScaleTerm ? 2 : 1;
   const scale = firstScaleTerm * 3 < firstRate ? 2 : 1;
   if (blend.getArea() * (rate * 2 + 1) * (scale * 2 + 1) < alpha.getArea()) {
-    const croppedBounds = new layoutRect11(blend.x - firstRate * rate, blend.y - firstScaleTerm * rate, firstRate * (rate * 2 + 1), firstScaleTerm * (scale * 2 + 1)).intersectRect(alpha);
+    const croppedBounds = new Rect11(blend.x - firstRate * rate, blend.y - firstScaleTerm * rate, firstRate * (rate * 2 + 1), firstScaleTerm * (scale * 2 + 1)).intersectRect(alpha);
     const croppedRgba = util.allocatePixelBuffer(croppedBounds.getArea() * 4);
     util.copyRgbaPixelsInRect(entries, alpha, croppedRgba, croppedBounds);
     const localThresholdValue = util.allocatePixelBuffer(croppedBounds.getArea());
@@ -19922,7 +19923,7 @@ patchInpainter.blendPoissonRegion = function(entries, alpha, alphaOffset, blendF
   util.scale.scaleSingleChannelBuffer(transformedAlpha, yPosition.width, yPosition.height, currentTransform, floorValue, blendBiasFactor, 1 / bias);
   util.round(currentTransform, 1);
   if (enableLogging) console.log("scale down:", bias, floorValue, blendBiasFactor);
-  const initialMask = util.computeNonZeroMaskBounds(currentTransform, new layoutRect11(0, 0, floorValue, blendBiasFactor));
+  const initialMask = util.computeNonZeroMaskBounds(currentTransform, new Rect11(0, 0, floorValue, blendBiasFactor));
   if (initialMask.isEmpty()) return 1;
   const roundValue = Math.round((initialMask.width + initialMask.height) / 2 / 15);
   if (enableLogging) console.log(Date.now() - nowValue, "preprocess");
@@ -20094,7 +20095,7 @@ patchInpainter.optimizePatchOffsetLabels = function(slice, maxOffsetX, bias, max
           const addr = item[2 * itemNum + 1];
           const baseSum = flag + word;
           const rate = segmentOffsetX + addr;
-          var selectedX = map[rate * bias + baseSum];
+          const selectedX = map[rate * bias + baseSum];
           if (selectedX == -2) {
           } else if (selectedX == -1) {
             combinedValue += 3 * patchInpainter.computePatchOffsetSmoothnessCost(baseSum + record.x, rate + record.y, baseSum, rate, bias, maxOffsetY, maxOffsetX, map);
@@ -20257,8 +20258,8 @@ patchInpainter.initPatchOffsetLabeling = function(bias, gain, push, seedInput, a
         candidatePoint = patchInpainter.findCoveredOffsetOutsideRadius(top, 0, push, seedInput, alpha, bias, gain, record, coordYBase);
         if (candidatePoint == null)
           for (let itemIndex = 0; itemIndex < 4; itemIndex++) {
-            var randomX;
-            var randomY;
+            let randomX;
+            let randomY;
             let count = 0;
             while (true) {
               randomX = ~~(Math.random() * bias);
@@ -20305,7 +20306,7 @@ patchInpainter.findNearestNeighborPatch = function(bias, entries, alpha, blend) 
   const record = entries[entryBaseIndex];
   const item = entries[entryBaseIndex + 1];
   const blendSquaredTolerance = blend * blend;
-  var gain = 0;
+  let gain = 0;
   let bestError = 1e9;
   while (alpha[gain] != 99)
     if (entries[entryBaseIndex + alpha[gain]] < alpha[gain + 1]) gain = alpha[gain + 2];
@@ -20349,7 +20350,7 @@ patchInpainter.buildPatchKdTree = function(alphaStart, blendEnd, push, map, rati
   patchInpainter.computeBoundingBox(alphaStart, blendEnd, map, ratioIndex);
   let bestBias = -1;
   let bestRecord = -1;
-  for (var bias = 4; bias < 24; bias++) {
+  for (let bias = 4; bias < 24; bias++) {
     const record = ratioIndex[2 * bias + 1] - ratioIndex[2 * bias];
     if (record > bestRecord) {
       bestRecord = record;
@@ -20378,7 +20379,7 @@ patchInpainter.buildPatchKdTree = function(alphaStart, blendEnd, push, map, rati
   patchInpainter.buildPatchKdTree(midPoint, blendEnd, push, map, ratioIndex);
 };
 patchInpainter.computeBoundingBox = function(alpha, blend, entries, ratio) {
-  for (var item = 0; item < 48; item += 4) {
+  for (let item = 0; item < 48; item += 4) {
     ratio[item] = 3e4;
     ratio[item + 1] = -3e4;
     ratio[item + 2] = 3e4;
@@ -20834,10 +20835,10 @@ edgeAwareMatte.computeEdgeAwareMatte = function(entries, buffer, bias, gain, rat
   if (debugLogging) console.log("init", Date.now() - nowValue);
   nowValue = Date.now();
   if (rate * blendedItems > 0) {
-    util.jF.applyMultiPassBoxBlur(items, new layoutRect11(0, 0, bias, gain), blendedItems, 2);
+    util.jF.applyMultiPassBoxBlur(items, new Rect11(0, 0, bias, gain), blendedItems, 2);
   }
   if (scale * upperMaskBlurAmount > 0) {
-    util.jF.applyMultiPassBoxBlur(map, new layoutRect11(0, 0, bias, gain), upperMaskBlurAmount, 2);
+    util.jF.applyMultiPassBoxBlur(map, new Rect11(0, 0, bias, gain), upperMaskBlurAmount, 2);
   }
   if (debugLogging) console.log("blur", Date.now() - nowValue);
   nowValue = Date.now();
@@ -20862,7 +20863,7 @@ edgeAwareMatte.computeEdgeAwareMatte = function(entries, buffer, bias, gain, rat
     for (biasIndex = 0; biasIndex < bias; biasIndex++) {
       var byte = gainIndex * bias + biasIndex;
       var byteOffset = byte << 2;
-      var index = biasLutTable[byte];
+      let index = biasLutTable[byte];
       const record = items[byte] * (1 / 255);
       const item = map[byte] * (1 / 255);
       index = (1 - record) * index + record * lowerCurveLut[~~index];
@@ -20931,7 +20932,7 @@ var renderLensFlare = function(items, bits, value, entry, gain) {
     sourcePrefix[3] = 0;
     return sourcePrefix;
   }
-  var bias = bits / 800;
+  const bias = bits / 800;
   function aq46(multiplier) {
     return Math.round(multiplier * bias);
   }
@@ -21399,9 +21400,9 @@ var morphologicalExpand = /* @__PURE__ */ (function() {
 
 // src/engine/vector-shapes-and-paths.ts
 import { regionProcessor as regionProcessor2 } from "./filters.js";
-import { layoutRect as layoutRect12 } from "./core.js";
-import { matrixTransform as matrixTransform9 } from "./core.js";
-import { pointVector as pointVector10 } from "./core.js";
+import { Rect as Rect12 } from "./core.js";
+import { Matrix2D as Matrix2D9 } from "./core.js";
+import { Point as Point10 } from "./core.js";
 var vectorPathOps = {};
 vectorPathOps.Y = function(slice) {
   return {
@@ -21434,11 +21435,11 @@ vectorPathOps.computeMinAreaBoundingRect = function(B, unusedParam) {
     return Math.sqrt(horizontalDelta * horizontalDelta + verticalDelta * verticalDelta);
   }
   B = vectorPathOps.buildConvexHullVertices(B);
-  var value = [0, 0, 0, 0];
-  var arrayLength = B.length;
-  var item = [0, 0, 0, 0];
-  var entry = Math.PI / 2;
-  var baseAngle = Math.atan2(-1, 0);
+  const value = [0, 0, 0, 0];
+  const arrayLength = B.length;
+  const item = [0, 0, 0, 0];
+  const entry = Math.PI / 2;
+  let baseAngle = Math.atan2(-1, 0);
   let edgeIndex = 1e9;
   let edgeCandidateIndex = [0, 0, 0, 0, 0, 0];
   let angularOffset = 0;
@@ -21716,7 +21717,7 @@ vectorPathOps.buildBezierSubpathEntries = function(alpha, bits, blend) {
   }
   for (var flag = 0; flag < entryListIndex.length - 1; flag++)
     for (var base = flag + 1; base < entryListIndex.length; base++) {
-      var part = entryListIndex[flag];
+      const part = entryListIndex[flag];
       const slot = entryListIndex[base];
       if (slot.zA.containsRect(part.zA)) {
         entryListIndex[flag] = slot;
@@ -21751,15 +21752,15 @@ vectorPathOps.buildBezierSubpathEntries = function(alpha, bits, blend) {
     });
     for (var base = 0; base < record.segmentPointCount; base++) {
       const segOffset = ratio + base * 6;
-      const rotationValue = new pointVector10(entries[segOffset], entries[segOffset + 1]);
-      const tangentComponent = new pointVector10(entries[segOffset + 2], entries[segOffset + 3]);
-      var offsetVector;
+      const rotationValue = new Point10(entries[segOffset], entries[segOffset + 1]);
+      const tangentComponent = new Point10(entries[segOffset + 2], entries[segOffset + 3]);
+      let offsetVector;
       if (base == 0) {
         if (isFlipped) {
-          offsetVector = new pointVector10(entries[addr - 4], entries[addr - 3]);
-          if (pointVector10.euclideanDistance(offsetVector, rotationValue) < 1e-5) offsetVector = rotationValue.Y();
+          offsetVector = new Point10(entries[addr - 4], entries[addr - 3]);
+          if (Point10.euclideanDistance(offsetVector, rotationValue) < 1e-5) offsetVector = rotationValue.Y();
         } else offsetVector = rotationValue.Y();
-      } else offsetVector = new pointVector10(entries[segOffset - 2], entries[segOffset - 1]);
+      } else offsetVector = new Point10(entries[segOffset - 2], entries[segOffset - 1]);
       result.push({
         J: perRecordCondition + 2,
         Oc: offsetVector,
@@ -21768,10 +21769,10 @@ vectorPathOps.buildBezierSubpathEntries = function(alpha, bits, blend) {
       });
     }
     if (!isFlipped) {
-      const topVector = new pointVector10(entries[addr - 2], entries[addr - 1]);
+      const topVector = new Point10(entries[addr - 2], entries[addr - 1]);
       result.push({
         J: perRecordCondition + 2,
-        Oc: new pointVector10(entries[addr - 4], entries[addr - 3]),
+        Oc: new Point10(entries[addr - 4], entries[addr - 3]),
         P: topVector,
         r7: topVector.Y()
       });
@@ -21790,7 +21791,7 @@ vectorPathOps.buildBezierSubpathEntries = function(alpha, bits, blend) {
   return result;
 };
 vectorPathOps.mergeBooleanShapesToPath = function(entries, mergeRequested) {
-  const shapeCount = util.l.countPathSubpaths(entries);
+  const shapeCount = util.vectorPathOperations.countPathSubpaths(entries);
   const push = [];
   for (let count = 2; count < entries.length; count++) {
     const record = entries[count].RM;
@@ -21801,7 +21802,7 @@ vectorPathOps.mergeBooleanShapesToPath = function(entries, mergeRequested) {
   const hasMergeableRecords = push.length != 0;
   if ((hasMergeableRecords || mergeRequested) && 1 < shapeCount) {
     console.log(hasMergeableRecords, mergeRequested, shapeCount, "merge");
-    if (entries.length < 5e3 && shapeCount < 30) entries = util.l.mergeBooleanPathEntries(entries);
+    if (entries.length < 5e3 && shapeCount < 30) entries = util.vectorPathOperations.mergeBooleanPathEntries(entries);
     else alert("Too complex shapes, skipping the merging step.");
   }
   const processedEntries = vectorPathOps.Vw(entries);
@@ -22021,7 +22022,7 @@ liveShapeOps.computeLineBoxCorners = function(entries, thickness) {
   const sideOffset = entries[3] - entries[1];
   const addr = Math.sqrt(record * record + sideOffset * sideOffset);
   const item = [0, 0, addr, 0, addr, thickness, 0, thickness];
-  const transform = new matrixTransform9();
+  const transform = new Matrix2D9();
   transform.rotate(-rotation);
   transform.translate(entries[0], entries[1]);
   vectorPathOps.t(item, transform, item);
@@ -22137,7 +22138,7 @@ liveShapeOps.t = function(entries, alpha, bits, flag) {
       const boxItems = liveShapeOps.extractRectangleCornerCoordinates(keyOriginLineWeightValue, "keyOriginBoxCorners");
       var ratio = vectorPathOps.computeBoundingBox(boxItems);
       const rate = ratio.x + ratio.width / 2;
-      const translate = new matrixTransform9();
+      const translate = new Matrix2D9();
       translate.translate(-rate, 0);
       translate.scale(-1, 1);
       translate.translate(rate, 0);
@@ -22145,13 +22146,13 @@ liveShapeOps.t = function(entries, alpha, bits, flag) {
     }
     const pixel = ["keyOriginPolyTrueRectCorners", "keyOriginBoxCorners"];
     for (var cornerSetIndex = 0; cornerSetIndex < pixel.length; cornerSetIndex++) {
-      var items = liveShapeOps.extractRectangleCornerCoordinates(keyOriginLineWeightValue, pixel[cornerSetIndex]);
+      const items = liveShapeOps.extractRectangleCornerCoordinates(keyOriginLineWeightValue, pixel[cornerSetIndex]);
       if (items == null) continue;
       imageWarp.t(indexSelector, items);
       liveShapeOps.setRectangleCorners(keyOriginLineWeightValue, pixel[cornerSetIndex], items);
       var ratio = vectorPathOps.computeBoundingBox(items);
       liveShapeOps.setKeyOriginShapeBBoxFromQuad(keyOriginLineWeightValue, [ratio.x, ratio.y, ratio.x + ratio.width, ratio.y + ratio.height]);
-      const rotate = new matrixTransform9();
+      const rotate = new Matrix2D9();
       rotate.rotate(-liveShapeOps.c3(items));
       const typeSelector = {
         classID: "Trnf"
@@ -22212,7 +22213,7 @@ liveShapeOps.buildPathFromKeyOrigin = function(keyOriginType) {
   let item = geometryParts[1];
   let pixel = geometryParts[2];
   let entry = geometryParts[3];
-  let transformState = new matrixTransform9();
+  let transformState = new Matrix2D9();
   let ratio = keyOriginType.keyOriginPolyCornerRadius;
   let result;
   ratio = ratio ? ratio.v : 0;
@@ -22229,20 +22230,20 @@ liveShapeOps.buildPathFromKeyOrigin = function(keyOriginType) {
   transformState.matrixTy = rotationIndex[1];
   if (blend == 1 || blend == 2) {
     const sides = blend == 1 ? 0 : liveShapeOps.getRoundedRectCornerRadii(keyOriginType);
-    result = util.l.buildSvgLayerPath.Rect(record, item, pixel - record, entry - item, sides);
+    result = util.vectorPathOperations.buildSvgLayerPath.Rect(record, item, pixel - record, entry - item, sides);
   } else if (blend == 4) {
     const entries = liveShapeOps.getLineEndpointsAsArray(keyOriginType);
     const lineWeight = liveShapeOps.getLineArrowSettings(keyOriginType);
-    transformState = new matrixTransform9();
-    if (lineWeight == null) result = util.l.buildSvgLayerPath.buildStrokeLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v);
-    else result = util.l.buildSvgLayerPath.buildArrowLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v, lineWeight);
+    transformState = new Matrix2D9();
+    if (lineWeight == null) result = util.vectorPathOperations.buildSvgLayerPath.buildStrokeLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v);
+    else result = util.vectorPathOperations.buildSvgLayerPath.buildArrowLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v, lineWeight);
   } else if (blend == 5) {
-    result = util.l.buildSvgLayerPath.buildEllipseVectorPath(record, item, pixel - record, entry - item);
+    result = util.vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath(record, item, pixel - record, entry - item);
   } else if (blend == 7 || blend == 8) {
     const cornerSides = blend == 7 ? 3 : keyOriginType.keyOriginPolySides.v;
-    result = util.l.buildSvgLayerPath.buildRegularPolygonPath(0, 0, 100, Math.PI / cornerSides - Math.PI / 2, cornerSides, ratio, pixel, entry);
+    result = util.vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath(0, 0, 100, Math.PI / cornerSides - Math.PI / 2, cornerSides, ratio, pixel, entry);
   }
-  util.l.transformPathPointsByMatrix(result, transformState);
+  util.vectorPathOperations.transformPathPointsByMatrix(result, transformState);
   return result;
 };
 liveShapeOps.rebuildLiveShapePathSubpaths = function(entries, alpha) {
@@ -22251,8 +22252,8 @@ liveShapeOps.rebuildLiveShapePathSubpaths = function(entries, alpha) {
     const record = entries[item].v;
     if (!liveShapeOps.isValidLiveShapeKeyOrigin(record)) continue;
     const items = liveShapeOps.buildPathFromKeyOrigin(record);
-    const blend = util.l.findSubpathHeaderIndex(workingSequence, item);
-    const tailOffset = util.l.countSubpathEntries(workingSequence, item);
+    const blend = util.vectorPathOperations.findSubpathHeaderIndex(workingSequence, item);
+    const tailOffset = util.vectorPathOperations.countSubpathEntries(workingSequence, item);
     items[2].RM = workingSequence[blend].RM;
     const originalSequence = workingSequence;
     workingSequence = workingSequence.slice(0, blend);
@@ -22407,11 +22408,11 @@ liveShapeOps.transformLiveShapeGeometry = function(transformMode, layerValue, en
   const item = entries[1];
   const pixel = (record[2] - record[0]) / (item[2] - item[0]);
   const verticalScale = (record[3] - record[1]) / (item[3] - item[1]);
-  const translate = new matrixTransform9();
+  const translate = new Matrix2D9();
   if (transformMode == 1) {
     if (Math.max(Math.abs(pixel - 1), Math.abs(verticalScale - 1)) > 1e-8) {
-      var originXChannel = record[0];
-      var originYChannel = record[1];
+      let originXChannel = record[0];
+      let originYChannel = record[1];
       if (alpha[0] != 0) {
         const originBoxCorners = liveShapeOps.extractRectangleCornerCoordinates(layerValue, "keyOriginBoxCorners");
         originXChannel = originBoxCorners[0];
@@ -22513,7 +22514,7 @@ liveShapeOps.createRectFromBoundsDescriptor = function(btom, bits, alpha) {
 };
 liveShapeOps.getBoundsRect = function(widthInput, heightInput, alpha) {
   const entries = liveShapeOps.createRectFromBoundsDescriptor(widthInput, heightInput, alpha);
-  return new layoutRect12(entries[0], entries[1], entries[2] - entries[0], entries[3] - entries[1]);
+  return new Rect12(entries[0], entries[1], entries[2] - entries[0], entries[3] - entries[1]);
 };
 liveShapeOps.setKeyOriginShapeBBoxFromQuad = function(keyOriginShapeBbox, viewportDimensions) {
   liveShapeOps.setDescriptorQuadValues(keyOriginShapeBbox.keyOriginShapeBBox.v, ["Left", "Top", "Rght", "Btom"], viewportDimensions);
@@ -22618,22 +22619,22 @@ liveShapeOps.buildKeyOriginsFromPath = function(slice) {
     if (record.J != 0 && record.J != 3 || record.RM == -1) continue;
     let sliceIndex = item;
     if (record.length == 4 || record.length == 8) {
-      const subframe = util.l.normalizeSubpathWinding(slice.slice(0, 2).concat(slice.slice(sliceIndex, sliceIndex + record.length + 1)));
+      const subframe = util.vectorPathOperations.normalizeSubpathWinding(slice.slice(0, 2).concat(slice.slice(sliceIndex, sliceIndex + record.length + 1)));
       sliceIndex = 2;
       if (record.length == 4) {
-        var xCoordOffset = util.l.computeSubpathBounds(subframe, sliceIndex + 1, 4);
+        var xCoordOffset = util.vectorPathOperations.computeSubpathBounds(subframe, sliceIndex + 1, 4);
         var minCornerX = xCoordOffset.x;
         var alpha = xCoordOffset.y;
         var offsetX = minCornerX + xCoordOffset.width;
         var offsetY = alpha + xCoordOffset.height;
         if (xCoordOffset.getArea() > 4) {
-          if (util.l.isAxisAlignedRectPath(subframe.slice(sliceIndex - 2, sliceIndex + 5))) localState = liveShapeOps.createKeyOriginShapeDescriptor(2, [minCornerX, alpha, offsetX, offsetY], [0, 0, 0, 0]);
+          if (util.vectorPathOperations.isAxisAlignedRectPath(subframe.slice(sliceIndex - 2, sliceIndex + 5))) localState = liveShapeOps.createKeyOriginShapeDescriptor(2, [minCornerX, alpha, offsetX, offsetY], [0, 0, 0, 0]);
           else {
             var count = -1;
             for (var itemIndex = 0; itemIndex < 4; itemIndex++)
               if (bits(subframe[sliceIndex + 1 + itemIndex].P.y, offsetY)) count = itemIndex;
             if (count != -1) {
-              var diffRect = util.l.buildSvgLayerPath.buildEllipseVectorPath(minCornerX, alpha, offsetX - minCornerX, offsetY - alpha);
+              var diffRect = util.vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath(minCornerX, alpha, offsetX - minCornerX, offsetY - alpha);
               var matchesAll = candidateRowModuloComparator(subframe, sliceIndex + 1, count, diffRect, 3, 0, 4);
               if (matchesAll) localState = liveShapeOps.createKeyOriginShapeDescriptor(5, [minCornerX, alpha, offsetX, offsetY]);
             }
@@ -22641,7 +22642,7 @@ liveShapeOps.buildKeyOriginsFromPath = function(slice) {
         }
       }
       if (record.length == 8) {
-        var xCoordOffset = util.l.computeSubpathBounds(subframe, sliceIndex + 1, 8);
+        var xCoordOffset = util.vectorPathOperations.computeSubpathBounds(subframe, sliceIndex + 1, 8);
         var minCornerX = xCoordOffset.x;
         var alpha = xCoordOffset.y;
         var offsetX = minCornerX + xCoordOffset.width;
@@ -22654,7 +22655,7 @@ liveShapeOps.buildKeyOriginsFromPath = function(slice) {
             const pixelRowDiff = Math.abs(subframe[sliceIndex + 1 + count].P.y - alpha);
             const pixel = [pixelRowDiff, pixelRowDiff, pixelRowDiff, pixelRowDiff];
             if (pixelRowDiff > 0.5) {
-              var diffRect = util.l.buildSvgLayerPath.Rect(minCornerX, alpha, offsetX - minCornerX, offsetY - alpha, pixel);
+              var diffRect = util.vectorPathOperations.buildSvgLayerPath.Rect(minCornerX, alpha, offsetX - minCornerX, offsetY - alpha, pixel);
               var matchesAll = candidateRowModuloComparator(subframe, sliceIndex + 1, count, diffRect, 3, 0, 8);
               if (matchesAll) localState = liveShapeOps.createKeyOriginShapeDescriptor(2, [minCornerX, alpha, offsetX, offsetY], pixel);
             }
@@ -22739,7 +22740,7 @@ vectorPathOps.computeBoundingBox = function(entries, alpha, endPosition) {
     maxFirstValue = Math.max(maxFirstValue, firstValue);
     maxRecordValue = Math.max(maxRecordValue, record);
   }
-  return new layoutRect12(count, index, maxFirstValue - count, maxRecordValue - index);
+  return new Rect12(count, index, maxFirstValue - count, maxRecordValue - index);
 };
 vectorPathOps.computePointToRectDistance = function(alpha, inputBounds) {
   const clampedX = Math.max(inputBounds.x, Math.min(inputBounds.x + inputBounds.width, alpha.x));
@@ -22759,7 +22760,7 @@ vectorPathOps.roundRectToIntegerBounds = function(rectangle, reverseRounding) {
   const ceilValue = ceil(rectangle.x + rectangle.width);
   const yStart = startRounder(rectangle.y);
   const yEnd = ceil(rectangle.y + rectangle.height);
-  return new layoutRect12(xStart, yStart, ceilValue - xStart, yEnd - yStart);
+  return new Rect12(xStart, yStart, ceilValue - xStart, yEnd - yStart);
 };
 vectorPathOps.computeRoundedBoundsFromCoordinates = function(sourceObject, applyOffset) {
   const transformedObject = vectorPathOps.computeBoundingBox(sourceObject);
@@ -22783,7 +22784,7 @@ vectorPathOps.createRectPath = function(alpha, blend) {
   };
 };
 vectorPathOps.concat = function(push, alpha, bias) {
-  if (bias == null) bias = new matrixTransform9();
+  if (bias == null) bias = new Matrix2D9();
   const concatValueValue = alpha.p;
   const componentB = alpha.I;
   for (var pairIndex = 0; pairIndex < concatValueValue.length; pairIndex += 2) {
@@ -22814,7 +22815,7 @@ vectorPathOps.reverse = function(transformInput) {
 };
 vectorPathOps.subdivideCubicBezierCurve = function(startPointA, startPointB, startPointC, interpolationParameter, interpolationFactor) {
   function alpha(startPoint, endPoint, interpolationFactor2) {
-    return new pointVector10(startPoint.x * (1 - interpolationFactor2) + endPoint.x * interpolationFactor2, startPoint.y * (1 - interpolationFactor2) + endPoint.y * interpolationFactor2);
+    return new Point10(startPoint.x * (1 - interpolationFactor2) + endPoint.x * interpolationFactor2, startPoint.y * (1 - interpolationFactor2) + endPoint.y * interpolationFactor2);
   }
   const alphaValue = alpha(startPointA, startPointB, interpolationFactor);
   const pointE = alpha(startPointC, interpolationParameter, interpolationFactor);
@@ -23450,7 +23451,7 @@ vectorPathOps.computeSmoothCurveHandleCoordinates = function(entries) {
 };
 
 // src/engine/sparse-solver-and-poisson.ts
-import { layoutRect as layoutRect13 } from "./core.js";
+import { Rect as Rect13 } from "./core.js";
 var SparseMatrix = class _SparseMatrix {
   constructor(blend, alpha) {
     this.m = [];
@@ -23922,7 +23923,7 @@ sliceLayoutOps.mergeAdjacentRectangles = function(entries) {
   return entries;
 };
 sliceLayoutOps.computeUnionRect = function(items) {
-  let result = new layoutRect13();
+  let result = new Rect13();
   for (let index = 0; index < items.length; index++) result = result.unionWith(items[index]);
   return result;
 };
@@ -24098,9 +24099,9 @@ sliceLayoutOps.buildSliceHtmlTable = function(alpha, kind, blend, flag) {
 
 // src/engine/thumbnails-and-rulers.ts
 import { encodeOptions as encodeOptions6 } from "./codecs.js";
-import { TransformTool as TransformTool6 } from "./codecs.js";
-import { layoutRect as layoutRect14 } from "./core.js";
-import { matrixTransform as matrixTransform10 } from "./core.js";
+import { toolRegistryBridge as TransformTool6 } from "./core.js";
+import { Rect as Rect14 } from "./core.js";
+import { Matrix2D as Matrix2D10 } from "./core.js";
 function rulerUnitsBase() {
 }
 var rulerUnits = rulerUnitsBase;
@@ -24265,14 +24266,14 @@ rulerUnits.renderDocumentRulerStrips = function(timeScale, bits, alpha, flag, ma
     if (count == 1) {
       const scaleTableEntry = buffer.rE;
       buffer.rE = util.allocatePixelBuffer(scaleTableEntry.length * 4);
-      util.w.convertWarpGridToControlPoints(scaleTableEntry, buffer.rE, ceilValueValueValue, object);
+      util.imageWarp.convertWarpGridToControlPoints(scaleTableEntry, buffer.rE, ceilValueValueValue, object);
     }
     const textureData = count == 0 ? timeScale.horizontalRulerImageData.data : timeScale.verticalRulerImageData.data;
-    const item = new layoutRect14(0, 0, [bias, object][count], [object, value][count]);
-    const entry = new layoutRect14(0, 0, [ceilValueValueValue, object][count], [object, ceilValueValueValue][count]);
+    const item = new Rect14(0, 0, [bias, object][count], [object, value][count]);
+    const entry = new Rect14(0, 0, [ceilValueValueValue, object][count], [object, ceilValueValueValue][count]);
     const cellW = rulerUnits.Pi;
     const cellH = rulerUnits.PiH || rulerUnits.Pi;
-    const pixel = new layoutRect14([0, Math.max(1, Math.round(object * 0.08))][count], [Math.max(1, Math.round(object * 0.08)), 0][count], [cellW, cellH][count], [cellH, cellW][count]);
+    const pixel = new Rect14([0, Math.max(1, Math.round(object * 0.08))][count], [Math.max(1, Math.round(object * 0.08)), 0][count], [cellW, cellH][count], [cellH, cellW][count]);
     const step = (count == 0 ? ceilValue - floorValue : context - ratio) / buffer.step;
     for (var itemIndex = 0; itemIndex < step; itemIndex++) {
       if (count == 0) entry.x = Math.round(floorVector.x + itemIndex * scale);
@@ -24460,8 +24461,8 @@ thumbnailRenderer.renderVectorMaskThumbnail = function(fillStyle, alpha, bias, s
   renderState.strokeStyleLineWidth.v.val = 1 / rate;
   fillStyle.fillStyle = "#ffffff";
   fillStyle.scale(rate, rate);
-  util.l.renderPathEntriesToContext(drawable.h, fillStyle, 0, 0);
-  util.l.renderPathEntriesToContext(drawable.h, fillStyle, 0, 0, renderState);
+  util.vectorPathOperations.renderPathEntriesToContext(drawable.h, fillStyle, 0, 0);
+  util.vectorPathOperations.renderPathEntriesToContext(drawable.h, fillStyle, 0, 0, renderState);
   fillStyle.restore();
   if (showBounds) {
     fillStyle.save();
@@ -24488,10 +24489,10 @@ thumbnailRenderer.renderVectorLayerThumbnail = function(setTransform, bias, alph
   else if (transformSourceInfo.layerExtraData.vmsk) transformMatrix = transformSourceInfo.layerExtraData.vmsk.getOrientedBoundsQuad();
   else if (transformSourceInfo.layerExtraData.TySh) {
     if (transformSourceInfo.layerRenderCacheState.BL == null) return;
-    transformMatrix = util.R.createRectPath(transformSourceInfo.layerRenderCacheState.BL).p;
-    util.R.t(transformMatrix, transformSourceInfo.layerExtraData.TySh.t, transformMatrix);
+    transformMatrix = util.vectorPathOps.createRectPath(transformSourceInfo.layerRenderCacheState.BL).p;
+    util.vectorPathOps.t(transformMatrix, transformSourceInfo.layerExtraData.TySh.t, transformMatrix);
   } else return;
-  const transformBounds = util.R.computeBoundingBox(transformMatrix);
+  const transformBounds = util.vectorPathOps.computeBoundingBox(transformMatrix);
   const minValue = Math.min(bias / transformBounds.width, alpha / transformBounds.height);
   const scaledWidth = transformBounds.width * minValue;
   const scaledHeight = transformBounds.height * minValue;
@@ -24615,13 +24616,13 @@ thumbnailRenderer.renderAdjustmentTypeThumbnail = function(canvas, sourceValue, 
     const buffer = encodeOptions6.decodeDataUrlToUint8Array(item);
     const decodedDataValue = UPNG.decode(buffer.buffer);
     const bytes = new Uint8Array(UPNG.toRGBA8(decodedDataValue)[0]);
-    const frameCrop = new layoutRect14(0, 0, 160, 160);
+    const frameCrop = new Rect14(0, 0, 160, 160);
     const bias = 0;
     const scaledWidth = blend - bias * 2;
-    const pixel = TransformTool6.TransformTool.renderTransformedBitmap([bytes, frameCrop], new matrixTransform10(scaledWidth / 160, 0, 0, scaledWidth / 160, 0, 0));
-    const canvasRect = new layoutRect14(0, 0, blend, blend);
+    const pixel = TransformTool6.TransformTool.renderTransformedBitmap([bytes, frameCrop], new Matrix2D10(scaledWidth / 160, 0, 0, scaledWidth / 160, 0, 0));
+    const canvasRect = new Rect14(0, 0, blend, blend);
     const packedBuffer = util.allocatePixelBuffer(canvasRect.getArea() * 4);
-    util.v.blendLayersWithMode("norm", pixel.buffer, pixel.V, packedBuffer, canvasRect, pixel.V, 1);
+    util.pixelCompositor.blendLayersWithMode("norm", pixel.buffer, pixel.V, packedBuffer, canvasRect, pixel.V, 1);
     record = thumbnailRenderer.aHA[blend + getValue] = new ImageData(new Uint8ClampedArray(packedBuffer.buffer), blend, blend);
   }
   canvas.putImageData(record, 0, 0);
@@ -24632,7 +24633,7 @@ thumbnailRenderer.renderGradientFillThumbnail = function(alpha, source, blend, g
   const canvasWidth = alpha.canvas.width;
   const canvasHeight = alpha.canvas.height;
   const buffer = alpha.getImageData(0, 0, canvasWidth, canvasHeight);
-  util.Iw.GV(grad.Grad.v, new Uint8Array(buffer.data.buffer), new layoutRect14(0, 0, canvasWidth, canvasHeight), [1 / canvasWidth, 0, 0, 1 / canvasHeight], canvasWidth / 2, canvasHeight / 2, false, 0, 16711680, 65280);
+  util.gradientRenderer.GV(grad.Grad.v, new Uint8Array(buffer.data.buffer), new Rect14(0, 0, canvasWidth, canvasHeight), [1 / canvasWidth, 0, 0, 1 / canvasHeight], canvasWidth / 2, canvasHeight / 2, false, 0, 16711680, 65280);
   alpha.putImageData(buffer, 0, 0);
   thumbnailRenderer.drawFillThumbnailSliderOverlay(alpha, source, blend);
 };
@@ -24670,14 +24671,14 @@ thumbnailRenderer.drawFillThumbnailSliderOverlay = function(fillStyle, gain, bia
   fillStyle.stroke();
 };
 thumbnailRenderer.resolveRgbColor = function(colorInput) {
-  const colorComponents = util.Iw.resolveRgbColor(colorInput);
+  const colorComponents = util.gradientRenderer.resolveRgbColor(colorInput);
   const packedRgb = Math.round(colorComponents.o) << 16 | Math.round(colorComponents.f) << 8 | Math.round(colorComponents.c);
   return "#" + util.formatHexColor(packedRgb);
 };
 
 // src/engine/resampling-masks-and-curves.ts
-import { layoutRect as layoutRect15 } from "./core.js";
-import { pointVector as pointVector11 } from "./core.js";
+import { Rect as Rect15 } from "./core.js";
+import { Point as Point11 } from "./core.js";
 var imageScaleOps = {};
 imageScaleOps.renderCanvasEl = typeof document !== "undefined" ? document.createElement("canvas") : null;
 imageScaleOps.renderContext2d = imageScaleOps.renderCanvasEl ? imageScaleOps.renderCanvasEl.getContext("2d") : null;
@@ -24715,8 +24716,8 @@ imageScaleOps.t = function(entries, inputBuffer, bits, items, alpha) {
   const mask = bits.c == 0 && bits.matrixSkewX == 0;
   const alphaOffset = alpha.width;
   const alphaIndexOffset = alpha.height;
-  const rowVector = util.R.createRectPath(inputBuffer, bits).p;
-  const rowIndex = util.R.computeRoundedBoundsFromCoordinates(rowVector, mask).intersectRect(alpha);
+  const rowVector = util.vectorPathOps.createRectPath(inputBuffer, bits).p;
+  const rowIndex = util.vectorPathOps.computeRoundedBoundsFromCoordinates(rowVector, mask).intersectRect(alpha);
   const columnStart = rowIndex.x;
   const blend = rowIndex.y;
   let rowEnd = columnStart + rowIndex.width;
@@ -24772,8 +24773,8 @@ imageScaleOps.sampleAffineRgbaNearest = function(entries, sourceInput, translate
   const baseDataStride = new Uint32Array(buffer.buffer);
   const rowIndex = alpha.width;
   const colOffset = alpha.height;
-  const sampleRegionXy = util.R.createRectPath(sourceInput, translate).p;
-  const ratio = blend ? alpha : util.R.computeRoundedBoundsFromCoordinates(sampleRegionXy).intersectRect(alpha);
+  const sampleRegionXy = util.vectorPathOps.createRectPath(sourceInput, translate).p;
+  const ratio = blend ? alpha : util.vectorPathOps.computeRoundedBoundsFromCoordinates(sampleRegionXy).intersectRect(alpha);
   const regionWidth = ratio.x;
   const regionHeight = ratio.y;
   const startColOffset = regionWidth + ratio.width;
@@ -24784,11 +24785,11 @@ imageScaleOps.sampleAffineRgbaNearest = function(entries, sourceInput, translate
   const colStride = ~~sourceInput.height;
   translate = translate.Y();
   translate.translate(-minX, -minY);
-  const bitPackByteOffset = translate.transformPoint(new pointVector11(1, 0)).subtractPoint(translate.transformPoint(new pointVector11(0, 0)));
+  const bitPackByteOffset = translate.transformPoint(new Point11(1, 0)).subtractPoint(translate.transformPoint(new Point11(0, 0)));
   const baseXOffset = bitPackByteOffset.x;
   const baseYOffset = bitPackByteOffset.y;
   for (let addrStride = regionHeight; addrStride < endColOffset; addrStride++) {
-    const blendFlag = translate.transformPoint(new pointVector11(regionWidth + 0.5, addrStride + 0.5));
+    const blendFlag = translate.transformPoint(new Point11(regionWidth + 0.5, addrStride + 0.5));
     let bits = blendFlag.x;
     let flag = blendFlag.y;
     let addr = (addrStride - alpha.y) * rowIndex + regionWidth - alpha.x;
@@ -24801,10 +24802,10 @@ imageScaleOps.sampleAffineRgbaNearest = function(entries, sourceInput, translate
         if (horizontalOffset == 8) baseDataStride[addr] = bytes[~~flag * rowStride + ~~bits];
         else {
           const base = (~~flag * rowStride + ~~bits) * 4;
-          var blue;
-          var alphaByte;
-          var redByte;
-          var alphaComponentByte;
+          let blue;
+          let alphaByte;
+          let redByte;
+          let alphaComponentByte;
           if (horizontalOffset == 16) {
             blue = entries[base] >>> 8;
             alphaByte = entries[base + 1] >>> 8;
@@ -24830,7 +24831,7 @@ imageScaleOps.scaleSingleChannelBuffer = function(source, scaleX, scaleY, value,
   else imageScaleOps.upscaleChannelBuffer(source, scaleX, scaleY, value, item, entry, duration);
 };
 imageScaleOps.scaleRgbaBuffer = function(sourceBuffer, sourceWidth, sourceHeight, buffer, destinationWidth, destinationHeight, scaleFactor, alpha) {
-  if (alpha) alpha = alpha.intersectRect(new layoutRect15(0, 0, sourceWidth, sourceHeight));
+  if (alpha) alpha = alpha.intersectRect(new Rect15(0, 0, sourceWidth, sourceHeight));
   sourceBuffer = new Uint32Array(sourceBuffer.buffer);
   buffer = new Uint32Array(buffer.buffer);
   if (scaleFactor < 1) imageScaleOps.downscaleRgbaBlockAlphaWeighted(sourceBuffer, sourceWidth, sourceHeight, buffer, destinationWidth, destinationHeight, Math.round(1 / scaleFactor), alpha);
@@ -25143,14 +25144,14 @@ toneCurveOps.makeCurvePointDescriptor = function(horizontalCoordinate, verticalC
 toneCurveOps.t = function(entries, alpha) {
   for (let item = 0; item < entries.length; item++) {
     const point = entries[item].v;
-    const transformedPoint = alpha.transformPoint(new pointVector11(point.Hrzn.v, point.Vrtc.v));
+    const transformedPoint = alpha.transformPoint(new Point11(point.Hrzn.v, point.Vrtc.v));
     point.Hrzn.v = Math.round(transformedPoint.x);
     point.Vrtc.v = Math.round(transformedPoint.y);
   }
 };
 toneCurveOps.solveHermiteCurveTangents = function(entries, items, resultSelector) {
   const terminalIndex = entries.length - 1;
-  const map = util.Xc.createZeroMatrix(terminalIndex + 1, terminalIndex + 2);
+  const map = util.linearAlgebra.createZeroMatrix(terminalIndex + 1, terminalIndex + 2);
   for (let count = 1; count < terminalIndex; count++) {
     map[count][count - 1] = 1 / (entries[count] - entries[count - 1]);
     map[count][count] = 2 * (1 / (entries[count] - entries[count - 1]) + 1 / (entries[count + 1] - entries[count]));
@@ -25163,7 +25164,7 @@ toneCurveOps.solveHermiteCurveTangents = function(entries, items, resultSelector
   map[terminalIndex][terminalIndex - 1] = 1 / (entries[terminalIndex] - entries[terminalIndex - 1]);
   map[terminalIndex][terminalIndex] = 2 / (entries[terminalIndex] - entries[terminalIndex - 1]);
   map[terminalIndex][terminalIndex + 1] = 3 * (items[terminalIndex] - items[terminalIndex - 1]) / ((entries[terminalIndex] - entries[terminalIndex - 1]) * (entries[terminalIndex] - entries[terminalIndex - 1]));
-  util.Xc.solveLinearSystem(map, resultSelector);
+  util.linearAlgebra.solveLinearSystem(map, resultSelector);
 };
 toneCurveOps.interpolateHermiteAt = function(queryPosition, entries, result, alpha) {
   if (queryPosition <= entries[0]) return result[0];
@@ -25499,9 +25500,9 @@ distanceFieldStyleOps.computeSquaredDistanceTransform1D = function(alpha, items,
 };
 
 // src/engine/vector-path-operations.ts
-import { layoutRect as layoutRect16 } from "./core.js";
-import { matrixTransform as matrixTransform11 } from "./core.js";
-import { pointVector as pointVector12 } from "./core.js";
+import { Rect as Rect16 } from "./core.js";
+import { Matrix2D as Matrix2D11 } from "./core.js";
+import { Point as Point12 } from "./core.js";
 var vectorPathOperations = {};
 vectorPathOperations.readPathPoints = function(entries, bits, index) {
   const push = [];
@@ -25538,12 +25539,12 @@ vectorPathOperations.writePathPoints = function(entries, alpha, index, bits) {
 };
 vectorPathOperations.transformPathPointsByMatrix = function(sourceObject, targetReference, propertyKey, sourceValue) {
   const computedResult = vectorPathOperations.readPathPoints(sourceObject, propertyKey, sourceValue);
-  util.R.t(computedResult, targetReference, computedResult);
+  util.vectorPathOps.t(computedResult, targetReference, computedResult);
   vectorPathOperations.writePathPoints(computedResult, sourceObject, propertyKey, sourceValue);
 };
 vectorPathOperations.transformPathPoints = function(sourceObject, a1x, propertyKey, sourceOptions) {
   const propertyValue = vectorPathOperations.readPathPoints(sourceObject, propertyKey, sourceOptions);
-  util.w.t(a1x, propertyValue);
+  util.imageWarp.t(a1x, propertyValue);
   vectorPathOperations.writePathPoints(propertyValue, sourceObject, propertyKey, sourceOptions);
 };
 vectorPathOperations.warpPathPoints = function(entries, target, key, optionalKey) {
@@ -25552,7 +25553,7 @@ vectorPathOperations.warpPathPoints = function(entries, target, key, optionalKey
     for (let item = 0; item < alpha.length; item++) entries[item] = alpha[item];
   }
   const result = vectorPathOperations.readPathPoints(entries, key, optionalKey);
-  util.cR.t(target, result, util.R.computeBoundingBox(result));
+  util.cR.t(target, result, util.vectorPathOps.computeBoundingBox(result));
   vectorPathOperations.writePathPoints(result, entries, key, optionalKey);
 };
 vectorPathOperations.subdividePathPointSegments = function(entries, processingContext, index) {
@@ -25562,17 +25563,17 @@ vectorPathOperations.subdividePathPointSegments = function(entries, processingCo
     let record = entries[item];
     const alpha = record.length;
     if (record.J > 5) {
-      push.push(util.C(record));
+      push.push(util.deepClone(record));
       continue;
     }
-    record = util.C(record);
+    record = util.deepClone(record);
     push.push(record);
     if (record.RM != -1) count++;
     if (index && index.indexOf(count) == -1) {
       push = push.concat(entries.slice(item + 1, item + 1 + alpha));
     } else {
       let entryBatch = vectorPathOperations.buildClosedBezierPathData(entries, item + 1, alpha);
-      entryBatch = util.R.simplifyPolylinePoints(entryBatch, processingContext);
+      entryBatch = util.vectorPathOps.simplifyPolylinePoints(entryBatch, processingContext);
       const blend = vectorPathOperations.convertClosedCubicPathToSegments(entryBatch);
       record.length = blend.length;
       for (let blendIndex = 0; blendIndex < blend.length; blendIndex++) push.push(blend[blendIndex]);
@@ -25607,17 +25608,17 @@ vectorPathOperations.convertClosedCubicPathToSegments = function(alpha) {
   const entryCount = entries.length;
   push.push({
     J: 2,
-    Oc: new pointVector12(entries[entryCount - 4], entries[entryCount - 3]),
-    P: new pointVector12(entries[0], entries[1]),
-    r7: new pointVector12(entries[2], entries[3])
+    Oc: new Point12(entries[entryCount - 4], entries[entryCount - 3]),
+    P: new Point12(entries[0], entries[1]),
+    r7: new Point12(entries[2], entries[3])
   });
   for (let item = 0; item < recordList.length - 2; item++) {
     const addr = item * 6 + 4;
     push.push({
       J: 2,
-      Oc: new pointVector12(entries[addr], entries[addr + 1]),
-      P: new pointVector12(entries[addr + 2], entries[addr + 3]),
-      r7: new pointVector12(entries[addr + 4], entries[addr + 5])
+      Oc: new Point12(entries[addr], entries[addr + 1]),
+      P: new Point12(entries[addr + 2], entries[addr + 3]),
+      r7: new Point12(entries[addr + 4], entries[addr + 5])
     });
   }
   return push;
@@ -25655,7 +25656,7 @@ vectorPathOperations.computePathBounds = function(entries, index, useK) {
     const top = Math.min(rect.y, otherRect.y);
     const right = Math.max(rect.x + rect.width, otherRect.x + otherRect.width);
     const bottom = Math.max(rect.y + rect.height, otherRect.y + otherRect.height);
-    return new layoutRect16(left, top, right - left, bottom - top);
+    return new Rect16(left, top, right - left, bottom - top);
   }
   let result = null;
   let count = -1;
@@ -25686,7 +25687,7 @@ vectorPathOperations.computePathBounds = function(entries, index, useK) {
     }
     item += entryLength;
   }
-  if (result == null || result.width < 0 || result.height < 0) result = new layoutRect16(0, 0, 0, 0);
+  if (result == null || result.width < 0 || result.height < 0) result = new Rect16(0, 0, 0, 0);
   return result;
 };
 vectorPathOperations.a2T = new Float64Array(4);
@@ -25703,7 +25704,7 @@ vectorPathOperations.computeSubpathBounds = function(entries, alpha, entryCount,
     const nextEntry = entries[entryIndex + 1];
     vectorPathOperations.expandCubicBezierBounds(item.P.x, item.P.y, item.r7.x, item.r7.y, nextEntry.Oc.x, nextEntry.Oc.y, nextEntry.P.x, nextEntry.P.y, items);
   }
-  return new layoutRect16(items[0], items[1], items[2] - items[0], items[3] - items[1]);
+  return new Rect16(items[0], items[1], items[2] - items[0], items[3] - items[1]);
 };
 vectorPathOperations.expandCubicBezierBounds = function(alpha, bits, flag, mask, bias, gain, blend, rate, items) {
   if (alpha == flag && bits == mask && bias == blend && gain == rate) {
@@ -25753,10 +25754,10 @@ vectorPathOperations.evaluatePathPointAtParam = function(entries, alpha) {
   const blend = 1 - gain;
   const addr = blend * blend * blend * startPoint.x + 3 * blend * blend * gain * bias.x + 3 * blend * gain * gain * endControlPoint.x + gain * gain * gain * endPoint.x;
   const base = blend * blend * blend * startPoint.y + 3 * blend * blend * gain * bias.y + 3 * blend * gain * gain * endControlPoint.y + gain * gain * gain * endPoint.y;
-  return new pointVector12(addr, base);
+  return new Point12(addr, base);
 };
 vectorPathOperations.convertPathToSvgData = function(glyphInput, pathPrecision) {
-  const glyphRecord = util.R.mergeBooleanShapesToPath(glyphInput);
+  const glyphRecord = util.vectorPathOps.mergeBooleanShapesToPath(glyphInput);
   const glyphPath = glyphRecord.uN;
   glyphRecord.uN = Typr.U.pathToSVG({
     crds: glyphPath.p,
@@ -25983,7 +25984,7 @@ vectorPathOperations.deletePathAnchors = function(entries, sort, splice, bits) {
         for (maskIndex = -1; maskIndex < flag; maskIndex++)
           if (entries[abgValue + 1 + maskIndex] && entries[abgValue + 1 + maskIndex].J < 3) entries[abgValue + 1 + maskIndex].J += 3;
       }
-      util.Lq.markKeyShapeInvalidated(splice, abg7Index);
+      util.liveShapeOps.markKeyShapeInvalidated(splice, abg7Index);
     }
     abgValue += 1 + flag;
   }
@@ -26115,9 +26116,9 @@ vectorPathOperations.convertPaperPathToPathEntries = function(alpha) {
     });
     for (let itemIndex = 0; itemIndex < blend.length; itemIndex++) {
       const segmentInPoint = blend[itemIndex];
-      const inHandlePoint = new pointVector12(segmentInPoint.handleIn.x, segmentInPoint.handleIn.y);
-      const outHandlePoint = new pointVector12(segmentInPoint.handleOut.x, segmentInPoint.handleOut.y);
-      const anchorPoint = new pointVector12(segmentInPoint.point.x, segmentInPoint.point.y);
+      const inHandlePoint = new Point12(segmentInPoint.handleIn.x, segmentInPoint.handleIn.y);
+      const outHandlePoint = new Point12(segmentInPoint.handleOut.x, segmentInPoint.handleOut.y);
+      const anchorPoint = new Point12(segmentInPoint.point.x, segmentInPoint.point.y);
       const options = {
         J: closedTypeOffset + 1,
         Oc: anchorPoint.add(inHandlePoint),
@@ -26126,7 +26127,7 @@ vectorPathOperations.convertPaperPathToPathEntries = function(alpha) {
       };
       if (firstOptions == null) firstOptions = options;
       segmentsList.push(options);
-      if (itemIndex + 1 == blend.length && pointVector12.euclideanDistance(firstOptions.P, options.P) < 1e-5) {
+      if (itemIndex + 1 == blend.length && Point12.euclideanDistance(firstOptions.P, options.P) < 1e-5) {
         segmentsList.pop();
         segmentsList[ratio].length--;
         firstOptions.Oc = options.Oc;
@@ -26142,7 +26143,7 @@ vectorPathOperations.buildPaperCompoundPathsFromEntries = function(entries, appl
   const operationMode = [];
   let addChild;
   const colorValueValue = new paper.Color(1, 0, 0);
-  var fillRuleMode = 1;
+  let fillRuleMode = 1;
   function updatePathFillRule(remove, isClosed) {
     remove.remove();
     remove.closed = !isClosed;
@@ -26151,7 +26152,7 @@ vectorPathOperations.buildPaperCompoundPathsFromEntries = function(entries, appl
   for (let item = 0; item < entries.length; item++) {
     if (5 < entries[item].J) continue;
     const endVertexIndex = entries[item].length;
-    var operationTargets;
+    let operationTargets;
     if (item == entries.length - 1) break;
     const vertexIndex = entries[item].J == 3;
     if (item == 2) {
@@ -26289,7 +26290,7 @@ vectorPathOperations.rasterizePathMask = function(entries, fill, alpha, override
       vectorPathOperations.renderPathEntriesToContext(entries, getImageData, -alpha.x - xOffset, -alpha.y - yOffset, overrideInputValue);
       const bytes = new Uint8Array(getImageData.getImageData(0, 0, chunkWidth, flag).data.buffer);
       if (chunkWidth == bits && flag == bias) util.extractInterleavedChannel(bytes, fill, 3);
-      else util.extractRgbaAlphaToRect(bytes, new layoutRect16(xOffset, yOffset, chunkWidth, flag), fill, new layoutRect16(0, 0, bits, bias));
+      else util.extractRgbaAlphaToRect(bytes, new Rect16(xOffset, yOffset, chunkWidth, flag), fill, new Rect16(0, 0, bits, bias));
     }
 };
 vectorPathOperations.normalizeStyledPathEntries = function(entries) {
@@ -26374,7 +26375,7 @@ vectorPathOperations.buildPathEntriesFromCoords = function(entries, alpha) {
   const recordList = [];
   const modeFactor = alpha ? 4 : 1;
   for (let xPosition = 0; xPosition < entries.length; xPosition += 2) {
-    const record = new pointVector12(entries[xPosition], entries[xPosition + 1]);
+    const record = new Point12(entries[xPosition], entries[xPosition + 1]);
     recordList.push({
       J: modeFactor,
       Oc: record.Y(),
@@ -26404,7 +26405,7 @@ vectorPathOperations.simplifySelectedSubpaths = function(splice, entries, simpli
   return splice;
 };
 vectorPathOperations.smoothAndSimplifyFreeformPath = function(slice, blend, shouldReturnSimplified) {
-  const sourceSliceBuffer = util.R.computeBoundingBox(slice);
+  const sourceSliceBuffer = util.vectorPathOps.computeBoundingBox(slice);
   const simplifyTolerance = Math.sqrt(Math.sqrt(sourceSliceBuffer.getArea())) * 0.2;
   const bias = 0.2;
   slice = slice.slice(0);
@@ -26450,23 +26451,23 @@ vectorPathOperations.roundSubpathCorners = function(slice, sliceIndex, entries) 
       const pointIndex = items[(itemIndex - 1 + record) % record].P;
       const nextPoint = items[(itemIndex + 0 + record) % record].P;
       const entry = items[(itemIndex + 1 + record) % record].P;
-      const bwDistanceFromReference = pointVector12.euclideanDistance(nextPoint, pointIndex);
-      const bwDistanceToEntry = pointVector12.euclideanDistance(nextPoint, entry);
-      const word = util.R.computeCornerRoundingGeometry(pointIndex.x, pointIndex.y, nextPoint.x, nextPoint.y, entry.x, entry.y, currentScale)[0];
+      const bwDistanceFromReference = Point12.euclideanDistance(nextPoint, pointIndex);
+      const bwDistanceToEntry = Point12.euclideanDistance(nextPoint, entry);
+      const word = util.vectorPathOps.computeCornerRoundingGeometry(pointIndex.x, pointIndex.y, nextPoint.x, nextPoint.y, entry.x, entry.y, currentScale)[0];
       const minValue = Math.min(word, prevNeighborValue == 0 ? bwDistanceFromReference : bwDistanceFromReference / 2, pixel == 0 ? bwDistanceToEntry : bwDistanceToEntry / 2);
       currentScale *= minValue / word;
-      const map = util.R.buildRoundedCornerBezierPoints(pointIndex.x, pointIndex.y, nextPoint.x, nextPoint.y, entry.x, entry.y, currentScale);
+      const map = util.vectorPathOps.buildRoundedCornerBezierPoints(pointIndex.x, pointIndex.y, nextPoint.x, nextPoint.y, entry.x, entry.y, currentScale);
       const resultIndex = {
         J: item + 1,
-        Oc: new pointVector12(map[2], map[3]),
-        P: new pointVector12(map[2], map[3]),
-        r7: new pointVector12(map[4], map[5])
+        Oc: new Point12(map[2], map[3]),
+        P: new Point12(map[2], map[3]),
+        r7: new Point12(map[4], map[5])
       };
       const options = {
         J: item + 1,
-        Oc: new pointVector12(map[6], map[7]),
-        P: new pointVector12(map[8], map[9]),
-        r7: new pointVector12(map[8], map[9])
+        Oc: new Point12(map[6], map[7]),
+        P: new Point12(map[8], map[9]),
+        r7: new Point12(map[8], map[9])
       };
       slice.splice(sliceIndex + count + 1, 1, resultIndex, options);
       count++;
@@ -26507,7 +26508,7 @@ vectorPathOperations.computePolygonSignedArea = function(entries) {
   return -shoelaceSum * 0.5;
 };
 vectorPathOperations.normalizeSubpathWinding = function(entries) {
-  entries = paintState.vectorMaskState.clonePathEntryRecords(entries);
+  entries = Layer.vectorMaskState.clonePathEntryRecords(entries);
   const subpathPointCount = vectorPathOperations.countPathSubpaths(entries);
   for (let subpathCount = 0; subpathCount < subpathPointCount; subpathCount++) {
     const subpathStartIndex = vectorPathOperations.findSubpathHeaderIndex(entries, subpathCount) + 1;
@@ -26575,9 +26576,9 @@ vectorPathOperations.buildSvgLayerPath.buildSpiralPath = function(translateX, tr
   let offset = -1;
   baseSegments.push({
     J: 1,
-    Oc: new pointVector12(0, curvatureFactor),
-    P: new pointVector12(0, 0),
-    r7: new pointVector12(0, -curvatureFactor)
+    Oc: new Point12(0, curvatureFactor),
+    P: new Point12(0, 0),
+    r7: new Point12(0, -curvatureFactor)
   });
   segmentCount += 2;
   for (let angleIndex = 0; angleIndex < segmentCount; angleIndex++) {
@@ -26585,9 +26586,9 @@ vectorPathOperations.buildSvgLayerPath.buildSpiralPath = function(translateX, tr
       J: 1
     };
     if (angleIndex == 0) {
-      segmentPoint.P = new pointVector12(1, -1);
-      segmentPoint.Oc = new pointVector12(1 - curvatureFactor, -1);
-      segmentPoint.r7 = new pointVector12(1 + curvatureFactor, -1);
+      segmentPoint.P = new Point12(1, -1);
+      segmentPoint.Oc = new Point12(1 - curvatureFactor, -1);
+      segmentPoint.r7 = new Point12(1 + curvatureFactor, -1);
     } else {
       const twistFactor = -(angleIndex + 2) * Math.PI / 2;
       let width = 1 + ((angleIndex & 1) == 1 ? angleIndex - 1 : angleIndex);
@@ -26595,16 +26596,16 @@ vectorPathOperations.buildSvgLayerPath.buildSpiralPath = function(translateX, tr
       const cosComponent = Math.cos(twistFactor);
       radius += width * (sinComponent - cosComponent);
       offset += width * (cosComponent + sinComponent);
-      segmentPoint.P = new pointVector12(radius, offset);
-      segmentPoint.Oc = new pointVector12(radius + width * cosComponent * curvatureFactor, offset - width * sinComponent * curvatureFactor);
+      segmentPoint.P = new Point12(radius, offset);
+      segmentPoint.Oc = new Point12(radius + width * cosComponent * curvatureFactor, offset - width * sinComponent * curvatureFactor);
       if ((angleIndex & 1) == 1) width += 2;
-      segmentPoint.r7 = new pointVector12(radius - width * cosComponent * curvatureFactor, offset + width * sinComponent * curvatureFactor);
+      segmentPoint.r7 = new Point12(radius - width * cosComponent * curvatureFactor, offset + width * sinComponent * curvatureFactor);
     }
     const invertedSegment = {
       J: 1,
-      Oc: new pointVector12(-segmentPoint.r7.x, -segmentPoint.r7.y),
-      P: new pointVector12(-segmentPoint.P.x, -segmentPoint.P.y),
-      r7: new pointVector12(-segmentPoint.Oc.x, -segmentPoint.Oc.y)
+      Oc: new Point12(-segmentPoint.r7.x, -segmentPoint.r7.y),
+      P: new Point12(-segmentPoint.P.x, -segmentPoint.P.y),
+      r7: new Point12(-segmentPoint.Oc.x, -segmentPoint.Oc.y)
     };
     baseSegments.push(segmentPoint);
     if (angleIndex < segmentCount - 2) reversedSegments.push(invertedSegment);
@@ -26626,7 +26627,7 @@ vectorPathOperations.buildSvgLayerPath.buildSpiralPath = function(translateX, tr
     vectorPathFillRule: 1
   });
   meshParts = meshParts.concat(baseSegments);
-  const transform = new matrixTransform11(scaleParam / segmentCount, 0, 0, scaleParam / segmentCount, 0, 0);
+  const transform = new Matrix2D11(scaleParam / segmentCount, 0, 0, scaleParam / segmentCount, 0, 0);
   transform.rotate(rotation);
   transform.translate(translateX, translateY);
   vectorPathOperations.transformPathPointsByMatrix(meshParts, transform);
@@ -26641,7 +26642,7 @@ vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath = function(source
   const angleStep = 2 * Math.PI / phaseOffset;
   for (var xPosition = 0; xPosition < phaseOffset; xPosition++) entries.push(Math.cos(xPosition * angleStep - angleSpan), Math.sin(xPosition * angleStep - angleSpan));
   if (alpha != null) {
-    const centerX = util.R.computeBoundingBox(entries);
+    const centerX = util.vectorPathOps.computeBoundingBox(entries);
     const centerY = centerX.width;
     const radius = centerX.height;
     const bias = alpha / (centerY / 2);
@@ -26652,9 +26653,9 @@ vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath = function(source
     }
     ratio = 1;
   }
-  const translate = new matrixTransform11(ratio, 0, 0, ratio, 0, 0);
+  const translate = new Matrix2D11(ratio, 0, 0, ratio, 0, 0);
   translate.translate(sourceX, sourcePhase);
-  util.R.t(entries, translate, entries);
+  util.vectorPathOps.t(entries, translate, entries);
   return vectorPathOperations.buildSvgLayerPath.buildPathFromPoints(entries, sourceScale);
 };
 vectorPathOperations.buildSvgLayerPath.buildGridPath = function(xStart, yStart, columnCount, rowCount, widthTotal, heightTotal, padding) {
@@ -26662,7 +26663,7 @@ vectorPathOperations.buildSvgLayerPath.buildGridPath = function(xStart, yStart, 
   const yRemainder = rowCount - yStart;
   const tileWidth = (xRemainder - padding * (heightTotal + 1)) / heightTotal;
   const tileHeight = (yRemainder - padding * (widthTotal + 1)) / widthTotal;
-  var value = {
+  const value = {
     I: [],
     p: []
   };
@@ -26673,7 +26674,7 @@ vectorPathOperations.buildSvgLayerPath.buildGridPath = function(xStart, yStart, 
   appendGridCellRect(xStart, yStart, xRemainder, yRemainder);
   for (let rowIndex = 0; rowIndex < widthTotal; rowIndex++)
     for (let colIndex = 0; colIndex < heightTotal; colIndex++) appendGridCellRect(xStart + padding + colIndex * (tileWidth + padding), yStart + padding + rowIndex * (tileHeight + padding), tileWidth, tileHeight);
-  return util.R.buildBezierSubpathEntries(value);
+  return util.vectorPathOps.buildBezierSubpathEntries(value);
 };
 vectorPathOperations.buildSvgLayerPath.buildStarPath = function(translateX, translateY, transformOrigin, rotateAngle, pointCount, endIndex, alternateSign) {
   const points = [];
@@ -26682,10 +26683,10 @@ vectorPathOperations.buildSvgLayerPath.buildStarPath = function(translateX, tran
     const signFactor = (stepIndex & 1) == 0 ? 1 : alternateSign;
     points.push(signFactor * Math.cos(stepIndex * angleStep), signFactor * Math.sin(stepIndex * angleStep));
   }
-  const transformMatrix = new matrixTransform11(transformOrigin, 0, 0, transformOrigin, 0, 0);
+  const transformMatrix = new Matrix2D11(transformOrigin, 0, 0, transformOrigin, 0, 0);
   transformMatrix.rotate(rotateAngle);
   transformMatrix.translate(translateX, translateY);
-  util.R.t(points, transformMatrix, points);
+  util.vectorPathOps.t(points, transformMatrix, points);
   return vectorPathOperations.buildSvgLayerPath.buildPathFromPoints(points, endIndex);
 };
 vectorPathOperations.buildSvgLayerPath.buildStrokeLinePath = function(firstInput, secondInput, alpha, thirdInput, fourthInput) {
@@ -26721,10 +26722,10 @@ vectorPathOperations.buildSvgLayerPath.buildArrowCapPath = function(mode, localS
     else if (bias == 0) push.push(0, distance);
     else push.push(bias, distance, -bias, distance);
   }
-  const translate = new matrixTransform11(1, 0, 0, 1, 0, 0);
+  const translate = new Matrix2D11(1, 0, 0, 1, 0, 0);
   translate.rotate(Math.atan2(-localStateNext + alpha, localStateAlt - localState) + Math.PI / 2);
   translate.translate(localState, alpha);
-  util.R.t(push, translate, push);
+  util.vectorPathOps.t(push, translate, push);
   return vectorPathOperations.buildSvgLayerPath.buildPathFromPoints(push, 0);
 };
 vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath = function(alpha, blend, keyOffset, inputOffset) {
@@ -26753,27 +26754,27 @@ vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath = function(alpha, 
   const blendDelta = (blendValue - blendPlusInput) / 2;
   push.push({
     J: 1,
-    Oc: new pointVector12(alpha - scale * alphaDelta, blend - blendDelta),
-    P: new pointVector12(alpha, blend - blendDelta),
-    r7: new pointVector12(alpha + scale * alphaDelta, blend - blendDelta)
+    Oc: new Point12(alpha - scale * alphaDelta, blend - blendDelta),
+    P: new Point12(alpha, blend - blendDelta),
+    r7: new Point12(alpha + scale * alphaDelta, blend - blendDelta)
   });
   push.push({
     J: 1,
-    Oc: new pointVector12(alpha + alphaDelta, blend - scale * blendDelta),
-    P: new pointVector12(alpha + alphaDelta, blend),
-    r7: new pointVector12(alpha + alphaDelta, blend + scale * blendDelta)
+    Oc: new Point12(alpha + alphaDelta, blend - scale * blendDelta),
+    P: new Point12(alpha + alphaDelta, blend),
+    r7: new Point12(alpha + alphaDelta, blend + scale * blendDelta)
   });
   push.push({
     J: 1,
-    Oc: new pointVector12(alpha + scale * alphaDelta, blend + blendDelta),
-    P: new pointVector12(alpha, blend + blendDelta),
-    r7: new pointVector12(alpha - scale * alphaDelta, blend + blendDelta)
+    Oc: new Point12(alpha + scale * alphaDelta, blend + blendDelta),
+    P: new Point12(alpha, blend + blendDelta),
+    r7: new Point12(alpha - scale * alphaDelta, blend + blendDelta)
   });
   push.push({
     J: 1,
-    Oc: new pointVector12(alpha - alphaDelta, blend + scale * blendDelta),
-    P: new pointVector12(alpha - alphaDelta, blend),
-    r7: new pointVector12(alpha - alphaDelta, blend - scale * blendDelta)
+    Oc: new Point12(alpha - alphaDelta, blend + scale * blendDelta),
+    P: new Point12(alpha - alphaDelta, blend),
+    r7: new Point12(alpha - alphaDelta, blend - scale * blendDelta)
   });
   return push;
 };
@@ -26800,15 +26801,15 @@ vectorPathOperations.buildSvgLayerPath.buildEllipticalArcPath = function(transla
     const angularStepIndex = 0.553 * (halfTurns / (Math.PI / 2));
     const offsetY = sinScale * angularStepIndex;
     const offsetX = -cosineAngle * angularStepIndex;
-    const baseVector = new pointVector12(cosineAngle, sinScale);
+    const baseVector = new Point12(cosineAngle, sinScale);
     commands.push({
       J: 4,
-      Oc: rotationMatrix == 0 ? baseVector.Y() : new pointVector12(cosineAngle + offsetY, sinScale + offsetX),
+      Oc: rotationMatrix == 0 ? baseVector.Y() : new Point12(cosineAngle + offsetY, sinScale + offsetX),
       P: baseVector,
-      r7: rotationMatrix == 4 ? baseVector.Y() : new pointVector12(cosineAngle - offsetY, sinScale - offsetX)
+      r7: rotationMatrix == 4 ? baseVector.Y() : new Point12(cosineAngle - offsetY, sinScale - offsetX)
     });
   }
-  const renderTarget = new matrixTransform11();
+  const renderTarget = new Matrix2D11();
   renderTarget.rotate(-rotationAngle);
   renderTarget.scale(scaleFactor, scaleFactor);
   renderTarget.translate(translateX, translateY);
@@ -26817,9 +26818,9 @@ vectorPathOperations.buildSvgLayerPath.buildEllipticalArcPath = function(transla
 };
 
 // src/engine/warp-mesh-engine.ts
-import { layoutRect as layoutRect17 } from "./core.js";
-import { matrixTransform as matrixTransform12 } from "./core.js";
-import { TransformTool as TransformTool7 } from "./codecs.js";
+import { Rect as Rect17 } from "./core.js";
+import { Matrix2D as Matrix2D12 } from "./core.js";
+import { toolRegistryBridge as TransformTool7 } from "./core.js";
 var warpMeshEngine = {};
 warpMeshEngine.J = {
   warpNone: [22, 5, 0],
@@ -26877,7 +26878,7 @@ warpMeshEngine.isWarpIdentity = function(warpStyle) {
   } else return warpStyle.warpValue.v == 0 && warpStyle.warpPerspective.v == 0 && warpStyle.warpPerspectiveOther.v == 0;
 };
 warpMeshEngine.createQuiltWarpDescriptor = function(frame) {
-  const customEnvelopeWarp = util.C(frame);
+  const customEnvelopeWarp = util.deepClone(frame);
   customEnvelopeWarp.v.classID = "quiltWarp";
   customEnvelopeWarp.v.deformNumRows = {
     t: "long",
@@ -26895,7 +26896,7 @@ warpMeshEngine.createQuiltWarpDescriptor = function(frame) {
 };
 warpMeshEngine.convertQuiltWarpToWarp = function(envelope) {
   let customEnvelopeWarp;
-  if (warpMeshEngine.getWarpGridPointCount(envelope.v) == 16) customEnvelopeWarp = util.C(envelope);
+  if (warpMeshEngine.getWarpGridPointCount(envelope.v) == 16) customEnvelopeWarp = util.deepClone(envelope);
   else customEnvelopeWarp = {
     t: "Objc",
     v: warpMeshEngine.L(warpMeshEngine.getBoundsRect(envelope.v))
@@ -27153,7 +27154,7 @@ warpMeshEngine.getBoundsRect = function(alpha) {
     left = btom.Left.v, right = btom.Rght.v;
     top = btom.Top.v, val = btom.Btom.v;
   }
-  return new layoutRect17(left, top, right - left, val - top);
+  return new Rect17(left, top, right - left, val - top);
 };
 warpMeshEngine.evaluateWarpSurfaceGrid = function(warpType, alpha, invertScale, sourceWidth, sourceHeight, invScale) {
   if (warpType == "warpCylinder") {
@@ -27211,12 +27212,12 @@ warpMeshEngine.evaluateWarpSurfaceGrid = function(warpType, alpha, invertScale, 
         }
     if (alpha == 0) warpMeshEngine.scalePresetWarpMeshAroundCenter(slice, sourceWidth, sourceHeight);
     else {
-      const translate = new matrixTransform12();
+      const translate = new Matrix2D12();
       translate.translate(-0.5, -0.5);
-      util.R.t(slice, translate, slice);
+      util.vectorPathOps.t(slice, translate, slice);
       warpMeshEngine.smoothWarpMeshControlPoints(slice, sourceHeight, sourceWidth);
       translate.invertTransformOrBuffer();
-      util.R.t(slice, translate, slice);
+      util.vectorPathOps.t(slice, translate, slice);
     }
   }
   return [4, 4, [
@@ -27225,7 +27226,7 @@ warpMeshEngine.evaluateWarpSurfaceGrid = function(warpType, alpha, invertScale, 
   ], slice];
 };
 warpMeshEngine.deformPresetWarpMeshSlice = function(scaleFactor, warpStyle, warpAmount, unusedParam, unusedArgument, pointOffset) {
-  const xOffset = new layoutRect17(0, 0, pointOffset, 1);
+  const xOffset = new Rect17(0, 0, pointOffset, 1);
   for (var xResult = 0; xResult < scaleFactor.length; xResult += 2) scaleFactor[xResult] *= pointOffset;
   for (var xResult = 0; xResult < 4; xResult++) {
     for (let yResult = 0; yResult < 4; yResult++) {
@@ -27509,7 +27510,7 @@ warpMeshEngine.smoothWarpMeshControlPoints = function(entries, bias, alpha) {
       entries[addr] = realSample;
       entries[addr + 1] = imagSample;
     }
-  util.R.interpolateCoordinatePairs(itemsCopy, entries, entries, bias);
+  util.vectorPathOps.interpolateCoordinatePairs(itemsCopy, entries, entries, bias);
 };
 warpMeshEngine.computeBezierArcRadialFactor = function(complement, unused) {
   return (4 - complement) * (1 / 3);
@@ -27546,7 +27547,7 @@ var perspectiveWarpData = /* @__PURE__ */ (function() {
       bS: unwarpedVertices,
       Yi: warpedVertices,
       bL: quadIndices,
-      aqz: new layoutRect17(leftEdge, referenceRectTop, referenceRectRight - leftEdge, referenceRectBottom - referenceRectTop),
+      aqz: new Rect17(leftEdge, referenceRectTop, referenceRectRight - leftEdge, referenceRectBottom - referenceRectTop),
       symmetryAngleCount: quadModel.Md.v.perspectiveWarpMode == "warp" ? 1 : 0,
       Le: pointPairs
     };
@@ -27614,38 +27615,35 @@ var perspectiveWarpData = /* @__PURE__ */ (function() {
 })();
 
 // src/engine/util-core.ts
-function utilBase() {
-}
-var util = utilBase;
-util.H = filterGalleryEffects;
-util.v = pixelCompositor;
-util.Xc = linearAlgebra;
-util.l8 = colorMatrix;
-util.w = imageWarp;
-util.KG = liquifyMesh;
-util.Iw = gradientRenderer;
-util.sw = graphMinCut;
-util.vK = patchInpainter;
-util.a3v = edgeAwareMatte;
+util.filterGalleryEffects = filterGalleryEffects;
+util.pixelCompositor = pixelCompositor;
+util.linearAlgebra = linearAlgebra;
+util.colorMatrix = colorMatrix;
+util.imageWarp = imageWarp;
+util.liquifyMesh = liquifyMesh;
+util.gradientRenderer = gradientRenderer;
+util.graphMinCut = graphMinCut;
+util.patchInpainter = patchInpainter;
+util.edgeAwareMatte = edgeAwareMatte;
 util.renderLensFlare = renderLensFlare;
-util.yF = morphologicalExpand;
-util.R = vectorPathOps;
-util.Lq = liveShapeOps;
+util.morphologicalExpand = morphologicalExpand;
+util.vectorPathOps = vectorPathOps;
+util.liveShapeOps = liveShapeOps;
 util.sparseMatrix = SparseMatrix;
 util.poissonBlender = poissonBlender;
-util.V = sliceLayoutOps;
+util.sliceLayoutOps = sliceLayoutOps;
 util.rulerUnits = rulerUnits;
-util.fj = thumbnailRenderer;
+util.thumbnailRenderer = thumbnailRenderer;
 util.scale = imageScaleOps;
-util.g = canvasOverlayRenderer;
-util.Bp = maskCombiner;
-util.xD = toneCurveOps;
+util.canvasOverlayRenderer = canvasOverlayRenderer;
+util.maskCombiner = maskCombiner;
+util.toneCurveOps = toneCurveOps;
 util.style = distanceFieldStyleOps;
-util.l = vectorPathOperations;
+util.vectorPathOperations = vectorPathOperations;
 util.warpMeshEngine = warpMeshEngine;
-util.RP = perspectiveWarpData;
-util.ayT = {};
-util.C = function(source) {
+util.perspectiveWarpData = perspectiveWarpData;
+if (!util.ayT) util.ayT = {};
+util.deepClone = function(source) {
   return JSON.parse(JSON.stringify(source));
 };
 util.getBufferBitDepth = function(depth) {
@@ -28120,7 +28118,7 @@ util.convertLabToRgb = function(bias, gain, rate, entries) {
   bias = record[~~(0.5 + bias * (4e3 / 255))];
   gain = record[~~(0.5 + gain * (4e3 / 255))];
   rate = record[~~(0.5 + rate * (4e3 / 255))];
-  const blend = util.l8.ae4;
+  const blend = util.colorMatrix.ae4;
   let firstBlendComponent = blend[0] * bias + blend[1] * gain + blend[2] * rate;
   let item = blend[4] * bias + blend[5] * gain + blend[6] * rate;
   let thirdBlendComponent = blend[8] * bias + blend[9] * gain + blend[10] * rate;
@@ -28155,7 +28153,7 @@ util.labToRgb = function(sourceValue, alpha, localState) {
   const channelValueA = rate * 96.42;
   const channelValueB = gain * 100;
   const channelValueC = cubicRatio * 82.49;
-  const entries = util.l8.multiplyVec4(util.l8._j, [channelValueA / 100, channelValueB / 100, channelValueC / 100, 0]);
+  const entries = util.colorMatrix.multiplyVec4(util.colorMatrix._j, [channelValueA / 100, channelValueB / 100, channelValueC / 100, 0]);
   for (let item = 0; item < 4; item++) entries[item] = Math.max(0, Math.min(255, util.linearToSrgb(entries[item]) * 255));
   return {
     o: entries[0],
@@ -28545,7 +28543,7 @@ util.selectMipmapLevelForTransform = function(entries, bits, thresholdK, flag) {
   while (xPosition + 3 < entries.length && entries[xPosition + 3].getArea() >= flag && bits.getScaleFactor() * (1 << (xPosition >>> 1)) < thresholdK) xPosition += 2;
   const record = entries[1];
   const item = entries[xPosition + 1];
-  const transform = new matrixTransform13();
+  const transform = new Matrix2D13();
   transform.translate(-item.x, -item.y);
   transform.scale(record.width / item.width, record.height / item.height);
   transform.translate(record.x, record.y);
@@ -28579,7 +28577,7 @@ util.downsampleRgbaBufferHalf = function(buffer, alpha, entries) {
   const blend = alpha.height;
   const gain = bias >> 1;
   const rate = blend >> 1;
-  const scaleOffset = new layoutRect18(alpha.x >>> 1, alpha.y >>> 1, gain, rate);
+  const scaleOffset = new Rect18(alpha.x >>> 1, alpha.y >>> 1, gain, rate);
   let packedCoefficients;
   const rowStride = util.getBufferBitDepth(buffer);
   if (rowStride == 8) {
@@ -28651,7 +28649,7 @@ util.downsampleRgbaHalfBox = function(buffer, alpha, bits) {
   const blend = alpha.height;
   const gain = bias >> 1;
   const rate = blend >> 1;
-  const pixelSampler = new layoutRect18(alpha.x, alpha.y, gain, rate);
+  const pixelSampler = new Rect18(alpha.x, alpha.y, gain, rate);
   const outputBuffer = bits && bits.length == gain * rate * 4 ? bits : util.allocatePixelBuffer(gain * rate * 4);
   const inputPixels = new Uint32Array(buffer.buffer);
   const pixelIndex = new Uint32Array(outputBuffer.buffer);
@@ -28679,7 +28677,7 @@ util.downsampleRgbaTwoThirds = function(sourceBuffer, sourceImage, existingPixel
   const srcHeight = sourceImage.height;
   const destWidth = 2 * Math.floor(srcWidth / 3);
   const destHeight = 2 * Math.floor(srcHeight / 3);
-  const destRect = new layoutRect18(sourceImage.x, sourceImage.y, destWidth, destHeight);
+  const destRect = new Rect18(sourceImage.x, sourceImage.y, destWidth, destHeight);
   const destData = existingPixels && existingPixels.length == destWidth * destHeight * 4 ? existingPixels : util.allocatePixelBuffer(destWidth * destHeight * 4);
   const srcPixels = new Uint32Array(sourceBuffer.buffer);
   const destPixels = new Uint32Array(destData.buffer);
@@ -28775,7 +28773,7 @@ util.downsampleOpaqueRgbaTwoThirds = function(sourcePixels, sourceImage, destBuf
   const sourceHeight = sourceImage.height;
   const destWidth = 2 * Math.floor(sourceWidth / 3);
   const destHeight = 2 * Math.floor(sourceHeight / 3);
-  const destRect = new layoutRect18(sourceImage.x, sourceImage.y, destWidth, destHeight);
+  const destRect = new Rect18(sourceImage.x, sourceImage.y, destWidth, destHeight);
   const destPixels = destBuffer && destBuffer.length == destWidth * destHeight * 4 ? destBuffer : util.allocatePixelBuffer(destWidth * destHeight * 4);
   const sourceWords = new Uint32Array(sourcePixels.buffer);
   const destWords = new Uint32Array(destPixels.buffer);
@@ -28894,7 +28892,7 @@ util.downsampleSingleChannelHalf = function(items, alpha, entries) {
   const blend = alpha.height;
   const gain = bias >> 1;
   const rate = blend >> 1;
-  const grid = new layoutRect18(alpha.x, alpha.y, gain, rate);
+  const grid = new Rect18(alpha.x, alpha.y, gain, rate);
   if (items == null) return {
     V: grid
   };
@@ -28916,7 +28914,7 @@ util.downsampleGrayscaleTwoThirds = function(frameWidth, stride, pixelData) {
   const componentA = stride.height;
   const outputPlanes = 2 * Math.floor(byteBuffer / 3);
   const outputWidth = 2 * Math.floor(componentA / 3);
-  const offsetX = new layoutRect18(stride.x, stride.y, outputPlanes, outputWidth);
+  const offsetX = new Rect18(stride.x, stride.y, outputPlanes, outputWidth);
   if (frameWidth == null) return {
     V: offsetX
   };
@@ -29412,7 +29410,7 @@ util.computeNonZeroMaskBounds = function(lime, alphaFrame) {
     if (rowMask != 0) break;
     ratio++;
   }
-  if (ratio == blend) return new layoutRect18(0, 0, 0, 0);
+  if (ratio == blend) return new Rect18(0, 0, 0, 0);
   rowMask = 0;
   for (var aIndex = blend - 1; aIndex >= 0; aIndex--) {
     var iOffset = aIndex * bias;
@@ -29433,7 +29431,7 @@ util.computeNonZeroMaskBounds = function(lime, alphaFrame) {
     if (rowMask != 0) break;
     bottomTrim++;
   }
-  const result = new layoutRect18(alphaFrame.x + count, alphaFrame.y + ratio, bias - count - bottomTrim, blend - ratio - index);
+  const result = new Rect18(alphaFrame.x + count, alphaFrame.y + ratio, bias - count - bottomTrim, blend - ratio - index);
   return result;
 };
 util.computeTrimBounds = function(lime, alpha, blend, entries, flag) {
@@ -29484,8 +29482,8 @@ util.computeTrimBounds = function(lime, alpha, blend, entries, flag) {
       if (foundMismatch) break;
       headIndex++;
     }
-  const result = new layoutRect18(alpha.x + offsetX, alpha.y + count, rowStride - offsetX - headIndex, ratio - count - tailIndex);
-  return result.isEmpty() ? new layoutRect18(0, 0, 0, 0) : result;
+  const result = new Rect18(alpha.x + offsetX, alpha.y + count, rowStride - offsetX - headIndex, ratio - count - tailIndex);
+  return result.isEmpty() ? new Rect18(0, 0, 0, 0) : result;
 };
 util.trimMaskToNonZeroBounds = function(frame) {
   const alpha = util.computeNonZeroMaskBounds(frame.G, frame.V);
@@ -29696,12 +29694,12 @@ var adjustmentTypeDefinitions = {
   get keys() {
     if (cachedAdjustmentKeys == null) {
       cachedAdjustmentKeys = {
-        levl: [keyCodeHelper.eO, keyCodeHelper.yn],
-        curv: [keyCodeHelper.eO, keyCodeHelper.nV],
-        hue2: [keyCodeHelper.eO, keyCodeHelper.U7],
-        nvrt: [keyCodeHelper.eO, keyCodeHelper.xs],
-        blnc: [keyCodeHelper.eO, keyCodeHelper.Xr],
-        "Adobe Camera Raw Filter": [keyCodeHelper.eO, keyCodeHelper.fr, keyCodeHelper.m]
+        levl: [KeyboardState.CTRL, KeyboardState.yn],
+        curv: [KeyboardState.CTRL, KeyboardState.nV],
+        hue2: [KeyboardState.CTRL, KeyboardState.U7],
+        nvrt: [KeyboardState.CTRL, KeyboardState.xs],
+        blnc: [KeyboardState.CTRL, KeyboardState.Xr],
+        "Adobe Camera Raw Filter": [KeyboardState.CTRL, KeyboardState.SHIFT, KeyboardState.m]
       };
     }
     return cachedAdjustmentKeys;
@@ -29765,7 +29763,7 @@ var adjustmentTypeDefinitions = {
         let gain = 1 + bias / 100;
         if (gain > 1) gain = 1 + Math.tan(Math.PI / 2 * bias / 101);
         const matrixOffset = (1 - gain) / 2;
-        const transformMatrix = util.l8.createTranslationMatrix(
+        const transformMatrix = util.colorMatrix.createTranslationMatrix(
           normalizedAlpha,
           normalizedAlpha,
           normalizedAlpha
@@ -29788,14 +29786,14 @@ var adjustmentTypeDefinitions = {
           0,
           1
         ];
-        const combinedMatrix = util.l8.multiply(brightnessContrastMatrix, transformMatrix);
+        const combinedMatrix = util.colorMatrix.multiply(brightnessContrastMatrix, transformMatrix);
         const options = {
           o: new Float32Array(256),
           f: new Float32Array(256),
           c: new Float32Array(256)
         };
         for (let yPosition = 0; yPosition < 256; yPosition++) options.o[yPosition] = yPosition / 255;
-        util.l8.transformPlanarChannels(options, options, combinedMatrix);
+        util.colorMatrix.transformPlanarChannels(options, options, combinedMatrix);
         plan = {
           J: xy.Tz,
           redLutChannelCurve: options.o,
@@ -29810,20 +29808,20 @@ var adjustmentTypeDefinitions = {
           const stepCount = 3;
           for (let item = 0; item < stepCount + 1; item++) {
             entries.push(
-              util.xD.makeCurvePointDescriptor(item / stepCount * 255, item / stepCount * 255, true)
+              util.toneCurveOps.makeCurvePointDescriptor(item / stepCount * 255, item / stepCount * 255, true)
             );
           }
           entries[1].v.Hrzn.v = 130 - positionOffset * 26;
           entries[1].v.Vrtc.v = 130 + positionOffset * 51;
           entries[2].v.Hrzn.v = 233 - positionOffset * 48;
           entries[2].v.Vrtc.v = 233 + positionOffset * 10;
-          return util.xD.sampleCurveValues(entries, gradientOptions);
+          return util.toneCurveOps.sampleCurveValues(entries, gradientOptions);
         };
         const count = 1024;
         const addr = -30 + 60 * (bias + 100) / 200;
         const sort = [];
         for (let yPosition = 0; yPosition < 4; yPosition++) {
-          sort.push(util.xD.makeCurvePointDescriptor(yPosition / 3 * 255, yPosition / 3 * 255, true));
+          sort.push(util.toneCurveOps.makeCurvePointDescriptor(yPosition / 3 * 255, yPosition / 3 * 255, true));
         }
         sort[1].v.Hrzn.v = 64;
         sort[1].v.Vrtc.v = 64 - addr;
@@ -29832,7 +29830,7 @@ var adjustmentTypeDefinitions = {
         sort.sort(function(firstHrznValue, hrznValue) {
           return firstHrznValue.v.Hrzn.v - hrznValue.v.Hrzn.v;
         });
-        const items = util.xD.sampleCurveValues(sort, count);
+        const items = util.toneCurveOps.sampleCurveValues(sort, count);
         let rate = createGradientLUT(Math.abs(alpha) / 100, count);
         if (alpha < 0) {
           const remapTable = [];
@@ -29869,21 +29867,21 @@ var adjustmentTypeDefinitions = {
       const maxIndex = blend - 1;
       let blackLevel = -channelLevels[0][0] / 255;
       let levelRange = 1 / (channelLevels[0][1] / 255 - channelLevels[0][0] / 255);
-      let transformMatrix = util.l8.multiply(
-        util.l8.createScaleMatrix(levelRange, levelRange, levelRange),
-        util.l8.createTranslationMatrix(blackLevel, blackLevel, blackLevel)
+      let transformMatrix = util.colorMatrix.multiply(
+        util.colorMatrix.createScaleMatrix(levelRange, levelRange, levelRange),
+        util.colorMatrix.createTranslationMatrix(blackLevel, blackLevel, blackLevel)
       );
-      let channelGains = util.l8.createScaleMatrix(
+      let channelGains = util.colorMatrix.createScaleMatrix(
         1 / (channelLevels[1][1] / 255 - channelLevels[1][0] / 255),
         1 / (channelLevels[2][1] / 255 - channelLevels[2][0] / 255),
         1 / (channelLevels[3][1] / 255 - channelLevels[3][0] / 255)
       );
-      let channelOffsets = util.l8.createTranslationMatrix(
+      let channelOffsets = util.colorMatrix.createTranslationMatrix(
         -channelLevels[1][0] / 255,
         -channelLevels[2][0] / 255,
         -channelLevels[3][0] / 255
       );
-      let channelTransform = util.l8.multiply(channelGains, channelOffsets);
+      let channelTransform = util.colorMatrix.multiply(channelGains, channelOffsets);
       const lutStorage = {
         o: new Float32Array(blend),
         f: new Float32Array(blend),
@@ -29896,13 +29894,13 @@ var adjustmentTypeDefinitions = {
       const redGamma = 1 / (channelLevels[1][4] / 100);
       const greenGamma = 1 / (channelLevels[2][4] / 100);
       const blueGamma = 1 / (channelLevels[3][4] / 100);
-      util.l8.transformPlanarChannels(lutStorage, lutStorage, channelTransform);
+      util.colorMatrix.transformPlanarChannels(lutStorage, lutStorage, channelTransform);
       for (let yPosition = 0; yPosition < blend; yPosition++) {
         lutStorage.o[yPosition] = Math.max(0, Math.min(1, Math.pow(lutStorage.o[yPosition], redGamma)));
         lutStorage.f[yPosition] = Math.max(0, Math.min(1, Math.pow(lutStorage.f[yPosition], greenGamma)));
         lutStorage.c[yPosition] = Math.max(0, Math.min(1, Math.pow(lutStorage.c[yPosition], blueGamma)));
       }
-      util.l8.transformPlanarChannels(lutStorage, lutStorage, transformMatrix);
+      util.colorMatrix.transformPlanarChannels(lutStorage, lutStorage, transformMatrix);
       for (let yPosition = 0; yPosition < blend; yPosition++) {
         lutStorage.o[yPosition] = Math.max(0, Math.min(1, Math.pow(lutStorage.o[yPosition], compositeGamma)));
         lutStorage.f[yPosition] = Math.max(0, Math.min(1, Math.pow(lutStorage.f[yPosition], compositeGamma)));
@@ -29910,25 +29908,25 @@ var adjustmentTypeDefinitions = {
       }
       blackLevel = channelLevels[0][2] / 255;
       levelRange = channelLevels[0][3] / 255 - channelLevels[0][2] / 255;
-      transformMatrix = util.l8.multiply(
-        util.l8.createTranslationMatrix(blackLevel, blackLevel, blackLevel),
-        util.l8.createScaleMatrix(levelRange, levelRange, levelRange)
+      transformMatrix = util.colorMatrix.multiply(
+        util.colorMatrix.createTranslationMatrix(blackLevel, blackLevel, blackLevel),
+        util.colorMatrix.createScaleMatrix(levelRange, levelRange, levelRange)
       );
-      channelGains = util.l8.createScaleMatrix(
+      channelGains = util.colorMatrix.createScaleMatrix(
         channelLevels[1][3] / 255 - channelLevels[1][2] / 255,
         channelLevels[2][3] / 255 - channelLevels[2][2] / 255,
         channelLevels[3][3] / 255 - channelLevels[3][2] / 255
       );
-      channelOffsets = util.l8.createTranslationMatrix(
+      channelOffsets = util.colorMatrix.createTranslationMatrix(
         channelLevels[1][2] / 255,
         channelLevels[2][2] / 255,
         channelLevels[3][2] / 255
       );
-      channelTransform = util.l8.multiply(channelOffsets, channelGains);
-      util.l8.transformPlanarChannels(
+      channelTransform = util.colorMatrix.multiply(channelOffsets, channelGains);
+      util.colorMatrix.transformPlanarChannels(
         lutStorage,
         lutStorage,
-        util.l8.multiply(transformMatrix, channelTransform)
+        util.colorMatrix.multiply(transformMatrix, channelTransform)
       );
       plan = {
         J: xy.Tz,
@@ -29943,13 +29941,13 @@ var adjustmentTypeDefinitions = {
       const isFullResolution = curveUtil2.getChannelAdjustmentEntry(descriptor, 0).length === 256 ? 1 : 0;
       const map = [];
       if (isFullResolution === 0) {
-        const baseCurve = util.xD.sampleCurveValues(curveUtil2.getChannelAdjustmentEntry(descriptor, 0), 256);
+        const baseCurve = util.toneCurveOps.sampleCurveValues(curveUtil2.getChannelAdjustmentEntry(descriptor, 0), 256);
         for (let yPosition = 1; yPosition < 4; yPosition++) {
-          const channelCurve = util.xD.sampleCurveValues(
+          const channelCurve = util.toneCurveOps.sampleCurveValues(
             curveUtil2.getChannelAdjustmentEntry(descriptor, yPosition),
             256
           );
-          map.push(util.xD.composeCurveLookupTable(channelCurve, baseCurve));
+          map.push(util.toneCurveOps.composeCurveLookupTable(channelCurve, baseCurve));
         }
       } else {
         const normalizedCurves = [];
@@ -29963,7 +29961,7 @@ var adjustmentTypeDefinitions = {
           }
         }
         for (let yPosition = 1; yPosition < 4; yPosition++) {
-          map.push(util.xD.composeCurveLookupTable(normalizedCurves[yPosition], normalizedCurves[0]));
+          map.push(util.toneCurveOps.composeCurveLookupTable(normalizedCurves[yPosition], normalizedCurves[0]));
         }
       }
       plan = {
@@ -30124,7 +30122,7 @@ var adjustmentTypeDefinitions = {
       const reverseSetting = descriptor.Rvrs;
       const gradientInterpolationMethodType = descriptor.gs99;
       const count = 1024;
-      const separator = util.Iw.aGT(
+      const separator = util.gradientRenderer.aGT(
         gradientSetting,
         count,
         reverseSetting ? reverseSetting.v : false,
@@ -30188,7 +30186,7 @@ var adjustmentTypeDefinitions = {
       for (let yPosition = 0; yPosition < 6; yPosition++) {
         tintChromaGain.push((channelWeights[yPosition] - 50) / 50);
       }
-      const tintColorRgb = util.Iw.resolveRgbColor(tintColorDesc);
+      const tintColorRgb = util.gradientRenderer.resolveRgbColor(tintColorDesc);
       tintColorRgb.o /= 255;
       tintColorRgb.f /= 255;
       tintColorRgb.c /= 255;
@@ -30271,7 +30269,7 @@ var adjustmentTypeDefinitions = {
       };
     }
     if (adjustmentType === "phfl") {
-      const fillColorRgb = util.Iw.resolveRgbColor(descriptor.Clr.v);
+      const fillColorRgb = util.gradientRenderer.resolveRgbColor(descriptor.Clr.v);
       const fillColorNormalized = [fillColorRgb.o / 255, fillColorRgb.f / 255, fillColorRgb.c / 255];
       const densityAmount = descriptor.Dnst.v / 100;
       const map = [
@@ -30403,7 +30401,7 @@ var adjustmentTypeDefinitions = {
       sliceLength = slice.length;
     }
     if (map.J === xy.Tm) {
-      util.l8.applyRgbaColorMatrix(slice, entries, map.Xc);
+      util.colorMatrix.applyRgbaColorMatrix(slice, entries, map.Xc);
     }
     if (map.J === xy.vw) {
       const bias = map.acX;
@@ -30616,7 +30614,7 @@ var adjustmentTypeDefinitions = {
         xCoordinate = transferPow(xCoordinate);
         yCoordinate = transferPow(yCoordinate);
         zCoordinate = transferPow(zCoordinate);
-        const adjustedColorVector = util.l8.multiplyVec4(lumaTransformCoefficients, [
+        const adjustedColorVector = util.colorMatrix.multiplyVec4(lumaTransformCoefficients, [
           xCoordinate,
           yCoordinate,
           zCoordinate,
@@ -30627,7 +30625,7 @@ var adjustmentTypeDefinitions = {
         adjustedColorVector[2] *= adjustmentValue;
         adjustedColorVector[1] *= 1 + satDelta;
         adjustedColorVector[2] *= 1 + satDelta;
-        const convertedVector = util.l8.multiplyVec4(conversionVector, adjustedColorVector);
+        const convertedVector = util.colorMatrix.multiplyVec4(conversionVector, adjustedColorVector);
         convertedVector[0] = inverseTransfer(clamp01(convertedVector[0]));
         convertedVector[1] = inverseTransfer(clamp01(convertedVector[1]));
         convertedVector[2] = inverseTransfer(clamp01(convertedVector[2]));
@@ -30637,7 +30635,7 @@ var adjustmentTypeDefinitions = {
       const saturationAmount = map.GJ[1];
       const targetA = map.GJ[2];
       const adjustmentValue = map.GJ[3];
-      const lumaTransformCoefficients = util.l8.normalizeRgbTriplet([
+      const lumaTransformCoefficients = util.colorMatrix.normalizeRgbTriplet([
         0.299,
         0.587,
         0.114,
@@ -30648,7 +30646,7 @@ var adjustmentTypeDefinitions = {
         -0.515,
         -0.1
       ]);
-      const conversionVector = util.l8.invertTransformOrBuffer(lumaTransformCoefficients);
+      const conversionVector = util.colorMatrix.invertTransformOrBuffer(lumaTransformCoefficients);
       const channelScale = 2.4;
       for (let item = 0; item < sliceLength; item += 4) {
         const part = slice[item] * offsetIndex;
@@ -30877,7 +30875,7 @@ webglState.singleChannelTexture.prototype.set = function(textureSource, imageReg
   const textureArea = this.N * this.T;
   if (imageRegion == null || imageRegion.getArea() * 10 > textureArea) glContextValue.texImage2D(glContextValue.TEXTURE_2D, 0, this.glInternalFormat, this.N, this.T, 0, this.glPixelFormat, this.textureChannelGlType, textureSource);
   else {
-    const uploadRegion = new layoutRect19(0, 0, this.N, this.T);
+    const uploadRegion = new Rect19(0, 0, this.N, this.T);
     const convertedPixels = util.allocatePixelBuffer(imageRegion.getArea(), this.depth);
     util.convertColorDepth(textureSource, uploadRegion, convertedPixels, imageRegion);
     glContextValue.texSubImage2D(glContextValue.TEXTURE_2D, 0, imageRegion.x, imageRegion.y, imageRegion.width, imageRegion.height, this.glPixelFormat, this.textureChannelGlType, convertedPixels);
@@ -30938,7 +30936,7 @@ webglState.rgbaRenderTexture.prototype.set = function(entries, textureRegion) {
       let pixelData = entries;
       if (entries.length == blend * 4) {
         pixelData = util.allocatePixelBuffer(textureRegion.getArea() * 4, this.depth);
-        util.copyRgbaPixelsInRect(entries, new layoutRect19(0, 0, alpha, bias), pixelData, textureRegion);
+        util.copyRgbaPixelsInRect(entries, new Rect19(0, 0, alpha, bias), pixelData, textureRegion);
       }
       glContext.texSubImage2D(glContext.TEXTURE_2D, 0, textureRegion.x, textureRegion.y, textureRegion.width, textureRegion.height, this.glPixelFormat, this.textureChannelGlType, pixelData);
     }
@@ -31075,7 +31073,7 @@ webglState.v.compositeTextureWithMask = function(maskRect, shadowSource, shaderP
 webglState.v.unblendForegroundFromBackdrop = function(image, renderTarget, texture) {
   if (webglState.v.auA == null) webglState.v.auA = new webglState.v.KS();
   const renderer = webglState.v.auA;
-  const quadBounds = new layoutRect19(0, 0, image.N, image.T);
+  const quadBounds = new Rect19(0, 0, image.N, image.T);
   const glContext = webglState.renderContext2d;
   webglState.bindRenderTarget(renderTarget);
   renderTarget.copyFramebufferToBackdrop(quadBounds);
@@ -31313,7 +31311,7 @@ webglState.Ia[3] = class extends webglState.se {
     this.cacheUniformLocations(["source", "trf"]);
     const glContext = webglState.renderContext2d;
     const uniformLocations = this.U7;
-    glContext.uniformMatrix4fv(uniformLocations.trf, false, new Float32Array(util.l8.convertWarpGridToControlPoints(transformState.Xc)));
+    glContext.uniformMatrix4fv(uniformLocations.trf, false, new Float32Array(util.colorMatrix.convertWarpGridToControlPoints(transformState.Xc)));
     this.bindSamplerTextures([uniformLocations.source, sourceTexture]);
   }
 };
@@ -31866,7 +31864,7 @@ var defaultParamJson = {
 var brushPresetFactory = {
   aMg: DEFAULT_BRUSH_PRESET_TEMPLATE,
   createBrushPreset(sampledId) {
-    const result = util.C(brushPresetFactory.aMg);
+    const result = util.deepClone(brushPresetFactory.aMg);
     const brush = result.Brsh.v;
     if (sampledId != null) {
       delete brush.Hrdn;
@@ -32000,9 +31998,9 @@ var brushPresetFactory = {
 };
 
 // src/engine/drag-transform.ts
-import { keyCodeHelper as keyCodeHelper2 } from "./core.js";
-import { matrixTransform as matrixTransform14 } from "./core.js";
-import { pointVector as pointVector13 } from "./core.js";
+import { KeyboardState as KeyboardState2 } from "./core.js";
+import { Matrix2D as Matrix2D14 } from "./core.js";
+import { Point as Point13 } from "./core.js";
 var Transform = class {
   constructor(frame, direction) {
     this.dragAnchorPoint = frame;
@@ -32011,37 +32009,37 @@ var Transform = class {
   }
   applyTransformDrag(cursorPoint, inputKeys) {
     const basePosition = this.dragAnchorPoint;
-    let movementVector = new pointVector13(
+    let movementVector = new Point13(
       cursorPoint.x - basePosition.x,
       cursorPoint.y - basePosition.y
     );
-    const rotationTransform = new matrixTransform14();
+    const rotationTransform = new Matrix2D14();
     rotationTransform.rotate(-this.viewRotationRadians);
     movementVector = rotationTransform.transformPoint(movementVector);
     if (this.curveSegmentDirection == 0 && !basePosition.equals(cursorPoint)) {
       this.curveSegmentDirection = Math.abs(movementVector.x) < Math.abs(movementVector.y) ? 1 : 2;
     }
-    if (inputKeys.q(keyCodeHelper2.fr)) {
+    if (inputKeys.q(KeyboardState2.SHIFT)) {
       if (this.curveSegmentDirection == 1) movementVector.x = 0;
       if (this.curveSegmentDirection == 2) movementVector.y = 0;
     }
     rotationTransform.invertTransformOrBuffer();
     movementVector = rotationTransform.transformPoint(movementVector);
-    return new pointVector13(basePosition.x + movementVector.x, basePosition.y + movementVector.y);
+    return new Point13(basePosition.x + movementVector.x, basePosition.y + movementVector.y);
   }
   getConstraintMoveType(filterContext) {
-    if (filterContext.q(keyCodeHelper2.fr)) return this.curveSegmentDirection;
+    if (filterContext.q(KeyboardState2.SHIFT)) return this.curveSegmentDirection;
     return 0;
   }
 };
 
 // src/engine/brush-stroke-engine.ts
-import { TransformTool as TransformTool8 } from "./codecs.js";
+import { toolRegistryBridge as TransformTool8 } from "./core.js";
 import { filterCatalog as filterCatalog5 } from "./filters.js";
-import { layoutRect as layoutRect20 } from "./core.js";
-import { matrixTransform as matrixTransform15 } from "./core.js";
-import { pointVector as pointVector14 } from "./core.js";
-var fractionalCoordinateMapper = class _fractionalCoordinateMapper {
+import { Rect as Rect20 } from "./core.js";
+import { Matrix2D as Matrix2D15 } from "./core.js";
+import { Point as Point14 } from "./core.js";
+var FractionalCoordinateMapper = class _FractionalCoordinateMapper {
   constructor() {
     this.bucketsByKey = {};
   }
@@ -32049,15 +32047,15 @@ var fractionalCoordinateMapper = class _fractionalCoordinateMapper {
     const components = source.Y();
     components.matrixTx -= Math.floor(components.matrixTx);
     components.matrixTy -= Math.floor(components.matrixTy);
-    const scaledVectorX = new pointVector14(scale, 0);
-    const scaledVectorY = new pointVector14(0, scale);
+    const scaledVectorX = new Point14(scale, 0);
+    const scaledVectorY = new Point14(0, scale);
     const fractionalX = components.transformPoint(scaledVectorX);
     const fractionalY = components.transformPoint(scaledVectorY);
-    const fractionalOffset = new pointVector14(components.matrixTx, components.matrixTy);
+    const fractionalOffset = new Point14(components.matrixTx, components.matrixTy);
     return [fractionalX, fractionalY, fractionalOffset];
   }
   static computeTransformSignatureDistance(leftSequence, rightSequence) {
-    const combinePair = pointVector14.euclideanDistance;
+    const combinePair = Point14.euclideanDistance;
     return combinePair(leftSequence[0], rightSequence[0]) + combinePair(leftSequence[1], rightSequence[1]) + combinePair(leftSequence[2], rightSequence[2]);
   }
   getOrCreateCacheBucket(frameKey) {
@@ -32093,7 +32091,7 @@ var fractionalCoordinateMapper = class _fractionalCoordinateMapper {
     let bestScore = 1e6;
     for (let score = 0; score < items.length; score++) {
       const item = items[score];
-      const bestThreshold = _fractionalCoordinateMapper.computeTransformSignatureDistance(
+      const bestThreshold = _FractionalCoordinateMapper.computeTransformSignatureDistance(
         item.maskFeather,
         thresholdParam
       );
@@ -32134,8 +32132,8 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     this.accumulatedStrokeDistance = 0;
     this.rngSeedState = randomSeed == null ? Math.floor(Math.random() * 16777215) : randomSeed;
     this.brushRandomSeed = randomSeed == null ? Math.floor(Math.random() * 16777215) : randomSeed;
-    this.framePixelBounds = new layoutRect20();
-    this.accumulatedStrokeBounds = new layoutRect20();
+    this.framePixelBounds = new Rect20();
+    this.accumulatedStrokeBounds = new Rect20();
     this.brushDimensionsRef = dimensions.depth ? dimensions.depth : 8;
     if (rowIndex != null) {
       this.BY = rowIndex;
@@ -32178,7 +32176,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
   moveTo(targetX, targetY, alpha) {
     const pressure = this.normalizeStrokePressure(alpha);
     this.previousStrokePressure = pressure;
-    const moveValue = new pointVector14(targetX, targetY);
+    const moveValue = new Point14(targetX, targetY);
     this.strokeStartPoint = moveValue.Y();
     this.previousDrawPoint = moveValue.Y();
     this.symmetryTransform = moveValue.Y();
@@ -32188,11 +32186,11 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
       const angleDynamics = this.c.angleDynamics;
       const deferInitialStamp = angleDynamics ? angleDynamics.v.bVTy.v == 6 : false;
       this.updateBrushStampBounds(
-        deferInitialStamp ? new layoutRect20() : this.applyBrushStamp(
+        deferInitialStamp ? new Rect20() : this.applyBrushStamp(
           moveValue,
           this.computeBrushDiameterWithTipDynamics(pressure),
           pressure,
-          new pointVector14(0, 0)
+          new Point14(0, 0)
         )
       );
     }
@@ -32207,9 +32205,9 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     if (xCoordinate == line && bits == record) return;
     const brushDiameter = this.c.Brsh.v.Dmtr.v.val;
     const ceilPadding = Math.ceil(brushDiameter) + 1;
-    const previousPoint = new layoutRect20(Math.round(line), Math.round(record), 0, 0);
+    const previousPoint = new Rect20(Math.round(line), Math.round(record), 0, 0);
     previousPoint.inflate(ceilPadding, ceilPadding);
-    const currentPoint = new layoutRect20(Math.round(xCoordinate), Math.round(bits), 0, 0);
+    const currentPoint = new Rect20(Math.round(xCoordinate), Math.round(bits), 0, 0);
     currentPoint.inflate(ceilPadding, ceilPadding);
     this.strokePointCoords.push(xCoordinate, bits);
     this.strokePressureSamples.push(pressure);
@@ -32267,8 +32265,8 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const entry = entries[blend - 3];
     const kRow = kTable[(blend >> 1) - 3];
     const word = kTable[(blend >> 1) - 2];
-    let pointA = new pointVector14(0, 0);
-    let pointB = new pointVector14(0, 0);
+    let pointA = new Point14(0, 0);
+    let pointB = new Point14(0, 0);
     if (8 <= blend) {
       pointA = _BrushStrokeEngine.computeAngularSmoothedBezierControlOffset(
         entries[blend - 8],
@@ -32293,7 +32291,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const bias = item + pointA.y;
     const gain = pixel + pointB.x;
     const rate = entry + pointB.y;
-    let result = new layoutRect20();
+    let result = new Rect20();
     const iterationCount = this.isPencilWithUnitBrushDiameter() ? 1 : 10;
     for (let itemIndex = 0; itemIndex < iterationCount; itemIndex++) {
       const ratio = (itemIndex + 1) / iterationCount;
@@ -32320,10 +32318,10 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const scale = localStateNext - blend;
     const addr = Math.sqrt(rate * rate + scale * scale);
     const normalizedAngularScale = acosValue * hypotenuseGainA / addr;
-    return new pointVector14(rate * normalizedAngularScale, scale * normalizedAngularScale);
+    return new Point14(rate * normalizedAngularScale, scale * normalizedAngularScale);
   }
   computeStrokeStepBounds(ratio, alpha, blend, forceDirect) {
-    let result = new layoutRect20();
+    let result = new Rect20();
     let distanceLimit = this.brushDimensionSpec.a1T;
     if (distanceLimit == null) distanceLimit = 0;
     if (distanceLimit == 0 || forceDirect) {
@@ -32350,13 +32348,13 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     return Boolean(this.brushDimensionSpec._V && bits == 1);
   }
   interpolateBrushStampsAlongSegment(localValueAlt, localValueAltValue, frameKey) {
-    let result = new layoutRect20();
-    let awbValue = new pointVector14(localValueAlt, localValueAltValue);
+    let result = new Rect20();
+    let awbValue = new Point14(localValueAlt, localValueAltValue);
     const awb4Threshold = this.brushDimensionSpec.aaq;
     const previousDraw = this.previousDrawPoint;
     const normalize = awbValue.subtractPoint(previousDraw);
     normalize.normalize(1);
-    const elapsedBias = pointVector14.euclideanDistance(previousDraw, awbValue);
+    const elapsedBias = Point14.euclideanDistance(previousDraw, awbValue);
     let bias = -this.residualStampSpacing;
     let pointState = previousDraw.Y();
     if (this.isPencilWithUnitBrushDiameter()) {
@@ -32379,7 +32377,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
             this.resolveColorValue(this.c)
           );
           result = result.unionWith(
-            util.R.computeRoundedBoundsFromCoordinates([
+            util.vectorPathOps.computeRoundedBoundsFromCoordinates([
               localValueAltChannel.x,
               localValueAltChannel.y,
               transformedEnd.x,
@@ -32401,7 +32399,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
         if (bias + base < elapsedBias) {
           bias += base;
           this.accumulatedStrokeDistance += base;
-          let blendChoice = new pointVector14(
+          let blendChoice = new Point14(
             previousDraw.x + normalize.x * bias,
             previousDraw.y + normalize.y * bias
           );
@@ -32411,12 +32409,12 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
             stepX.x += normalize.x > 0 ? 1 : -1;
             const stepY = pointState.Y();
             stepY.y += normalize.y > 0 ? 1 : -1;
-            if (pointVector14.euclideanDistance(stepX, blendChoice) < pointVector14.euclideanDistance(stepY, blendChoice)) {
+            if (Point14.euclideanDistance(stepX, blendChoice) < Point14.euclideanDistance(stepY, blendChoice)) {
               blendChoice = stepX;
             } else {
               blendChoice = stepY;
             }
-            bias = pointVector14.euclideanDistance(blendChoice, previousDraw);
+            bias = Point14.euclideanDistance(blendChoice, previousDraw);
           }
           if (this.c.useScatter.v == true) {
             iterationCount = this.c.Cnt.v;
@@ -32484,7 +32482,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const blend = this.brushDimensionSpec;
     const blendFactor = blend.aaq;
     const halfDimension = this.brushTipData.IN[1];
-    const translate = new matrixTransform15();
+    const translate = new Matrix2D15();
     translate.translate(-halfDimension.width / 2, -halfDimension.height / 2);
     translate.scale(1 / this.brushTipData.ae8, 1 / this.brushTipData.ae8);
     translate.scale(bias / baseChannel, bias / baseChannel);
@@ -32577,7 +32575,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
             }
             result = result.unionWith(transformedPoint);
             if (this.brushDimensionsRef == 8) {
-              util.v.compositeNormalDitheredAlpha8Bit(
+              util.pixelCompositor.compositeNormalDitheredAlpha8Bit(
                 transformedFill,
                 transformedPoint,
                 this.BY,
@@ -32586,7 +32584,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
                 bits
               );
             } else {
-              util.v.blendLayersWithMode(
+              util.pixelCompositor.blendLayersWithMode(
                 "norm",
                 transformedFill,
                 transformedPoint,
@@ -32602,7 +32600,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     }
     let smudgeCenter;
     if (blendFactor == _BrushStrokeEngine.ZB) {
-      smudgeCenter = new pointVector14(
+      smudgeCenter = new Point14(
         framePoint.V.x + framePoint.V.width / 2,
         framePoint.V.y + framePoint.V.height / 2
       );
@@ -32615,7 +32613,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
       offsetDimensions.offset(roundValue, roundedVerticalOffset);
       util.copyRgbaPixelsInRect(this.BY, this.V, framePoint.Xf, offset);
       if (this.brushDimensionsRef == 8) {
-        util.v.compositeBlendMode8BitOpaque(
+        util.pixelCompositor.compositeBlendMode8BitOpaque(
           framePoint.Xf,
           framePoint.V,
           this.BY,
@@ -32625,7 +32623,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
           bits
         );
       } else {
-        util.v.compositePixelsWithMask(
+        util.pixelCompositor.compositePixelsWithMask(
           framePoint.Xf,
           framePoint.V,
           this.BY,
@@ -32692,7 +32690,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
         filterCatalog5.applyAdaptiveBlur(1, 0, quantizedKernel, xPosition);
       }
       if (this.brushDimensionsRef == 8) {
-        util.v.compositeBlendMode8BitOpaque(
+        util.pixelCompositor.compositeBlendMode8BitOpaque(
           quantizedKernel,
           xPosition,
           this.BY,
@@ -32702,7 +32700,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
           bits
         );
       } else {
-        util.v.compositePixelsWithMask(
+        util.pixelCompositor.compositePixelsWithMask(
           quantizedKernel,
           xPosition,
           this.BY,
@@ -32766,7 +32764,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
       const base = (alpha.y + itemIndex + 0.5) * invRate;
       for (let itemNum = 0; itemNum < alpha.width; itemNum++) {
         const byte = (alpha.x + itemNum + 0.5) * invRate;
-        const scale = util.w.sampleBilinearWrappedPixel(byte, base, items, channelFrom, channelTo) * (1 / 255);
+        const scale = util.imageWarp.sampleBilinearWrappedPixel(byte, base, items, channelFrom, channelTo) * (1 / 255);
         let mixedValue = 0;
         const item = (itemIndex * alpha.width + itemNum) * 4 + 3;
         const entry = entries[item] * (1 / 255);
@@ -32776,11 +32774,11 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
           if (blendMode == "Mltp") mixedValue = entry * scale;
           else if (blendMode == "Sbtr") mixedValue = Math.max(0, entry - scale);
           else if (blendMode == "Drkn") mixedValue = Math.min(entry, scale);
-          else if (blendMode == "Ovrl") mixedValue = util.v.overF(scale, entry, 1);
-          else if (blendMode == "CDdg") mixedValue = util.v["div F"](scale, entry, 0.95);
-          else if (blendMode == "CBrn") mixedValue = util.v.idivF(scale, entry, 0.8);
-          else if (blendMode == "linearBurn") mixedValue = util.v.lbrnF(scale, entry, 1);
-          else if (blendMode == "hardMix") mixedValue = util.v.hMixF(scale, entry, 0.5);
+          else if (blendMode == "Ovrl") mixedValue = util.pixelCompositor.overF(scale, entry, 1);
+          else if (blendMode == "CDdg") mixedValue = util.pixelCompositor["div F"](scale, entry, 0.95);
+          else if (blendMode == "CBrn") mixedValue = util.pixelCompositor.idivF(scale, entry, 0.8);
+          else if (blendMode == "linearBurn") mixedValue = util.pixelCompositor.lbrnF(scale, entry, 1);
+          else if (blendMode == "hardMix") mixedValue = util.pixelCompositor.hMixF(scale, entry, 0.5);
           entries[item] = 255 * (gain * mixedValue + (1 - gain) * entry);
         }
       }
@@ -32871,7 +32869,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     if (axj && flag <= 3) {
       fill = {
         G: util.allocatePixelBuffer(flag * flag, this.brushDimensionsRef),
-        V: new layoutRect20(
+        V: new Rect20(
           Math.round(point.x - flag / 2),
           Math.round(point.y - flag / 2),
           flag,
@@ -32906,7 +32904,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     if (fill == null) {
       fill = {
         G: util.allocatePixelBuffer(0, this.brushDimensionsRef),
-        V: new layoutRect20()
+        V: new Rect20()
       };
     }
     const result = {
@@ -33043,7 +33041,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     let size = blend != null ? blend : Math.round((angle == 0 ? 1 : 1.42) * diameter * (1 + 0.55 * (1 - rate))) + 4;
     let result;
     size = Math.max(25, Math.min(size, 3e3));
-    const bounds = new layoutRect20(0, 0, size, size);
+    const bounds = new Rect20(0, 0, size, size);
     const overlay = new _BrushStrokeEngine(
       alpha,
       source,
@@ -33111,7 +33109,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const offset = util.allocatePixelBuffer(sampleCount);
     util.extractInterleavedChannel(outputBuffer, offset, 3);
     const index = util.allocatePixelBuffer(sampleCount);
-    util.g.aih(offset, index, layer, TransformTool8.getDevicePixelRatio() > 1.9);
+    util.canvasOverlayRenderer.aih(offset, index, layer, TransformTool8.getDevicePixelRatio() > 1.9);
     if (channelCount < 3 || util.allElementsEqual(index, 0) || bits && channelCount > 12) {
       _BrushStrokeEngine.paintBrushCursorCrosshair(index, layer, 255, 0);
     }
@@ -33129,7 +33127,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     return {
       rE: outputBuffer,
       contentRectBounds: layer,
-      AC: new pointVector14(layer.width / 2, layer.height / 2)
+      AC: new Point14(layer.width / 2, layer.height / 2)
     };
   }
   static rasterizeSymmetryBrushLineSegment(xCoord, awhParam, buffer, alpha, awhLocal) {
@@ -33162,7 +33160,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
   }
 };
 _BrushStrokeEngine.a3$ = new Uint8Array(0);
-_BrushStrokeEngine.ahT = new fractionalCoordinateMapper();
+_BrushStrokeEngine.ahT = new FractionalCoordinateMapper();
 _BrushStrokeEngine.renderCanvasEl = null;
 _BrushStrokeEngine.renderContext2d = null;
 _BrushStrokeEngine.ZB = "0";
@@ -33888,8 +33886,8 @@ var illustratorTextResourceBuilder = {
         _0: [{ _0: { _0: "s" } }],
         _1: [{ _0: "i0" }]
       },
-      _3: util.C(illustratorTextResourceBuilder.akE),
-      _4: util.C(illustratorTextResourceBuilder.ahV),
+      _3: util.deepClone(illustratorTextResourceBuilder.akE),
+      _4: util.deepClone(illustratorTextResourceBuilder.ahV),
       _5: illustratorTextResourceBuilder.buildStyleSheetSet(
         entries,
         fontSetRes._0,
@@ -33954,7 +33952,7 @@ var illustratorTextResourceBuilder = {
       _1: []
     };
     const baseSheet = {
-      _0: util.C(illustratorTextResourceBuilder.anB)
+      _0: util.deepClone(illustratorTextResourceBuilder.anB)
     };
     illustratorTextResourceBuilder.serializeStyleSheet(
       baseSheet._0,
@@ -33991,7 +33989,7 @@ var illustratorTextResourceBuilder = {
       _1: []
     };
     let sheet = {
-      _0: util.C(illustratorTextResourceBuilder.iI)
+      _0: util.deepClone(illustratorTextResourceBuilder.iI)
     };
     illustratorTextResourceBuilder.serializeParagraphSheet(
       sheet._0,
@@ -34000,7 +33998,7 @@ var illustratorTextResourceBuilder = {
     paragraphSheetSet._0.push(sheet);
     paragraphSheetSet._1.push({ _0: "i0" });
     sheet = {
-      _0: util.C(illustratorTextResourceBuilder.iI)
+      _0: util.deepClone(illustratorTextResourceBuilder.iI)
     };
     illustratorTextResourceBuilder.serializeParagraphSheet(
       sheet._0,
@@ -34088,15 +34086,15 @@ var illustratorTextResourceBuilder = {
   },
   buildDocumentObjects(entries, curveData, docContent, optionalDescriptor) {
     return {
-      _0: util.C(illustratorTextResourceBuilder.azQ),
+      _0: util.deepClone(illustratorTextResourceBuilder.azQ),
       _1: illustratorTextResourceBuilder.serializeTextEntries(
         entries,
         curveData,
         docContent,
         optionalDescriptor ? optionalDescriptor._1 : null
       ),
-      _2: util.C(illustratorTextResourceBuilder.anB._6),
-      _3: util.C(illustratorTextResourceBuilder.iI._5)
+      _2: util.deepClone(illustratorTextResourceBuilder.anB._6),
+      _3: util.deepClone(illustratorTextResourceBuilder.iI._5)
     };
   },
   parseTextEngineDictEntries(docContent, docObjects) {
@@ -34177,7 +34175,7 @@ var illustratorTextResourceBuilder = {
           for (let runIndex = 0; runIndex < encodedPara._0.length; runIndex++) {
             const blendRecord = encodedPara._0[runIndex];
             paraDict.RunLengthArray[runIndex] = parseInt(blendRecord._1.slice(1));
-            paraDict.RunArray[runIndex] = util.C(defaultParaRun);
+            paraDict.RunArray[runIndex] = util.deepClone(defaultParaRun);
             illustratorTextResourceBuilder.applyParagraphJustificationFromResource(
               blendRecord._0._0,
               paraDict.RunArray[runIndex].ParagraphSheet
@@ -34954,12 +34952,11 @@ var documentResourceParser = {
 
 // src/engine/script-evaluator.ts
 import { encodeOptions as encodeOptions7 } from "./codecs.js";
-import { TransformTool as TransformTool9 } from "./codecs.js";
+import { toolRegistryBridge as TransformTool9 } from "./core.js";
 import { filterCatalog as filterCatalog6 } from "./filters.js";
-import { pointVector as pointVector15 } from "./core.js";
-import { messageTypeCodes as messageTypeCodes4, stateEventPayload as stateEventPayload4 } from "./ui.js";
-import { windowTitle } from "./ui.js";
-import { fileInputPanel as fileInputPanel2 } from "./ui.js";
+import { Point as Point15 } from "./core.js";
+import { AppMessages as AppMessages4, AppEvent as AppEvent4 } from "./core.js";
+import { downloadBufferBridge, scriptDialogCtorBridge } from "./core.js";
 function isScriptDomObject(val) {
   return typeof val === "object" && val !== null && typeof val.scriptObjectType === "string";
 }
@@ -35267,7 +35264,7 @@ var scriptEvaluator = {
       console.log(caughtError);
       return;
     }
-    const evaluationContext = util.C(scriptEvaluator.Md.rO);
+    const evaluationContext = util.deepClone(scriptEvaluator.Md.rO);
     evaluationContext.__return = false;
     evaluationContext.__continue = false;
     evaluationContext.__break = false;
@@ -35278,7 +35275,7 @@ var scriptEvaluator = {
     const virtualFs = evaluationContext.__fs;
     if (virtualFs && Object.keys(virtualFs).length !== 0) {
       const zipBuffer = UZIP.encode(virtualFs);
-      fileInputPanel2.downloadBuffer(zipBuffer, "output.zip");
+      downloadBufferBridge(zipBuffer, "output.zip");
     }
   },
   eval(node, evaluateContext, scopes) {
@@ -35775,7 +35772,7 @@ var scriptEvaluator = {
         avz = { scriptObjectType: typeName, n: [1, 0, 0, 0] };
       }
       if (typeName === "Window") {
-        const WindowCtor = windowTitle;
+        const WindowCtor = scriptDialogCtorBridge;
         avz = { scriptObjectType: typeName, n: new WindowCtor(entries[0], entries[1], entries[2]) };
       }
       if (typeName === "ExportOptionsSaveForWeb") {
@@ -35944,9 +35941,9 @@ var scriptEvaluator = {
           const pathRecord = rootObject.n;
           const pathData = pathRecord.add.vmsk.h;
           const subPathNodes = [];
-          const subPathCount = util.l.countPathSubpaths(pathData);
+          const subPathCount = util.vectorPathOperations.countPathSubpaths(pathData);
           for (let childIndex = 0; childIndex < subPathCount; childIndex++) {
-            const headerIdx = util.l.findSubpathHeaderIndex(pathData, childIndex);
+            const headerIdx = util.vectorPathOperations.findSubpathHeaderIndex(pathData, childIndex);
             const subPathInfo = pathData[headerIdx];
             const subPathSlice = pathData.slice(
               headerIdx + 1,
@@ -35956,7 +35953,7 @@ var scriptEvaluator = {
               scriptObjectType: "SubPathItem",
               Yz: subPathInfo.RM,
               ne: subPathInfo.J === 0,
-              n: paintState.vectorMaskState.clonePathEntryRecords(
+              n: Layer.vectorMaskState.clonePathEntryRecords(
                 subPathSlice
               )
             });
@@ -36205,14 +36202,14 @@ var scriptEvaluator = {
         if (propertyKey === "count") return list.length;
         else throw propertyKey;
       } else if (rootObject.scriptObjectType === "TextFonts") {
-        const textFontKeys = fontKey.l1.wZ();
+        const textFontKeys = FontManager.l1.wZ();
         const textFontNames = Object.keys(textFontKeys);
         if (propertyKey === "length") return textFontNames.length;
         else if (typeof propertyKey === "number") {
           return { scriptObjectType: "TextFont", n: textFontNames[propertyKey] };
         } else throw propertyKey;
       } else if (rootObject.scriptObjectType === "TextFont") {
-        const textFontKeys = fontKey.l1.wZ();
+        const textFontKeys = FontManager.l1.wZ();
         const entry = textFontKeys[rootObject.n];
         if (propertyKey === "family") return entry[0];
         else if (propertyKey === "name") return entry[1];
@@ -36265,14 +36262,14 @@ var scriptEvaluator = {
     setScriptObjectProperty(target, startsWith, entries, controller, _unusedContext) {
       const propName = startsWith;
       const value = entries;
-      const toolEvent = new stateEventPayload4(messageTypeCodes4.E.B, true);
-      const appEvent = new stateEventPayload4(messageTypeCodes4.E.b, true);
+      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
+      const appEvent = new AppEvent4(AppMessages4.E.b, true);
       const activeDoc = controller.Kf();
       const settings = controller.appSettings;
       if (target.scriptObjectType === "Application") {
         if (propName === "activeDocument") {
           appEvent.data = {
-            S: messageTypeCodes4.m.cY,
+            S: AppMessages4.m.cY,
             currentDocument: value.n
           };
           controller.dispatchEvent(appEvent);
@@ -36281,7 +36278,7 @@ var scriptEvaluator = {
           const rgba = value.n;
           const packedColor = rgba[1] * 255 << 16 | rgba[2] * 255 << 8 | rgba[3] * 255 << 0;
           appEvent.data = {
-            S: messageTypeCodes4.m.Am,
+            S: AppMessages4.m.Am,
             GJ: toolIdentifiers.jZ,
             yR: propName === "foregroundColor" ? 0 : 1,
             n: packedColor
@@ -36293,7 +36290,7 @@ var scriptEvaluator = {
         if (startsWith == "name") {
           toolEvent.U = TransformTool9.layersPanelId;
           toolEvent.data = {
-            S: paintState.m_,
+            S: Layer.m_,
             n: entries,
             apn: true,
             X5: layerDescriptor
@@ -36323,42 +36320,42 @@ var scriptEvaluator = {
         const layerIdx = activeDoc.layers.indexOf(layer);
         if (propName === "visible") {
           if (layer.isLayerVisible() !== value) {
-            toolEvent.data = { S: paintState.sU, z: layerIdx };
+            toolEvent.data = { S: Layer.sU, z: layerIdx };
           }
         } else if (propName === "opacity") {
           toolEvent.data = {
-            S: paintState.t_,
+            S: Layer.t_,
             z: layerIdx,
             nR: Math.round(255 * asNumber(value) / 100)
           };
         } else if (propName === "fillOpacity") {
           toolEvent.data = {
-            S: paintState.h7,
+            S: Layer.h7,
             z: layerIdx,
             nR: Math.round(255 * asNumber(value) / 100)
           };
         } else if (propName === "blendMode") {
           toolEvent.data = {
-            S: paintState.WC,
+            S: Layer.WC,
             z: layerIdx,
             nR: blendModeHelper.Mn.indexOf(asString(value))
           };
         } else if (propName === "name") {
-          toolEvent.data = { S: paintState.Hg, z: layerIdx, name: value };
+          toolEvent.data = { S: Layer.Hg, z: layerIdx, name: value };
         } else if (lockFlags[propName] != null) {
           toolEvent.data = {
-            S: paintState.AE,
+            S: Layer.AE,
             z: layerIdx,
             nR: [[value], [lockFlags[propName]]]
           };
         } else if (propName === "kind") {
           toolEvent.data = {
-            S: paintState.Th,
+            S: Layer.Th,
             z: layerIdx,
             ie: scriptEvaluator.Md.eA[asNumber(value)]
           };
         } else if (propName === "grouped") {
-          toolEvent.data = { S: paintState.Ko, z: layerIdx, nR: value };
+          toolEvent.data = { S: Layer.Ko, z: layerIdx, nR: value };
         } else if (propName.startsWith("layerMask") || propName.startsWith("filterMask")) {
           const maskSettings = layer.getMaskDensityAndFeather(
             propName.startsWith("layerMask") ? 0 : 2
@@ -36369,7 +36366,7 @@ var scriptEvaluator = {
             maskSettings.channelMinValue = asNumber(value);
           }
           toolEvent.data = {
-            S: paintState.eP,
+            S: Layer.eP,
             n3: layerIdx,
             serializedStateItems: maskSettings
           };
@@ -36378,7 +36375,7 @@ var scriptEvaluator = {
         toolEvent.U = TransformTool9.typeCreateOrEditToolId;
         const layer = target.n;
         const tySh = layer.layerExtraData.TySh;
-        const engineData = util.C(tySh.d6);
+        const engineData = util.deepClone(tySh.d6);
         const textTransform = tySh.t.Y();
         const scaleFactor = tySh.t.getScaleFactor();
         const normalized = textLayoutEngine.getNormalizedText(engineData);
@@ -36462,10 +36459,10 @@ var scriptEvaluator = {
         };
       } else if (target.scriptObjectType === "Preferences") {
         if (propName === "rulerUnits") {
-          const nextRa = util.C(settings.ra);
+          const nextRa = util.deepClone(settings.ra);
           nextRa.rulerUnitMode = asNumber(value);
           appEvent.data = {
-            S: messageTypeCodes4.m.Am,
+            S: AppMessages4.m.Am,
             GJ: toolIdentifiers.Jv,
             nR: nextRa
           };
@@ -36514,9 +36511,9 @@ var scriptEvaluator = {
             const pt = inputPts[itemIndex];
             points.push({
               J: pt.kind === 1 ? 1 : 2,
-              Oc: new pointVector15(pt.Oc[0], pt.Oc[1]),
-              P: new pointVector15(pt.P[0], pt.P[1]),
-              r7: new pointVector15(pt.r7[0], pt.r7[1])
+              Oc: new Point15(pt.Oc[0], pt.Oc[1]),
+              P: new Point15(pt.P[0], pt.P[1]),
+              r7: new Point15(pt.r7[0], pt.r7[1])
             });
           }
           target.n = points;
@@ -36564,9 +36561,9 @@ var scriptEvaluator = {
       const targetType = target.scriptObjectType;
       let dispatchResult = null;
       const activeScope = scopes[0];
-      const toolEvent = new stateEventPayload4(messageTypeCodes4.E.B, true);
-      const actionEvent = new stateEventPayload4(messageTypeCodes4.E.FB, true);
-      const appEvent = new stateEventPayload4(messageTypeCodes4.E.b, true);
+      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
+      const actionEvent = new AppEvent4(AppMessages4.E.FB, true);
+      const appEvent = new AppEvent4(AppMessages4.E.b, true);
       let targetDocument = controller.Kf();
       const openDocs = controller.K_;
       if (targetType === "Application") {
@@ -36667,7 +36664,7 @@ var scriptEvaluator = {
                 };
               }
               if (soCo) {
-                desc.adjustment = { t: "VlLs", v: [{ t: "Objc", v: util.C(soCo) }] };
+                desc.adjustment = { t: "VlLs", v: [{ t: "Objc", v: util.deepClone(soCo) }] };
               }
               if (tySh) scriptEvaluator.Md.populateTextKeyDescriptor(desc, tySh, controller);
               if (userMask) desc.UsrM = { t: "Objc", v: {} };
@@ -36680,7 +36677,7 @@ var scriptEvaluator = {
               const adjKey = adjustmentTypeDefinitions.get(layer.layerExtraData);
               desc.Adjs = {
                 t: "VlLs",
-                v: [{ t: "Objc", v: util.C(layer.layerExtraData[adjKey]) }]
+                v: [{ t: "Objc", v: util.deepClone(layer.layerExtraData[adjKey]) }]
               };
             } else if (classId === "ASet") {
               const sets = controller.appSettings.x$;
@@ -36723,18 +36720,18 @@ var scriptEvaluator = {
           }
         } else if (methodName === "doAction") {
           appEvent.data = {
-            S: messageTypeCodes4.m.NQ,
+            S: AppMessages4.m.NQ,
             brushDimensionSpec: [args[0], args[1]]
           };
         } else if (methodName === "bringToFront") {
         } else if (methodName === "open") {
           const gj = { url: args[0] };
           if (args[2] && openDocs.length !== 0) gj.accountTierState = openDocs.indexOf(targetDocument);
-          appEvent.data = { S: messageTypeCodes4.m.kf, GJ: gj };
+          appEvent.data = { S: AppMessages4.m.kf, GJ: gj };
         } else if (methodName === "echoToOE") {
-          appEvent.data = { S: messageTypeCodes4.m.Ju, GJ: args[0] };
+          appEvent.data = { S: AppMessages4.m.Ju, GJ: args[0] };
         } else if (methodName === "showWindow") {
-          appEvent.data = { S: messageTypeCodes4.m._a, dm: args[0] };
+          appEvent.data = { S: AppMessages4.m._a, dm: args[0] };
         } else if (methodName === "UnitValue") {
           return String(args[0]) + " " + String(args[1]);
         } else console.log(methodName);
@@ -36773,9 +36770,9 @@ var scriptEvaluator = {
           const parsedData = acorn.parse(asString(args[1]));
           scriptEvaluator.eval(parsedData, controller, scopes);
         } else if (methodName === "save") {
-          appEvent.data = { S: messageTypeCodes4.m.Y0 };
+          appEvent.data = { S: AppMessages4.m.Y0 };
         } else if (methodName === "saveToOE") {
-          appEvent.data = { S: messageTypeCodes4.m.Y0, aJ0: args };
+          appEvent.data = { S: AppMessages4.m.Y0, aJ0: args };
         } else if (methodName === "rotateCanvas" || methodName === "flipCanvas") {
           const isRotation = methodName === "rotateCanvas";
           actionEvent.data = TransformTool9.TransformTool.buildTransformEvent(
@@ -36810,7 +36807,7 @@ var scriptEvaluator = {
           }
         } else if (methodName === "paste") {
           appEvent.data = {
-            S: messageTypeCodes4.m.H_,
+            S: AppMessages4.m.H_,
             agK: args.length !== 0 && args[0],
             Eu: true
           };
@@ -36822,7 +36819,7 @@ var scriptEvaluator = {
             bV: targetDocument
           };
         } else if (methodName === "close") {
-          appEvent.data = { S: messageTypeCodes4.m.d_, CQ: targetDocument };
+          appEvent.data = { S: AppMessages4.m.d_, CQ: targetDocument };
         } else if (methodName === "exportDocument" || methodName === "saveAs") {
           const virtualFs = scopes[scopes.length - 1].__fs;
           const saveOpts = (methodName === "exportDocument" ? args[2] : args[1]).n;
@@ -36849,7 +36846,7 @@ var scriptEvaluator = {
         if (methodName === "copy") {
           scriptEvaluator.Md.saveOrRestoreSelection(targetDocument, controller, 0);
           appEvent.data = {
-            S: messageTypeCodes4.m.X9,
+            S: AppMessages4.m.X9,
             Nl: args[0],
             LB: targetLayerIndex,
             Eu: true
@@ -36882,7 +36879,7 @@ var scriptEvaluator = {
         } else if (methodName === "duplicate") {
           if (args.length === 0) {
             const prevSelection = targetDocument.selectedLayerIndices.slice(0);
-            toolEvent.data = { S: paintState.kL, z: targetLayerIndex };
+            toolEvent.data = { S: Layer.kL, z: targetLayerIndex };
             toolEvent.U = TransformTool9.layersPanelId;
             controller.dispatchEvent(toolEvent);
             toolEvent.data = void 0;
@@ -36894,7 +36891,7 @@ var scriptEvaluator = {
             targetDocument.selectedLayerIndices = prevSelection;
           } else if (isScriptDomObject(args[0]) && args[0].scriptObjectType === "Document") {
             toolEvent.data = {
-              S: paintState.hM,
+              S: Layer.hM,
               Z: targetDocument.L3(targetLayerIndex),
               BV: targetDocument,
               Dl: args[0].n
@@ -36912,7 +36909,7 @@ var scriptEvaluator = {
           }
         } else if (methodName === "merge" || methodName === "remove") {
           toolEvent.data = {
-            S: methodName === "merge" ? paintState.ce : paintState.lD,
+            S: methodName === "merge" ? Layer.ce : Layer.lD,
             z: targetLayerIndex
           };
           toolEvent.U = TransformTool9.layersPanelId;
@@ -36931,7 +36928,7 @@ var scriptEvaluator = {
           if (destIdx === targetLayerIndex + 1 && args[1] === 4) return;
           if (destIdx === targetLayerIndex - 1 && args[1] === 3) return;
           toolEvent.data = {
-            S: paintState.Db,
+            S: Layer.Db,
             source: targetLayerIndex,
             target: destIdx,
             OX: args[1] !== 3 ? 0.6 : 0.3
@@ -36939,7 +36936,7 @@ var scriptEvaluator = {
           toolEvent.U = TransformTool9.layersPanelId;
         } else if (methodName === "rasterize") {
           toolEvent.U = TransformTool9.layersPanelId;
-          toolEvent.data = { S: paintState.P5, z: targetLayerIndex };
+          toolEvent.data = { S: Layer.P5, z: targetLayerIndex };
           controller.dispatchEvent(toolEvent);
           toolEvent.data = void 0;
           target.n = targetDocument.layers[targetLayerIndex];
@@ -36956,7 +36953,7 @@ var scriptEvaluator = {
           toolEvent.data = {
             S: "scl",
             FS: [2, 4],
-            n: new pointVector15(asNumber(args[0]) / 100, asNumber(args[1]) / 100),
+            n: new Point15(asNumber(args[0]) / 100, asNumber(args[1]) / 100),
             CX: args[2],
             z: targetLayerIndex
           };
@@ -36972,7 +36969,7 @@ var scriptEvaluator = {
           toolEvent.U = TransformTool9.moveToolId;
         } else if (methodName === "link") {
           toolEvent.data = {
-            S: paintState.gC,
+            S: Layer.gC,
             aPf: [targetLayerIndex, targetDocument.layers.indexOf(args[0].n)]
           };
           toolEvent.U = TransformTool9.layersPanelId;
@@ -37050,7 +37047,7 @@ var scriptEvaluator = {
         } else if (methodName === "add") {
           const createArgs = args.length === 0 ? [100, 100, 72, "New Project"] : args;
           const fillIdx = createArgs[5] == null ? 1 : asNumber(createArgs[5]);
-          actionEvent.data = parsedDoc.makeDocumentAction(
+          actionEvent.data = EditorDocument.makeDocumentAction(
             asNumber(createArgs[0]),
             asNumber(createArgs[1]),
             asNumber(createArgs[2]),
@@ -37076,7 +37073,7 @@ var scriptEvaluator = {
           }
         } else if (methodName === "add") {
           toolEvent.data = {
-            S: target.a89 === "layerSets" ? paintState.makeLayerGroup : paintState.makeLayer
+            S: target.a89 === "layerSets" ? Layer.makeLayerGroup : Layer.makeLayer
           };
           toolEvent.U = TransformTool9.layersPanelId;
           controller.dispatchEvent(toolEvent);
@@ -37105,12 +37102,12 @@ var scriptEvaluator = {
         } else if (methodName === "invert") {
           actionEvent.data = { v3: "inverse" };
         } else if (methodName === "copy") {
-          appEvent.data = { S: messageTypeCodes4.m.X9, Nl: args[0], Eu: true };
+          appEvent.data = { S: AppMessages4.m.X9, Nl: args[0], Eu: true };
         } else if (methodName === "deselect") {
           actionEvent.data = TransformTool9.SelectionToolBase.buildSelectAllAction();
         } else if (methodName === "fill") {
           const rgba = args[0].n;
-          const colorDesc = util.Iw.dG({
+          const colorDesc = util.gradientRenderer.dG({
             o: rgba[1] * 255,
             f: rgba[2] * 255,
             c: rgba[3] * 255
@@ -37169,7 +37166,7 @@ var scriptEvaluator = {
         } else console.log(target, methodName, args);
       } else if (targetType === "Window") {
         if (methodName === "show") {
-          appEvent.data = { S: messageTypeCodes4.m._a, dm: target.n };
+          appEvent.data = { S: AppMessages4.m._a, dm: target.n };
         } else throw "e";
       } else if (targetType === "ActionReference") {
         const refList = target.n.v;
@@ -37238,7 +37235,7 @@ var scriptEvaluator = {
           dispatchResult = container.v[asString(args[0])].v;
         } else if (methodName === "getObjectValue") {
           const val = container.v[asString(args[0])];
-          return { scriptObjectType: "ActionDescriptor", n: util.C(val) };
+          return { scriptObjectType: "ActionDescriptor", n: util.deepClone(val) };
         } else if (methodName === "getList") {
           const val = container.v[asString(args[0])];
           return { scriptObjectType: "ActionList", n: val };
@@ -37258,7 +37255,7 @@ var scriptEvaluator = {
             dy = (-targetDocument.docHeight / 2 + dy) * zoom + targetDocument.A.e.y;
           }
           toolEvent.U = TransformTool9.handToolId;
-          toolEvent.data = { S: "scroll", GC: new pointVector15(Math.round(dx), Math.round(dy)) };
+          toolEvent.data = { S: "scroll", GC: new Point15(Math.round(dx), Math.round(dy)) };
         } else {
           let zoomPayload;
           if (methodName === "zoomIn" || methodName === "zoomOut") {
@@ -37274,7 +37271,7 @@ var scriptEvaluator = {
             const scaleVal = controller.appSettings.YV;
             const matches = document.fullscreenElement != null === (scaleVal === 2);
             appEvent.data = {
-              S: messageTypeCodes4.m.MH,
+              S: AppMessages4.m.MH,
               n: scaleVal === 0 ? 2 : 0,
               L_: matches
             };
@@ -37319,7 +37316,7 @@ var scriptEvaluator = {
       } else if (targetType === "PathItems") {
         if (methodName === "add") {
           const subPaths = args[1];
-          const pathItem = parsedDoc.createPathEntry(asString(args[0]));
+          const pathItem = EditorDocument.createPathEntry(asString(args[0]));
           const pathAnchors = pathItem.add.vmsk.h;
           for (let i = 0; i < subPaths.length; i++) {
             const subPath = subPaths[i];
@@ -37350,9 +37347,9 @@ var scriptEvaluator = {
       return dispatchResult;
     },
     saveOrRestoreSelection(doc, actionDispatcher, selectionMode) {
-      const toolEvent = new stateEventPayload4(messageTypeCodes4.E.B, true);
+      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
       toolEvent.U = TransformTool9.marqueeRectToolId;
-      const selectionAction = new stateEventPayload4(messageTypeCodes4.E.FB, true);
+      const selectionAction = new AppEvent4(AppMessages4.E.FB, true);
       if (selectionMode === 0) {
         scriptEvaluator.Md.aEm = doc.activeSelection;
         selectionAction.data = TransformTool9.SelectionToolBase.buildSelectAllAction(true);
@@ -37374,15 +37371,21 @@ var scriptEvaluator = {
 };
 export {
   BrushStrokeEngine,
+  EditorDocument,
+  FontManager,
+  FractionalCoordinateMapper,
   HistoryRecord,
+  Layer,
   LayerRenderCache,
   LinkedLayerResource,
   MaskChannel,
   ParagraphLayoutRun,
+  RenderBufferCache,
   SparseMatrix,
   TextLayout,
   TextWordSegment,
   Transform,
+  ViewportState,
   actionDescriptorFactory,
   adjustmentTypeDefinitions,
   audioOutputService,
@@ -37396,8 +37399,6 @@ export {
   edgeAwareMatte,
   filterGalleryEffects,
   filterGalleryKernels,
-  fontKey,
-  fractionalCoordinateMapper,
   gradientRenderer,
   graphMinCut,
   illustratorTextResourceBuilder,
@@ -37411,15 +37412,12 @@ export {
   liveShapeOps,
   maskCombiner,
   morphologicalExpand,
-  paintState,
-  parsedDoc,
   patchInpainter,
   pathRasterizer,
   perspectiveWarpData,
   pixelCompositor,
   poissonBlender,
   renderBufferCache,
-  renderBufferCacheManager,
   renderLensFlare,
   rulerUnits,
   scriptEvaluator,
@@ -37433,7 +37431,6 @@ export {
   util,
   vectorPathOperations,
   vectorPathOps,
-  viewState,
   warpMeshEngine,
   webglState
 };

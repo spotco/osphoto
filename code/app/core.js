@@ -72,8 +72,272 @@ var localSettings = {
   }
 };
 
+// src/core/byte-buffer-writer.ts
+var ByteBufferWriter = class {
+  constructor() {
+    this.size = 16;
+    this.data = new Uint8Array(16);
+  }
+  ensureCapacity(startIndex, itemCount) {
+    if (startIndex + itemCount <= this.size) return;
+    const currentSize = this.size;
+    while (startIndex + itemCount > this.size) this.size *= 2;
+    const nextBuffer = new Uint8Array(this.size);
+    for (let i = 0; i < currentSize; i++) nextBuffer[i] = this.data[i];
+    this.data = nextBuffer;
+  }
+};
+
+// src/core/app-events.ts
+var AppEvent = class {
+  constructor(frame, shouldBubble) {
+    if (!shouldBubble) shouldBubble = false;
+    this.J = frame;
+    this.target = null;
+    this.currentTarget = null;
+    this.bubbles = shouldBubble;
+    this.U = null;
+    this.bypassModalLock = false;
+  }
+};
+var AppMessages = {
+  E: {
+    B: "0",
+    b: "1",
+    FB: "1.5",
+    i: "2",
+    bG: "3",
+    aEX: "4"
+  },
+  m: {
+    He: "10",
+    ag: "11",
+    qQ: "12",
+    g6: "13",
+    xq: "14",
+    aGj: "14.1",
+    kf: "15",
+    Ay: "16",
+    oL: "17",
+    Fq: "18",
+    Y0: "19",
+    avq: "19.5",
+    eN: "20",
+    aLE: "20.1",
+    a5k: "20.5",
+    azl: "20.6",
+    ml: "21",
+    X9: "22",
+    H_: "23",
+    Q3: "24",
+    _a: "25",
+    K9: "26",
+    cY: "27",
+    ZU: "28",
+    axR: "28.5",
+    aOG: "29",
+    qD: "30",
+    hF: "31",
+    xd: "32",
+    Yg: "33",
+    U8: "34",
+    Am: "35",
+    a03: "35.5",
+    d3: "37",
+    aLF: "38",
+    zs: "39",
+    Yu: "40",
+    ut: "41",
+    Ju: "41.5",
+    z7: "42",
+    Rx: "43",
+    acx: "43.5",
+    d_: "44",
+    aM$: "45",
+    gb: "46",
+    es: "47",
+    yr: "48",
+    NQ: "49",
+    a7s: "50",
+    MH: "51",
+    om: "52",
+    QL: "53",
+    Cd: "54",
+    wM: "55"
+  }
+};
+var EventDispatcher = class {
+  constructor() {
+    this.eventListenersByType = {};
+    this.listenerContextsByType = {};
+  }
+  hasEventListener(eventType) {
+    const entry = this.eventListenersByType[eventType];
+    if (entry == null) return false;
+    return entry.length > 0;
+  }
+  addEventListener(eventType, listener) {
+    this.bindEventListener(eventType, listener, null);
+  }
+  bindEventListener(eventType, listener, listenerContext) {
+    if (this.eventListenersByType[eventType] == null) {
+      this.eventListenersByType[eventType] = [];
+      this.listenerContextsByType[eventType] = [];
+    }
+    this.eventListenersByType[eventType].push(listener);
+    this.listenerContextsByType[eventType].push(listenerContext);
+  }
+  removeEventListener(eventType, listener) {
+    const listeners = this.eventListenersByType[eventType];
+    if (listeners == null) return;
+    const listenerIndex = listeners.indexOf(listener);
+    if (listenerIndex < 0) return;
+    const listenerRecords = this.listenerContextsByType[eventType];
+    listeners.splice(listenerIndex, 1);
+    listenerRecords.splice(listenerIndex, 1);
+  }
+  dispatchEvent(event) {
+    event.currentTarget = this;
+    if (event.target == null) event.target = this;
+    const entries = this.eventListenersByType[event.J];
+    if (entries == null) return;
+    const contextHandlers = this.listenerContextsByType[event.J];
+    for (let i = 0; i < entries.length; i++) {
+      if (contextHandlers[i] == null) entries[i](event);
+      else entries[i].call(contextHandlers[i], event);
+    }
+  }
+};
+
+// src/core/panel-ids.ts
+var PANEL_IDS = {
+  Xj: "0",
+  aqq: "1",
+  bB: "2",
+  a64: "3",
+  aBI: "4",
+  HH: "5",
+  CSS: "6",
+  jt: "7",
+  agL: "8",
+  a8h: "9",
+  aEN: "10",
+  a5R: "11",
+  aJc: "12",
+  jZ: "13",
+  uI: "14",
+  afj: "15",
+  aJF: "16",
+  lM: "17",
+  aje: "18",
+  ah3: "19",
+  ah1: "20",
+  DG: "21",
+  a19: "22",
+  anN: "23",
+  ajb: "24",
+  awC: "25",
+  azr: "26",
+  aen: "27",
+  tG: "28",
+  aO4: "29",
+  xU: "40"
+};
+
+// src/core/runtime-bridges.ts
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function formatByteSize(byteCount) {
+  const binaryStr = byteCount.toString(2);
+  let bitIndex = 0;
+  while (bitIndex + 10 < binaryStr.length) bitIndex += 10;
+  let formatted = (byteCount / Math.pow(2, bitIndex)).toFixed(1);
+  if (formatted.endsWith(".0")) formatted = formatted.slice(0, -2);
+  const unit = "B KB MB GB TB PB".split(" ")[Math.floor(bitIndex / 10)];
+  return formatted + " " + unit;
+}
+function bufferToBase64(sourceBuffer) {
+  const byteArray = sourceBuffer instanceof Uint8Array ? sourceBuffer : ArrayBuffer.isView(sourceBuffer) ? new Uint8Array(sourceBuffer.buffer, sourceBuffer.byteOffset, sourceBuffer.byteLength) : new Uint8Array(sourceBuffer);
+  const length = byteArray.length;
+  const remainderBytes = length % 3;
+  const fullTripletByteCount = length - remainderBytes;
+  const chunks = [];
+  for (let i = 0; i < fullTripletByteCount; i += 3) {
+    const b0 = byteArray[i];
+    const b1 = byteArray[i + 1];
+    const b2 = byteArray[i + 2];
+    chunks.push(
+      BASE64_ALPHABET[b0 >> 2] + BASE64_ALPHABET[(b0 & 3) << 4 | b1 >> 4] + BASE64_ALPHABET[(b1 & 15) << 2 | b2 >> 6] + BASE64_ALPHABET[b2 & 63]
+    );
+  }
+  if (remainderBytes === 1) {
+    const b0 = byteArray[fullTripletByteCount];
+    chunks.push(BASE64_ALPHABET[b0 >> 2] + BASE64_ALPHABET[(b0 & 3) << 4] + "==");
+  } else if (remainderBytes === 2) {
+    const b0 = byteArray[fullTripletByteCount];
+    const b1 = byteArray[fullTripletByteCount + 1];
+    chunks.push(
+      BASE64_ALPHABET[b0 >> 2] + BASE64_ALPHABET[(b0 & 3) << 4 | b1 >> 4] + BASE64_ALPHABET[(b1 & 15) << 2] + "="
+    );
+  }
+  return chunks.join("");
+}
+function buildGuidePointGroups(guideLists) {
+  const guides = [];
+  const selectionFlags = [];
+  for (let axis = 0; axis < 2; axis++) {
+    for (let i = 0; i < guideLists[axis].length; i++) {
+      guides.push([axis, guideLists[axis][i]]);
+      selectionFlags.push(-1);
+    }
+  }
+  return [guides, selectionFlags];
+}
+function writeTransformMatrix(entries) {
+  const transformMatrix = {
+    t: "VlLs",
+    v: []
+  };
+  for (let i = 0; i < entries.length; i++) {
+    transformMatrix.v.push({ t: "doub", v: entries[i] });
+  }
+  return transformMatrix;
+}
+var downloadBufferBridge = () => {
+};
+function setDownloadBufferBridge(fn) {
+  downloadBufferBridge = fn;
+}
+var loadRemoteFileBridge = () => void 0;
+function setLoadRemoteFileBridge(fn) {
+  loadRemoteFileBridge = fn;
+}
+var exportFormatLoadBridge = () => void 0;
+function setExportFormatLoadBridge(fn) {
+  exportFormatLoadBridge = fn;
+}
+var clipboardWriteBridge = () => void 0;
+function setClipboardWriteBridge(fn) {
+  clipboardWriteBridge = fn;
+}
+var scriptDialogCtorBridge = null;
+function setScriptDialogCtorBridge(ctor) {
+  scriptDialogCtorBridge = ctor;
+}
+var toolRegistryBridge = {};
+function registerToolRegistryBridge(registry) {
+  Object.assign(toolRegistryBridge, registry);
+}
+var contextMenuCtorBridge = null;
+function setContextMenuCtorBridge(ctor) {
+  contextMenuCtorBridge = ctor;
+}
+var filterEditorPanelBridge = null;
+function setFilterEditorPanelBridge(ctor) {
+  filterEditorPanelBridge = ctor;
+}
+
 // src/core/point-vector.ts
-var _pointVector = class _pointVector {
+var _Point = class _Point {
   constructor(xCoordinate, yCoordinate) {
     if (!xCoordinate) xCoordinate = 0;
     if (!yCoordinate) yCoordinate = 0;
@@ -81,10 +345,10 @@ var _pointVector = class _pointVector {
     this.y = yCoordinate;
   }
   add(otherPoint) {
-    return new _pointVector(this.x + otherPoint.x, this.y + otherPoint.y);
+    return new _Point(this.x + otherPoint.x, this.y + otherPoint.y);
   }
   Y() {
-    return new _pointVector(this.x, this.y);
+    return new _Point(this.x, this.y);
   }
   copyFrom(sourcePoint) {
     this.x = sourcePoint.x;
@@ -107,25 +371,25 @@ var _pointVector = class _pointVector {
     this.y = yCoordinate;
   }
   subtractPoint(offsetPoint) {
-    return new _pointVector(this.x - offsetPoint.x, this.y - offsetPoint.y);
+    return new _Point(this.x - offsetPoint.x, this.y - offsetPoint.y);
   }
   static euclideanDistance(firstPoint, secondPoint) {
-    return _pointVector.euclideanNorm(firstPoint.x - secondPoint.x, firstPoint.y - secondPoint.y);
+    return _Point.euclideanNorm(firstPoint.x - secondPoint.x, firstPoint.y - secondPoint.y);
   }
   static interpolatePoints(startPoint, endPoint, interpolationFactor) {
-    return new _pointVector(
+    return new _Point(
       startPoint.x + interpolationFactor * (endPoint.x - startPoint.x),
       startPoint.y + interpolationFactor * (endPoint.y - startPoint.y)
     );
   }
   static fromPolar(radius, angle) {
-    return new _pointVector(radius * Math.cos(angle), radius * Math.sin(angle));
+    return new _Point(radius * Math.cos(angle), radius * Math.sin(angle));
   }
   static euclideanNorm(deltaX, deltaY) {
     return Math.sqrt(deltaX * deltaX + deltaY * deltaY);
   }
 };
-_pointVector.ug = {
+_Point.ug = {
   create() {
     const float32Array = new Float32Array(4);
     return float32Array;
@@ -143,11 +407,11 @@ _pointVector.ug = {
     destinationComponents[3] = sourceComponents[3];
   }
 };
-_pointVector.Ct = {
+_Point.Ct = {
   create(sourceMatrix) {
     const resultMatrix = new Float32Array(16);
     resultMatrix[0] = resultMatrix[5] = resultMatrix[10] = resultMatrix[15] = 1;
-    if (sourceMatrix) _pointVector.Ct.set(sourceMatrix, resultMatrix);
+    if (sourceMatrix) _Point.Ct.set(sourceMatrix, resultMatrix);
     return resultMatrix;
   },
   set(sourceArray, targetArray) {
@@ -288,10 +552,10 @@ _pointVector.Ct = {
     out[3] = matrix[3] * xScale + matrix[7] * yScale + matrix[11] * zScale + matrix[15] * wScale;
   }
 };
-var pointVector = _pointVector;
+var Point = _Point;
 
 // src/core/layout-rect.ts
-var _layoutRect = class _layoutRect {
+var _Rect = class _Rect {
   constructor(xCoordinate, yCoordinate, width, height) {
     if (!xCoordinate) xCoordinate = 0;
     if (!yCoordinate) yCoordinate = 0;
@@ -306,7 +570,7 @@ var _layoutRect = class _layoutRect {
     return this.width * this.height;
   }
   clone() {
-    return new _layoutRect(this.x, this.y, this.width, this.height);
+    return new _Rect(this.x, this.y, this.width, this.height);
   }
   contains(xCoordinate, yCoordinate) {
     return xCoordinate >= this.x && xCoordinate <= this.x + this.width && yCoordinate >= this.y && yCoordinate <= this.y + this.height;
@@ -340,8 +604,8 @@ var _layoutRect = class _layoutRect {
     const maxY = Math.max(this.y, otherRectangle.y);
     const minValue = Math.min(this.x + this.width, otherRectangle.x + otherRectangle.width);
     const minY = Math.min(this.y + this.height, otherRectangle.y + otherRectangle.height);
-    if (minValue < maxValue || minY < maxY) return new _layoutRect();
-    return new _layoutRect(maxValue, maxY, minValue - maxValue, minY - maxY);
+    if (minValue < maxValue || minY < maxY) return new _Rect();
+    return new _Rect(maxValue, maxY, minValue - maxValue, minY - maxY);
   }
   intersectsRect(rect) {
     if (rect.y + rect.height < this.y || rect.x > this.x + this.width || rect.y > this.y + this.height || rect.x + rect.width < this.x) {
@@ -398,11 +662,11 @@ var _layoutRect = class _layoutRect {
     this.width = this.height = 0;
   }
 };
-_layoutRect.Q7 = new Float32Array(2);
-var layoutRect = _layoutRect;
+_Rect.Q7 = new Float32Array(2);
+var Rect = _Rect;
 
 // src/core/matrix-transform.ts
-var matrixTransform = class _matrixTransform {
+var Matrix2D = class _Matrix2D {
   constructor(scaleX, skewY, skewX, scaleY, translateX, translateY) {
     if (typeof scaleX === "undefined") {
       this._ = 1;
@@ -433,7 +697,7 @@ var matrixTransform = class _matrixTransform {
     this.matrixTy = normalizeNearZero(this.matrixTy);
   }
   transformPoint(point) {
-    return new pointVector(
+    return new Point(
       point.x * this._ + point.y * this.matrixSkewX + this.matrixTx,
       point.x * this.c + point.y * this.matrixScaleY + this.matrixTy
     );
@@ -443,7 +707,7 @@ var matrixTransform = class _matrixTransform {
     this.matrixTy += deltaY;
   }
   rotate(angleRadians) {
-    const rotationMatrix = new _matrixTransform(
+    const rotationMatrix = new _Matrix2D(
       Math.cos(angleRadians),
       -Math.sin(angleRadians),
       Math.sin(angleRadians),
@@ -454,12 +718,12 @@ var matrixTransform = class _matrixTransform {
     this.concat(rotationMatrix);
   }
   scale(scaleX, scaleY) {
-    const scaleTransform = new _matrixTransform(scaleX, 0, 0, scaleY, 0, 0);
+    const scaleTransform = new _Matrix2D(scaleX, 0, 0, scaleY, 0, 0);
     this.concat(scaleTransform);
   }
   concat(other) {
     this.copyFrom(
-      new _matrixTransform(
+      new _Matrix2D(
         this._ * other._ + this.c * other.matrixSkewX,
         this._ * other.c + this.c * other.matrixScaleY,
         this.matrixSkewX * other._ + this.matrixScaleY * other.matrixSkewX,
@@ -472,7 +736,7 @@ var matrixTransform = class _matrixTransform {
   invertTransformOrBuffer() {
     const determinant = this._ * this.matrixScaleY - this.c * this.matrixSkewX;
     this.copyFrom(
-      new _matrixTransform(
+      new _Matrix2D(
         this.matrixScaleY / determinant,
         -this.c / determinant,
         -this.matrixSkewX / determinant,
@@ -483,7 +747,7 @@ var matrixTransform = class _matrixTransform {
     );
   }
   Y() {
-    return new _matrixTransform(
+    return new _Matrix2D(
       this._,
       this.c,
       this.matrixSkewX,
@@ -511,7 +775,7 @@ var matrixTransform = class _matrixTransform {
     ];
   }
   static fromArray(inputArray) {
-    return new _matrixTransform(
+    return new _Matrix2D(
       inputArray[0],
       inputArray[1],
       inputArray[2],
@@ -695,8 +959,8 @@ var SPECIAL_KEY_CODES = {
   ".": "Period",
   ";": "Semicolon"
 };
-var _keyCodeHelper = class _keyCodeHelper {
-  static L9() {
+var _KeyboardState = class _KeyboardState {
+  static isMacPlatform() {
     return navigator.userAgent.toLowerCase().indexOf("mac") != -1;
   }
   constructor(enableKernel) {
@@ -712,7 +976,7 @@ var _keyCodeHelper = class _keyCodeHelper {
     const keyboard = navigator.keyboard;
     if (keyboard && window.top == window.self) {
       keyboard.getLayoutMap().then(function(layoutMap) {
-        _keyCodeHelper.xJ = layoutMap;
+        _KeyboardState.xJ = layoutMap;
       });
     }
   }
@@ -724,9 +988,9 @@ var _keyCodeHelper = class _keyCodeHelper {
   }
   a9Q(eventModifiers) {
     const modifierPairs = [
-      ["shiftKey", _keyCodeHelper.fr],
-      ["altKey", _keyCodeHelper.gq],
-      ["ctrlKey", _keyCodeHelper.eO]
+      ["shiftKey", _KeyboardState.SHIFT],
+      ["altKey", _KeyboardState.ALT],
+      ["ctrlKey", _KeyboardState.CTRL]
     ];
     for (let pairIndex = 0; pairIndex < modifierPairs.length; pairIndex++) {
       const [modifierName, modifierConfig] = modifierPairs[pairIndex];
@@ -752,7 +1016,7 @@ var _keyCodeHelper = class _keyCodeHelper {
       delete this.FA[keyCode];
       this.K6--;
     }
-    if (this.K6 <= 0 || _keyCodeHelper.NC(keyCode, _keyCodeHelper.ap4)) this.reset();
+    if (this.K6 <= 0 || _KeyboardState.matchesCode(keyCode, _KeyboardState.META)) this.reset();
   }
   q(descriptor) {
     for (let keyGroupIndex = 0; keyGroupIndex < descriptor.Ll.length; keyGroupIndex++) {
@@ -767,16 +1031,16 @@ var _keyCodeHelper = class _keyCodeHelper {
     this.lastKeyDownRepeat = false;
   }
   e5(rotationRadians) {
-    const movementMagnitude = this.q(_keyCodeHelper.fr) ? 10 : 1;
+    const movementMagnitude = this.q(_KeyboardState.SHIFT) ? 10 : 1;
     let horizontalDelta = 0;
     let verticalDelta = 0;
-    if (this.q(_keyCodeHelper.HA)) horizontalDelta = -movementMagnitude;
-    else if (this.q(_keyCodeHelper.vV)) horizontalDelta = movementMagnitude;
-    else if (this.q(_keyCodeHelper.If)) verticalDelta = -movementMagnitude;
-    else if (this.q(_keyCodeHelper.Dv)) verticalDelta = movementMagnitude;
-    let movementVector = new pointVector(horizontalDelta, verticalDelta);
+    if (this.q(_KeyboardState.ARROW_LEFT)) horizontalDelta = -movementMagnitude;
+    else if (this.q(_KeyboardState.ARROW_RIGHT)) horizontalDelta = movementMagnitude;
+    else if (this.q(_KeyboardState.ARROW_UP)) verticalDelta = -movementMagnitude;
+    else if (this.q(_KeyboardState.ARROW_DOWN)) verticalDelta = movementMagnitude;
+    let movementVector = new Point(horizontalDelta, verticalDelta);
     if (rotationRadians != null) {
-      const rotationTransform = new matrixTransform();
+      const rotationTransform = new Matrix2D();
       rotationTransform.rotate(rotationRadians);
       movementVector = rotationTransform.transformPoint(movementVector);
       if (Math.abs(movementVector.x) < Math.abs(movementVector.y)) movementVector.x = 0;
@@ -787,28 +1051,28 @@ var _keyCodeHelper = class _keyCodeHelper {
     return movementVector;
   }
   zw() {
-    const digitKeys = _keyCodeHelper.Fr;
+    const digitKeys = _KeyboardState.DIGITS;
     for (let digitIndex = 0; digitIndex < 10; digitIndex++) {
       if (this.q(digitKeys[digitIndex])) return digitIndex;
     }
     return -1;
   }
-  static NC(keyCode, descriptor) {
+  static matchesCode(keyCode, descriptor) {
     return descriptor.Ll.indexOf(keyCode) != -1;
   }
-  static ai_(event, descriptor) {
-    return _keyCodeHelper.NC(_keyCodeHelper.DR(event), descriptor);
+  static matchesEvent(event, descriptor) {
+    return _KeyboardState.matchesCode(_KeyboardState.normalizeEventCode(event), descriptor);
   }
-  static aby(event) {
+  static isEditableShortcutEvent(event) {
     const codeValue = event.code;
     if (codeValue == "") return false;
-    const isKeyMatch = _keyCodeHelper.NC;
+    const isKeyMatch = _KeyboardState.matchesCode;
     if (event.altKey && !event.shiftKey && !event.ctrlKey) {
-      const excludedAltKeys = _keyCodeHelper.Fr.concat([
-        _keyCodeHelper.$s,
-        _keyCodeHelper.RK,
-        _keyCodeHelper.$S,
-        _keyCodeHelper.Xl
+      const excludedAltKeys = _KeyboardState.DIGITS.concat([
+        _KeyboardState.$s,
+        _KeyboardState.RK,
+        _KeyboardState.$S,
+        _KeyboardState.Xl
       ]);
       for (let idx = 0; idx < excludedAltKeys.length; idx++) {
         if (isKeyMatch(codeValue, excludedAltKeys[idx])) return false;
@@ -816,17 +1080,17 @@ var _keyCodeHelper = class _keyCodeHelper {
     }
     if (codeValue == "KeyQ" && event.metaKey) return false;
     if (codeValue == "KeyH" && event.metaKey && event.altKey) return false;
-    return _keyCodeHelper.aK1.indexOf(codeValue) == -1 || Boolean(event.shiftKey) && (codeValue == "F5" || codeValue == "F6");
+    return _KeyboardState.aK1.indexOf(codeValue) == -1 || Boolean(event.shiftKey) && (codeValue == "F5" || codeValue == "F6");
   }
-  static aA0(event) {
-    if (event.ctrlKey && (_keyCodeHelper.NC(event.code, _keyCodeHelper.$s) || _keyCodeHelper.NC(event.code, _keyCodeHelper.RK))) {
+  static preventZoomKeydown(event) {
+    if (event.ctrlKey && (_KeyboardState.matchesCode(event.code, _KeyboardState.$s) || _KeyboardState.matchesCode(event.code, _KeyboardState.RK))) {
       event.preventDefault();
     }
   }
-  static Te(target) {
-    target.addEventListener("keydown", _keyCodeHelper.aA0, false);
+  static preventZoomShortcuts(target) {
+    target.addEventListener("keydown", _KeyboardState.preventZoomKeydown, false);
   }
-  static fo(entries) {
+  static formatShortcut(entries) {
     if (typeof entries == "string") return entries;
     const isMacPlatform = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
     if (entries == null) return "";
@@ -847,10 +1111,10 @@ var _keyCodeHelper = class _keyCodeHelper {
     const popValue = keyLabels.pop();
     return keyLabels.join("+") + " + " + popValue;
   }
-  static DR(event) {
-    if (_keyCodeHelper.xJ == null && window.__kb) window.__kb.cK();
+  static normalizeEventCode(event) {
+    if (_KeyboardState.xJ == null && window.__kb) window.__kb.cK();
     let keyCode = event.code;
-    const keyMap = _keyCodeHelper.xJ;
+    const keyMap = _KeyboardState.xJ;
     const mappedLayoutChar = keyMap ? keyMap.get(keyCode) : void 0;
     if (mappedLayoutChar) {
       const lowerChar = mappedLayoutChar.toLowerCase();
@@ -877,124 +1141,717 @@ var _keyCodeHelper = class _keyCodeHelper {
   static aia(bias, digit) {
     let result = 0;
     let adjustedBias = bias;
-    if (Date.now() - _keyCodeHelper.ab7 > 1e3) {
+    if (Date.now() - _KeyboardState.ab7 > 1e3) {
       result = digit == 0 ? 100 : digit * 10;
     } else {
       if (adjustedBias % 10 != 0) adjustedBias *= 10;
       result = (adjustedBias + digit) % 100;
     }
-    _keyCodeHelper.ab7 = Date.now();
+    _KeyboardState.ab7 = Date.now();
     return result;
   }
 };
-_keyCodeHelper.xJ = null;
-_keyCodeHelper.ab7 = 0;
-_keyCodeHelper.aK1 = "ZoomToggle BrightnessDown BrightnessUp AudioVolumeMute AudioVolumeDown AudioVolumeUp LaunchApplication1 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Enter Shift Escape KeyV".split(
+_KeyboardState.xJ = null;
+_KeyboardState.ab7 = 0;
+_KeyboardState.aK1 = "ZoomToggle BrightnessDown BrightnessUp AudioVolumeMute AudioVolumeDown AudioVolumeUp LaunchApplication1 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Enter Shift Escape KeyV".split(
   " "
 );
-_keyCodeHelper.aCy = { nm: "No Touch", Ll: ["NoTouch"] };
-_keyCodeHelper.eF = { VM: "Enter", Ll: ["Enter", "NumpadEnter"] };
-_keyCodeHelper.a3s = { VM: "Enter", Ll: ["NumpadEnter"] };
-_keyCodeHelper.fr = { VM: "Shift", ih: "⇧", Ll: ["ShiftLeft", "ShiftRight"] };
-_keyCodeHelper.ap4 = { VM: "Meta", Ll: ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] };
-_keyCodeHelper.eO = {
+_KeyboardState.NO_TOUCH = { nm: "No Touch", Ll: ["NoTouch"] };
+_KeyboardState.ENTER = { VM: "Enter", Ll: ["Enter", "NumpadEnter"] };
+_KeyboardState.NUMPAD_ENTER = { VM: "Enter", Ll: ["NumpadEnter"] };
+_KeyboardState.SHIFT = { VM: "Shift", ih: "⇧", Ll: ["ShiftLeft", "ShiftRight"] };
+_KeyboardState.META = { VM: "Meta", Ll: ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] };
+_KeyboardState.CTRL = {
   VM: "Ctrl",
   ih: "⌘",
-  Ll: _keyCodeHelper.L9() ? ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] : ["ControlLeft", "ControlRight"]
+  Ll: _KeyboardState.isMacPlatform() ? ["MetaLeft", "MetaRight", "OSLeft", "OSRight"] : ["ControlLeft", "ControlRight"]
 };
-_keyCodeHelper.gq = { VM: "Alt", ih: "⌥", Ll: ["AltLeft", "AltRight"] };
-_keyCodeHelper.aBl = {
+_KeyboardState.ALT = { VM: "Alt", ih: "⌥", Ll: ["AltLeft", "AltRight"] };
+_KeyboardState.CTRL_OR_ALT = {
   VM: "CtrlOrAlt",
-  Ll: _keyCodeHelper.eO.Ll.concat(_keyCodeHelper.gq.Ll)
+  Ll: _KeyboardState.CTRL.Ll.concat(_KeyboardState.ALT.Ll)
 };
-_keyCodeHelper.LP = { VM: "Escape", Ll: ["Escape"] };
-_keyCodeHelper.CO = { VM: "Space", Ll: ["Space"] };
-_keyCodeHelper.pR = { VM: "Tab", Ll: ["Tab"] };
-_keyCodeHelper.ve = { VM: "Home", Ll: ["Home"] };
-_keyCodeHelper.aIr = { VM: "End", Ll: ["End"] };
-_keyCodeHelper.HA = { VM: "Left", Ll: ["ArrowLeft"] };
-_keyCodeHelper.If = { VM: "Up", Ll: ["ArrowUp"] };
-_keyCodeHelper.vV = { VM: "Right", Ll: ["ArrowRight"] };
-_keyCodeHelper.Dv = { VM: "Down", Ll: ["ArrowDown"] };
-_keyCodeHelper.$s = { VM: "+", Ll: ["NumpadAdd", "Equal"] };
-_keyCodeHelper.RK = { VM: "-", Ll: ["NumpadSubtract", "Minus"] };
-_keyCodeHelper.XB = { VM: ";", Ll: ["Semicolon"] };
-_keyCodeHelper.aod = { VM: "Dead", Ll: ["Dead"] };
-_keyCodeHelper.aCg = { VM: "=", Ll: ["Equal"] };
-_keyCodeHelper.lH = { VM: "Backspace", Ll: ["Backspace"] };
-_keyCodeHelper.t1 = { VM: "Delete", Ll: ["Delete"] };
-_keyCodeHelper.ash = { VM: "Backslash", Ll: ["Backslash", "IntlBackslash"] };
-_keyCodeHelper.abF = { VM: "Slash", Ll: ["NumpadDivide", "Slash"] };
-_keyCodeHelper.aEQ = { VM: "Backquote", Ll: ["Backquote"] };
-_keyCodeHelper.$S = { VM: "[", Ll: ["BracketLeft"] };
-_keyCodeHelper.Xl = { VM: "]", Ll: ["BracketRight"] };
-_keyCodeHelper.kT = { VM: ".", Ll: ["Period"] };
-_keyCodeHelper.y1 = { VM: ",", Ll: ["Comma"] };
-_keyCodeHelper.o$ = { VM: "'", Ll: ["Quote"] };
-_keyCodeHelper.m = { VM: "A", Ll: ["KeyA"] };
-_keyCodeHelper.Xr = { VM: "B", Ll: ["KeyB"] };
-_keyCodeHelper.ia = { VM: "C", Ll: ["KeyC"] };
-_keyCodeHelper.HN = { VM: "D", Ll: ["KeyD"] };
-_keyCodeHelper.E = { VM: "E", Ll: ["KeyE"] };
-_keyCodeHelper.dx = { VM: "F", Ll: ["KeyF"] };
-_keyCodeHelper.ib = { VM: "G", Ll: ["KeyG"] };
-_keyCodeHelper.Kb = { VM: "H", Ll: ["KeyH"] };
-_keyCodeHelper.xs = { VM: "I", Ll: ["KeyI"] };
-_keyCodeHelper.Rd = { VM: "J", Ll: ["KeyJ"] };
-_keyCodeHelper.oT = { VM: "K", Ll: ["KeyK"] };
-_keyCodeHelper.yn = { VM: "L", Ll: ["KeyL"] };
-_keyCodeHelper.nV = { VM: "M", Ll: ["KeyM"] };
-_keyCodeHelper._u = { VM: "N", Ll: ["KeyN"] };
-_keyCodeHelper.Sz = { VM: "O", Ll: ["KeyO"] };
-_keyCodeHelper.Jx = { VM: "P", Ll: ["KeyP"] };
-_keyCodeHelper.qL = { VM: "Q", Ll: ["KeyQ"] };
-_keyCodeHelper.J_ = { VM: "R", Ll: ["KeyR"] };
-_keyCodeHelper.ub = { VM: "S", Ll: ["KeyS"] };
-_keyCodeHelper.e1 = { VM: "T", Ll: ["KeyT"] };
-_keyCodeHelper.U7 = { VM: "U", Ll: ["KeyU"] };
-_keyCodeHelper.Qf = { VM: "V", Ll: ["KeyV"] };
-_keyCodeHelper.a45 = { VM: "W", Ll: ["KeyW"] };
-_keyCodeHelper.wH = { VM: "X", Ll: ["KeyX"] };
-_keyCodeHelper.$b = { VM: "Y", Ll: ["KeyY"] };
-_keyCodeHelper.zZ = { VM: "Z", Ll: ["KeyZ"] };
-_keyCodeHelper.zz = { VM: "0", Ll: ["Numpad0", "Digit0"] };
-_keyCodeHelper.cb = { VM: "1", Ll: ["Numpad1", "Digit1"] };
-_keyCodeHelper.aoZ = { VM: "2", Ll: ["Numpad2", "Digit2"] };
-_keyCodeHelper.ahk = { VM: "3", Ll: ["Numpad3", "Digit3"] };
-_keyCodeHelper.ano = { VM: "4", Ll: ["Numpad4", "Digit4"] };
-_keyCodeHelper.aOS = { VM: "5", Ll: ["Numpad5", "Digit5"] };
-_keyCodeHelper.a75 = { VM: "6", Ll: ["Numpad6", "Digit6"] };
-_keyCodeHelper.Z1 = { VM: "7", Ll: ["Numpad7", "Digit7"] };
-_keyCodeHelper.arl = { VM: "8", Ll: ["Numpad8", "Digit8"] };
-_keyCodeHelper.adY = { VM: "9", Ll: ["Numpad9", "Digit9"] };
-_keyCodeHelper.Fr = [
-  _keyCodeHelper.zz,
-  _keyCodeHelper.cb,
-  _keyCodeHelper.aoZ,
-  _keyCodeHelper.ahk,
-  _keyCodeHelper.ano,
-  _keyCodeHelper.aOS,
-  _keyCodeHelper.a75,
-  _keyCodeHelper.Z1,
-  _keyCodeHelper.arl,
-  _keyCodeHelper.adY
+_KeyboardState.ESCAPE = { VM: "Escape", Ll: ["Escape"] };
+_KeyboardState.SPACE = { VM: "Space", Ll: ["Space"] };
+_KeyboardState.TAB = { VM: "Tab", Ll: ["Tab"] };
+_KeyboardState.HOME = { VM: "Home", Ll: ["Home"] };
+_KeyboardState.END = { VM: "End", Ll: ["End"] };
+_KeyboardState.ARROW_LEFT = { VM: "Left", Ll: ["ArrowLeft"] };
+_KeyboardState.ARROW_UP = { VM: "Up", Ll: ["ArrowUp"] };
+_KeyboardState.ARROW_RIGHT = { VM: "Right", Ll: ["ArrowRight"] };
+_KeyboardState.ARROW_DOWN = { VM: "Down", Ll: ["ArrowDown"] };
+_KeyboardState.$s = { VM: "+", Ll: ["NumpadAdd", "Equal"] };
+_KeyboardState.RK = { VM: "-", Ll: ["NumpadSubtract", "Minus"] };
+_KeyboardState.XB = { VM: ";", Ll: ["Semicolon"] };
+_KeyboardState.aod = { VM: "Dead", Ll: ["Dead"] };
+_KeyboardState.aCg = { VM: "=", Ll: ["Equal"] };
+_KeyboardState.BACKSPACE = { VM: "Backspace", Ll: ["Backspace"] };
+_KeyboardState.DELETE = { VM: "Delete", Ll: ["Delete"] };
+_KeyboardState.ash = { VM: "Backslash", Ll: ["Backslash", "IntlBackslash"] };
+_KeyboardState.abF = { VM: "Slash", Ll: ["NumpadDivide", "Slash"] };
+_KeyboardState.aEQ = { VM: "Backquote", Ll: ["Backquote"] };
+_KeyboardState.$S = { VM: "[", Ll: ["BracketLeft"] };
+_KeyboardState.Xl = { VM: "]", Ll: ["BracketRight"] };
+_KeyboardState.kT = { VM: ".", Ll: ["Period"] };
+_KeyboardState.y1 = { VM: ",", Ll: ["Comma"] };
+_KeyboardState.o$ = { VM: "'", Ll: ["Quote"] };
+_KeyboardState.m = { VM: "A", Ll: ["KeyA"] };
+_KeyboardState.Xr = { VM: "B", Ll: ["KeyB"] };
+_KeyboardState.ia = { VM: "C", Ll: ["KeyC"] };
+_KeyboardState.HN = { VM: "D", Ll: ["KeyD"] };
+_KeyboardState.E = { VM: "E", Ll: ["KeyE"] };
+_KeyboardState.dx = { VM: "F", Ll: ["KeyF"] };
+_KeyboardState.ib = { VM: "G", Ll: ["KeyG"] };
+_KeyboardState.Kb = { VM: "H", Ll: ["KeyH"] };
+_KeyboardState.xs = { VM: "I", Ll: ["KeyI"] };
+_KeyboardState.Rd = { VM: "J", Ll: ["KeyJ"] };
+_KeyboardState.oT = { VM: "K", Ll: ["KeyK"] };
+_KeyboardState.yn = { VM: "L", Ll: ["KeyL"] };
+_KeyboardState.nV = { VM: "M", Ll: ["KeyM"] };
+_KeyboardState._u = { VM: "N", Ll: ["KeyN"] };
+_KeyboardState.Sz = { VM: "O", Ll: ["KeyO"] };
+_KeyboardState.Jx = { VM: "P", Ll: ["KeyP"] };
+_KeyboardState.qL = { VM: "Q", Ll: ["KeyQ"] };
+_KeyboardState.J_ = { VM: "R", Ll: ["KeyR"] };
+_KeyboardState.ub = { VM: "S", Ll: ["KeyS"] };
+_KeyboardState.e1 = { VM: "T", Ll: ["KeyT"] };
+_KeyboardState.U7 = { VM: "U", Ll: ["KeyU"] };
+_KeyboardState.Qf = { VM: "V", Ll: ["KeyV"] };
+_KeyboardState.a45 = { VM: "W", Ll: ["KeyW"] };
+_KeyboardState.wH = { VM: "X", Ll: ["KeyX"] };
+_KeyboardState.$b = { VM: "Y", Ll: ["KeyY"] };
+_KeyboardState.zZ = { VM: "Z", Ll: ["KeyZ"] };
+_KeyboardState.zz = { VM: "0", Ll: ["Numpad0", "Digit0"] };
+_KeyboardState.cb = { VM: "1", Ll: ["Numpad1", "Digit1"] };
+_KeyboardState.aoZ = { VM: "2", Ll: ["Numpad2", "Digit2"] };
+_KeyboardState.ahk = { VM: "3", Ll: ["Numpad3", "Digit3"] };
+_KeyboardState.ano = { VM: "4", Ll: ["Numpad4", "Digit4"] };
+_KeyboardState.aOS = { VM: "5", Ll: ["Numpad5", "Digit5"] };
+_KeyboardState.a75 = { VM: "6", Ll: ["Numpad6", "Digit6"] };
+_KeyboardState.Z1 = { VM: "7", Ll: ["Numpad7", "Digit7"] };
+_KeyboardState.arl = { VM: "8", Ll: ["Numpad8", "Digit8"] };
+_KeyboardState.adY = { VM: "9", Ll: ["Numpad9", "Digit9"] };
+_KeyboardState.DIGITS = [
+  _KeyboardState.zz,
+  _KeyboardState.cb,
+  _KeyboardState.aoZ,
+  _KeyboardState.ahk,
+  _KeyboardState.ano,
+  _KeyboardState.aOS,
+  _KeyboardState.a75,
+  _KeyboardState.Z1,
+  _KeyboardState.arl,
+  _KeyboardState.adY
 ];
-_keyCodeHelper.a8E = { VM: "F1", Ll: ["F1"] };
-_keyCodeHelper.a61 = { VM: "F2", Ll: ["F2"] };
-_keyCodeHelper.aHC = { VM: "F3", Ll: ["F3"] };
-_keyCodeHelper.a9p = { VM: "FF", Ll: ["F4"] };
-_keyCodeHelper.a6X = { VM: "F5", Ll: ["F5"] };
-_keyCodeHelper.ahL = { VM: "F6", Ll: ["F6"] };
-_keyCodeHelper.aJZ = { VM: "F7", Ll: ["F7"] };
-_keyCodeHelper.a5W = { VM: "F8", Ll: ["F8"] };
-_keyCodeHelper.afQ = { VM: "F9", Ll: ["F9"] };
-_keyCodeHelper.aiw = { VM: "F10", Ll: ["F10"] };
-_keyCodeHelper.aL_ = { VM: "F11", Ll: ["F11"] };
-_keyCodeHelper.ask = { VM: "F12", Ll: ["F12"] };
-var keyCodeHelper = _keyCodeHelper;
-if (keyCodeHelper.L9()) {
-  keyCodeHelper.aK1.push("ControlLeft", "ControlRight");
+_KeyboardState.a8E = { VM: "F1", Ll: ["F1"] };
+_KeyboardState.a61 = { VM: "F2", Ll: ["F2"] };
+_KeyboardState.aHC = { VM: "F3", Ll: ["F3"] };
+_KeyboardState.a9p = { VM: "FF", Ll: ["F4"] };
+_KeyboardState.a6X = { VM: "F5", Ll: ["F5"] };
+_KeyboardState.ahL = { VM: "F6", Ll: ["F6"] };
+_KeyboardState.aJZ = { VM: "F7", Ll: ["F7"] };
+_KeyboardState.a5W = { VM: "F8", Ll: ["F8"] };
+_KeyboardState.afQ = { VM: "F9", Ll: ["F9"] };
+_KeyboardState.aiw = { VM: "F10", Ll: ["F10"] };
+_KeyboardState.aL_ = { VM: "F11", Ll: ["F11"] };
+_KeyboardState.ask = { VM: "F12", Ll: ["F12"] };
+var KeyboardState = _KeyboardState;
+if (KeyboardState.isMacPlatform()) {
+  KeyboardState.aK1.push("ControlLeft", "ControlRight");
 }
+
+// src/core/binary-reader.ts
+var binaryReader = function binaryReader2() {
+};
+binaryReader.uint32ToFourCharString = function(inputBytes) {
+  let aeoValue = "";
+  for (let aeo = 3; aeo >= 0; aeo--) aeoValue += String.fromCharCode(inputBytes >> aeo * 8 & 255);
+  return aeoValue;
+};
+binaryReader.fourCharacterCodeToInteger = function(entries) {
+  let result = 0;
+  for (let index = entries.length - 1; index >= 0; index--) result |= entries.charCodeAt(index) << (3 - index) * 8;
+  return result;
+};
+binaryReader.indexOf = function(entries, blend, alpha, searchEndIndex) {
+  if (alpha == null) alpha = 0;
+  if (searchEndIndex == null) searchEndIndex = entries.length;
+  searchEndIndex = Math.min(searchEndIndex, entries.length);
+  for (let result = alpha; result < searchEndIndex; result++)
+    if (entries[result] == blend) return result;
+  return -1;
+};
+binaryReader.findByteSequence = function(alpha, entries, blend) {
+  if (blend == null) blend = 0;
+  const entryCount = entries.length;
+  const searchLimit = alpha.length - entryCount;
+  if (typeof entries == "string") {
+    const push = [];
+    for (var item = 0; item < entryCount; item++) push.push(entries.charCodeAt(item));
+    entries = push;
+  }
+  if (entries.length > 0) {
+    const record = entries[0];
+    for (var item = blend; item < searchLimit; item++)
+      if (alpha[item] == record) {
+        let matchFound = true;
+        for (let count = 1; count < entryCount; count++)
+          if (entries[count] != alpha[item + count]) {
+            matchFound = false;
+            break;
+          }
+        if (matchFound) return item;
+      }
+  }
+  return -1;
+};
+binaryReader.readEscapedUtf16BE = function(entries, cursor, alpha) {
+  const push = [];
+  let a0a = "";
+  while (cursor < alpha) {
+    const record = entries[cursor++];
+    if (record == "\\".charCodeAt(0)) push.push(entries[cursor++]);
+    else push.push(record);
+  }
+  for (let xPosition = 0; xPosition < push.length; xPosition += 2) a0a += String.fromCharCode(push[xPosition] << 8 | push[xPosition + 1]);
+  return a0a;
+};
+binaryReader.writeEscapedUtf16BEBytes = function(entries, result, charCode) {
+  const uint8ArrayBuffer = new Uint8Array(2);
+  for (let item = 0; item < charCode.length; item++) {
+    binaryReader.writeUint16BE(uint8ArrayBuffer, 0, charCode.charCodeAt(item));
+    if (uint8ArrayBuffer[0] == ")".charCodeAt(0) || uint8ArrayBuffer[0] == "(".charCodeAt(0) || uint8ArrayBuffer[0] == "\\".charCodeAt(0)) {
+      entries[result] = "\\".charCodeAt(0);
+      result++;
+    }
+    entries[result] = uint8ArrayBuffer[0];
+    result++;
+    if (uint8ArrayBuffer[1] == ")".charCodeAt(0) || uint8ArrayBuffer[1] == "(".charCodeAt(0) || uint8ArrayBuffer[1] == "\\".charCodeAt(0)) {
+      entries[result] = "\\".charCodeAt(0);
+      result++;
+    }
+    entries[result] = uint8ArrayBuffer[1];
+    result++;
+  }
+  return result;
+};
+binaryReader.writeEscapedUtf16BE = function(data, frameId, entries) {
+  data.ensureCapacity(frameId, 4 * entries.length);
+  return binaryReader.writeEscapedUtf16BEBytes(data.data, frameId, entries);
+};
+binaryReader.readUtf16LE = function(entries, byteOffset, alpha) {
+  let result = "";
+  for (let item = 0; item < alpha; item++) {
+    const record = entries[byteOffset++] | entries[byteOffset++] << 8;
+    result += String.fromCharCode(record);
+  }
+  return result;
+};
+binaryReader.readUtf16BeString = function(entries, byteOffset, alpha) {
+  let result = "";
+  for (let item = 0; item < alpha; item++) {
+    const record = entries[byteOffset++] << 8 | entries[byteOffset++];
+    result += String.fromCharCode(record);
+  }
+  return result;
+};
+binaryReader.writeUtf16LeStringBytes = function(outputBuffer, baseOffset, entries) {
+  for (let item = 0; item < entries.length; item++) {
+    const charCodeValue = entries.charCodeAt(item);
+    binaryReader.writeUint16LittleEndian(outputBuffer, baseOffset + 2 * item, charCodeValue);
+  }
+};
+binaryReader.writeUtf16BeBytes = function(outputBuffer, startOffset, entries) {
+  for (let item = 0; item < entries.length; item++) {
+    const charCodeValue = entries.charCodeAt(item);
+    binaryReader.writeUint16BE(outputBuffer, startOffset + 2 * item, charCodeValue);
+  }
+};
+binaryReader.writeUtf16BeToBuffer = function(data, threshold, entries) {
+  data.ensureCapacity(threshold, 2 * entries.length);
+  binaryReader.writeUtf16BeBytes(data.data, threshold, entries);
+};
+binaryReader.decodeUtf8CodePoints = function(entries, alpha, endIndex) {
+  const codePoints = [];
+  let bits = 0;
+  let count = 0;
+  endIndex += alpha;
+  while (alpha < endIndex) {
+    bits = entries[alpha++];
+    if ((bits & 128) == 0) count = bits;
+    else if ((bits & 224) == 192) {
+      count = (bits & 31) << 6;
+      bits = entries[alpha++];
+      count |= bits & 63;
+    } else if ((bits & 240) == 224) {
+      count = (bits & 15) << 12;
+      bits = entries[alpha++];
+      count |= (bits & 63) << 6;
+      bits = entries[alpha++];
+      count |= bits & 63;
+    } else if ((bits & 248) == 240) {
+      count = (bits & 7) << 18;
+      bits = entries[alpha++];
+      count |= (bits & 63) << 12;
+      bits = entries[alpha++];
+      count |= (bits & 63) << 6;
+      bits = entries[alpha++];
+      count |= bits & 63;
+    } else throw "e";
+    codePoints.push(count);
+  }
+  return codePoints;
+};
+binaryReader.a7f = typeof window !== "undefined" && window.TextDecoder ? new window.TextDecoder("utf8") : null;
+binaryReader.IK = function(entries, flag, bits) {
+  if (flag == null) flag = 0;
+  if (bits == null) bits = entries.length;
+  if (binaryReader.a7f && flag == 0 && bits == entries.length) return binaryReader.a7f.decode(entries);
+  const join = binaryReader.decodeUtf8CodePoints(entries, flag, bits);
+  const joinLength = join.length;
+  for (let item = 0; item < joinLength; item++) join[item] = String.fromCharCode(join[item]);
+  return join.join("");
+};
+binaryReader.aGv = typeof window !== "undefined" && window.TextEncoder ? new window.TextEncoder() : null;
+binaryReader.i1 = function(entries) {
+  if (binaryReader.aGv) return binaryReader.aGv.encode(entries);
+  const slice = new Uint8Array(entries.length * 4);
+  const encodedLength = binaryReader.writeUtf8(entries, slice, 0);
+  return slice.slice(0, encodedLength);
+};
+binaryReader.writeUtf8 = function(charCode, entries, outputOffset) {
+  const sourceLength = charCode.length;
+  let xPosition = 0;
+  for (let item = 0; item < sourceLength; item++) {
+    const charCodeValue = charCode.charCodeAt(item);
+    if ((charCodeValue & 4294967295 - (1 << 7) + 1) == 0) {
+      entries[outputOffset + xPosition] = charCodeValue;
+      xPosition++;
+    } else if ((charCodeValue & 4294967295 - (1 << 11) + 1) == 0) {
+      entries[outputOffset + xPosition] = 192 | charCodeValue >> 6;
+      entries[outputOffset + xPosition + 1] = 128 | charCodeValue >> 0 & 63;
+      xPosition += 2;
+    } else if ((charCodeValue & 4294967295 - (1 << 16) + 1) == 0) {
+      entries[outputOffset + xPosition] = 224 | charCodeValue >> 12;
+      entries[outputOffset + xPosition + 1] = 128 | charCodeValue >> 6 & 63;
+      entries[outputOffset + xPosition + 2] = 128 | charCodeValue >> 0 & 63;
+      xPosition += 3;
+    } else if ((charCodeValue & 4294967295 - (1 << 21) + 1) == 0) {
+      entries[outputOffset + xPosition] = 240 | charCodeValue >> 18;
+      entries[outputOffset + xPosition + 1] = 128 | charCodeValue >> 12 & 63;
+      entries[outputOffset + xPosition + 2] = 128 | charCodeValue >> 6 & 63;
+      entries[outputOffset + xPosition + 3] = 128 | charCodeValue >> 0 & 63;
+      xPosition += 4;
+    } else throw "e";
+  }
+  return xPosition;
+};
+binaryReader.readUtf8StringRecord = function(buffer, offset) {
+  const recordLength = binaryReader.readUnsignedInt32(buffer, offset);
+  const payload = binaryReader.IK(buffer, offset + 4, recordLength - 1);
+  return {
+    curveOptBlendFactor: payload,
+    PP: 4 + recordLength
+  };
+};
+binaryReader.readLengthPrefixedUtf16LE = function(sourceArgument, offset) {
+  const lookupResult = binaryReader.readUint32LittleEndian(sourceArgument, offset);
+  const result = binaryReader.readUtf16LE(sourceArgument, offset + 4, lookupResult);
+  return result;
+};
+binaryReader.readLengthPrefixedUtf16BeString = function(source, offset) {
+  const length = binaryReader.readUnsignedInt32(source, offset);
+  const result = binaryReader.readUtf16BeString(source, offset + 4, length);
+  return result;
+};
+binaryReader.readUtf16BeStringTrimNull = function(buffer, offset) {
+  const length = binaryReader.readUnsignedInt32(buffer, offset);
+  const result = binaryReader.readUtf16BeString(buffer, offset + 4, length - 1);
+  return result;
+};
+binaryReader.readLengthPrefixedUtf16LeStringTrimNull = function(source, startOffset) {
+  const endPosition = binaryReader.readUint32LittleEndian(source, startOffset);
+  const extractedSegment = binaryReader.readUtf16LE(source, startOffset + 4, endPosition - 1);
+  return extractedSegment;
+};
+binaryReader.writeLengthPrefixedUtf16LeBytes = function(startOffset, offset, entries) {
+  binaryReader.writeUint32LittleEndian(startOffset, offset, entries.length);
+  offset += 4;
+  binaryReader.writeUtf16LeStringBytes(startOffset, offset, entries);
+};
+binaryReader.writeLengthPrefixedUtf16BeBytes = function(sourceHandle, offset, entries) {
+  binaryReader.writeUint32BE(sourceHandle, offset, entries.length);
+  offset += 4;
+  binaryReader.writeUtf16BeBytes(sourceHandle, offset, entries);
+};
+binaryReader.writeLengthPrefixedUtf16Be = function(data, frameOrValue, entries) {
+  data.ensureCapacity(frameOrValue, 4 + 2 * entries.length);
+  binaryReader.writeLengthPrefixedUtf16BeBytes(data.data, frameOrValue, entries);
+};
+binaryReader.writeLengthPrefixedUtf16LeToBuffer = function(data, selector, entries) {
+  data.ensureCapacity(selector, 4 + 2 * entries.length);
+  binaryReader.writeLengthPrefixedUtf16LeBytes(data.data, selector, entries);
+};
+binaryReader.readByteCharArray = function(entries, startIndex, alpha) {
+  const push = [];
+  for (let item = 0; item < alpha; item++) push.push(String.fromCharCode(entries[startIndex + item]));
+  return push;
+};
+binaryReader.findAsciiSubstring = function(sourceText, patternText, patternLength) {
+  const ignoredValue = false;
+  const maxIndex = sourceText.length - patternLength.length;
+  for (let startIndex = patternText; startIndex < maxIndex; startIndex++) {
+    for (let patternOffset = 0; patternOffset < patternLength.length; patternOffset++) {
+      if (sourceText[startIndex + patternOffset] != patternLength.charCodeAt(patternOffset)) break;
+      if (patternOffset == patternLength.length - 1) return startIndex;
+    }
+  }
+};
+binaryReader.rs = function(sourceText, separator, alpha) {
+  let split = binaryReader.readAsciiString(sourceText, separator, 4);
+  if (alpha) split = split.split("").reverse().join("");
+  return split;
+};
+binaryReader.readAsciiString = function(entries, startIndex, alpha) {
+  let result = "";
+  for (let item = 0; item < alpha; item++) result += String.fromCharCode(entries[startIndex + item]);
+  return result;
+};
+binaryReader.writeAsciiString = function(entries, startIndex, charCode) {
+  for (let item = 0; item < charCode.length; item++) entries[startIndex + item] = charCode.charCodeAt(item);
+};
+binaryReader.writeAsciiStringToBuffer = function(data, source, entries) {
+  data.ensureCapacity(source, entries.length);
+  binaryReader.writeAsciiString(data.data, source, entries);
+};
+binaryReader.formatBytesAsPaddedDecimals = function(sourceArrayChannel, startIndex, itemCountValue) {
+  let formattedOutput = "";
+  for (let offsetAmount = 0; offsetAmount < itemCountValue; offsetAmount++) {
+    const element = sourceArrayChannel[startIndex + offsetAmount];
+    if (element < 10) formattedOutput += "  ";
+    else if (element < 100) formattedOutput += " ";
+    formattedOutput += element + ", ";
+  }
+  return formattedOutput;
+};
+binaryReader.readUnsignedInt16 = function(entries, offset) {
+  return entries[offset] << 8 | entries[offset + 1];
+};
+binaryReader.writeUint16BE = function(entries, offset, bits) {
+  entries[offset] = bits >> 8 & 255;
+  entries[offset + 1] = bits & 255;
+};
+binaryReader.writeUint16BEToWriter = function(data, vectorSource, secondaryOperand) {
+  data.ensureCapacity(vectorSource, 4);
+  binaryReader.writeUint16BE(data.data, vectorSource, secondaryOperand);
+};
+binaryReader.readFixed16x16 = function(buffer, offset) {
+  const integerPart = binaryReader.readUnsignedInt16(buffer, offset);
+  const bias = binaryReader.readUnsignedInt16(buffer, offset + 2);
+  return integerPart + bias * (1 / 65536);
+};
+binaryReader.writeFixed16x16 = function(outputBuffer, byteOffset, yPosition) {
+  const integerPosition = Math.floor(yPosition);
+  const floorValue = Math.floor((yPosition - integerPosition) * 65536);
+  binaryReader.writeUint16BE(outputBuffer, byteOffset, integerPosition);
+  binaryReader.writeUint16BE(outputBuffer, byteOffset + 2, floorValue);
+};
+binaryReader.readUint16LE = function(entries, offsetIndex) {
+  return entries[offsetIndex + 1] << 8 | entries[offsetIndex];
+};
+binaryReader.writeUint16LittleEndian = function(entries, offset, bits) {
+  entries[offset + 1] = bits >> 8 & 255;
+  entries[offset] = bits & 255;
+};
+binaryReader.writeUint16LeToWriter = function(data, firstArgument, thirdArgument) {
+  data.ensureCapacity(firstArgument, 4);
+  binaryReader.writeUint16LittleEndian(data.data, firstArgument, thirdArgument);
+};
+binaryReader.readInt16BE = function(entries, startIndex) {
+  binaryReader.bR[0] = entries[startIndex + 1];
+  binaryReader.bR[1] = entries[startIndex];
+  return binaryReader.SP[0];
+};
+binaryReader.readInt16LE = function(entries, startIndex) {
+  binaryReader.bR[0] = entries[startIndex];
+  binaryReader.bR[1] = entries[startIndex + 1];
+  return binaryReader.SP[0];
+};
+binaryReader.TC = binaryReader.writeUint16BE;
+binaryReader.hU = binaryReader.writeUint16BEToWriter;
+binaryReader.readBigEndianInteger = function(entries, startIndex) {
+  binaryReader.Xd[0] = entries[startIndex + 3];
+  binaryReader.Xd[1] = entries[startIndex + 2];
+  binaryReader.Xd[2] = entries[startIndex + 1];
+  binaryReader.Xd[3] = entries[startIndex];
+  return binaryReader.rS[0];
+};
+binaryReader.writeInt32LE = function(entries, offset, alpha) {
+  binaryReader.rS[0] = alpha;
+  entries[offset + 3] = binaryReader.Xd[0];
+  entries[offset + 2] = binaryReader.Xd[1];
+  entries[offset + 1] = binaryReader.Xd[2];
+  entries[offset + 0] = binaryReader.Xd[3];
+};
+binaryReader.writeInt32LEToWriter = function(data, offset, length) {
+  data.ensureCapacity(offset, 4);
+  binaryReader.writeInt32LE(data.data, offset, length);
+};
+binaryReader.copyFourByteSlice = function(entries, sourceIndex, items, destinationIndex) {
+  items[destinationIndex + 0] = entries[sourceIndex + 0];
+  items[destinationIndex + 1] = entries[sourceIndex + 1];
+  items[destinationIndex + 2] = entries[sourceIndex + 2];
+  items[destinationIndex + 3] = entries[sourceIndex + 3];
+};
+binaryReader.readUint32LittleEndian = function(firstArgument, secondArgument) {
+  binaryReader.copyFourByteSlice(firstArgument, secondArgument, binaryReader.Xd, 0);
+  return binaryReader.amq[0];
+};
+binaryReader.writeUint32LittleEndian = function(firstArgument, secondArgument, alpha) {
+  binaryReader.amq[0] = alpha;
+  binaryReader.copyFourByteSlice(binaryReader.Xd, 0, firstArgument, secondArgument);
+};
+binaryReader.writeUint32LEToBuffer = function(data, frameIndex, targetIndex) {
+  data.ensureCapacity(frameIndex, 4);
+  binaryReader.writeUint32LittleEndian(data.data, frameIndex, targetIndex);
+};
+binaryReader.readInt32LE = function(B, s) {
+  binaryReader.copyFourByteSlice(B, s, binaryReader.Xd, 0);
+  return binaryReader.rS[0];
+};
+binaryReader.writeInt32LittleEndian = function(B, s, firstIndexedEntry) {
+  binaryReader.rS[0] = firstIndexedEntry;
+  binaryReader.copyFourByteSlice(binaryReader.Xd, 0, B, s);
+};
+binaryReader.writeInt32LittleEndianToWriter = function(source, key, callback) {
+  source.ensureCapacity(key, 4);
+  binaryReader.writeInt32LittleEndian(source.data, key, callback);
+};
+binaryReader.readUnsignedInt32 = function(entries, byteOffset) {
+  const packedInteger = entries[byteOffset] * (256 * 256 * 256) + (entries[byteOffset + 1] << 16 | entries[byteOffset + 2] << 8 | entries[byteOffset + 3]);
+  return packedInteger;
+};
+binaryReader.writeUint32BE = function(entries, offset, alpha) {
+  entries[offset] = alpha >> 24 & 255;
+  entries[offset + 1] = alpha >> 16 & 255;
+  entries[offset + 2] = alpha >> 8 & 255;
+  entries[offset + 3] = alpha >> 0 & 255;
+};
+binaryReader.writeUint32BEToByteBuffer = function(data, propertyKey, propertyValue) {
+  data.ensureCapacity(propertyKey, 4);
+  binaryReader.writeUint32BE(data.data, propertyKey, propertyValue);
+};
+binaryReader.readBigEndianUint64 = function(buffer, offset) {
+  return binaryReader.readUnsignedInt32(buffer, offset) << 32 | binaryReader.readUnsignedInt32(buffer, offset + 4);
+};
+binaryReader.writeUint64BE = function(target, offset, bits) {
+  binaryReader.writeUint32BE(target, offset, bits >> 16 >> 16);
+  binaryReader.writeUint32BE(target, offset + 4, bits & 4294967295);
+};
+binaryReader.writeUint64ToBuffer = function(data, propertyKey, propertyValue) {
+  data.ensureCapacity(propertyKey, 8);
+  binaryReader.writeUint64BE(data.data, propertyKey, propertyValue);
+};
+binaryReader.readUint64LittleEndian = function(buffer, offset) {
+  return binaryReader.readUint32LittleEndian(buffer, offset + 4) | binaryReader.readUint32LittleEndian(buffer, offset) << 32;
+};
+binaryReader.readFloat64BE = function(entries, byteOffset) {
+  const byteArray = new Uint8Array(8);
+  for (let item = 0; item < 8; item++) byteArray[item] = entries[byteOffset + 7 - item];
+  const arrayValue = new Float64Array(byteArray.buffer);
+  return arrayValue[0];
+};
+binaryReader.readUint16LittleEndian = function(sourceBytes, sourceOffset) {
+  const scratchBytes = binaryReader.aFf;
+  scratchBytes[0] = sourceBytes[sourceOffset + 0];
+  scratchBytes[1] = sourceBytes[sourceOffset + 1];
+  scratchBytes[2] = sourceBytes[sourceOffset + 2];
+  scratchBytes[3] = sourceBytes[sourceOffset + 3];
+  scratchBytes[4] = sourceBytes[sourceOffset + 4];
+  scratchBytes[5] = sourceBytes[sourceOffset + 5];
+  scratchBytes[6] = sourceBytes[sourceOffset + 6];
+  scratchBytes[7] = sourceBytes[sourceOffset + 7];
+  return binaryReader.adw[0];
+};
+binaryReader.writeFloat64BEBytes = function(entries, offset, alpha) {
+  const floatView = new Float64Array(1);
+  floatView[0] = alpha;
+  const bytes = new Uint8Array(floatView.buffer);
+  for (var item = 0; item < 4; item++) {
+    const record = bytes[item];
+    bytes[item] = bytes[7 - item];
+    bytes[7 - item] = record;
+  }
+  for (var item = 0; item < 8; item++) entries[offset + item] = bytes[item];
+};
+binaryReader.writeFloat64BE = function(data, sourceValue, targetIndex) {
+  data.ensureCapacity(sourceValue, 8);
+  binaryReader.writeFloat64BEBytes(data.data, sourceValue, targetIndex);
+};
+binaryReader.readFloat32BigEndian = function(entries, offset) {
+  binaryReader.Xd[0] = entries[offset + 3];
+  binaryReader.Xd[1] = entries[offset + 2];
+  binaryReader.Xd[2] = entries[offset + 1];
+  binaryReader.Xd[3] = entries[offset + 0];
+  return binaryReader.t8[0];
+};
+binaryReader.readFloat32LE = function(entries, offset) {
+  binaryReader.Xd[0] = entries[offset + 0];
+  binaryReader.Xd[1] = entries[offset + 1];
+  binaryReader.Xd[2] = entries[offset + 2];
+  binaryReader.Xd[3] = entries[offset + 3];
+  return binaryReader.t8[0];
+};
+binaryReader.writeFloat32BigEndian = function(entries, offset, alpha) {
+  binaryReader.t8[0] = alpha;
+  entries[offset + 0] = binaryReader.Xd[3];
+  entries[offset + 1] = binaryReader.Xd[2];
+  entries[offset + 2] = binaryReader.Xd[1];
+  entries[offset + 3] = binaryReader.Xd[0];
+};
+binaryReader.writeFloat32BigEndianToWriter = function(container, source, transformer) {
+  container.ensureCapacity(source, 4);
+  binaryReader.writeFloat32BigEndian(container.data, source, transformer);
+};
+binaryReader.writeFloat32LittleEndian = function(entries, offset, alpha) {
+  binaryReader.t8[0] = alpha;
+  entries[offset + 0] = binaryReader.Xd[0];
+  entries[offset + 1] = binaryReader.Xd[1];
+  entries[offset + 2] = binaryReader.Xd[2];
+  entries[offset + 3] = binaryReader.Xd[3];
+};
+binaryReader.writeFloat32LEToBuffer = function(dataContainer, source, callback) {
+  dataContainer.ensureCapacity(source, 4);
+  binaryReader.writeFloat32LittleEndian(dataContainer.data, source, callback);
+};
+binaryReader.readUnsignedFixed24 = function(firstHelperArgument, secondHelperArgument) {
+  const rawInteger = binaryReader.readBigEndianInteger(firstHelperArgument, secondHelperArgument);
+  const normalizedResult = rawInteger * (1 / (1 << 24));
+  return normalizedResult;
+};
+binaryReader.readInt32LEAsFixed24 = function(firstArgument, secondArgument) {
+  const scaledResult = binaryReader.readInt32LE(firstArgument, secondArgument);
+  const normalizedResult = scaledResult * (1 / (1 << 24));
+  return normalizedResult;
+};
+binaryReader.writeFixed24BE = function(sourceBuffer, sourceLength, randomValue) {
+  const randomInteger = Math.floor(randomValue * (1 << 24));
+  binaryReader.writeInt32LE(sourceBuffer, sourceLength, randomInteger);
+};
+binaryReader.writeFixed24ToBuffer = function(buffer, source, key) {
+  buffer.ensureCapacity(source, 4);
+  binaryReader.writeFixed24BE(buffer.data, source, key);
+};
+binaryReader.readPascalString = function(entries, entryIndex) {
+  let oddLength = entries[entryIndex];
+  const derivedValue = binaryReader.readAsciiString(entries, entryIndex + 1, oddLength);
+  oddLength += 1 - oddLength % 2;
+  return {
+    textStyleFontName: derivedValue,
+    length: oddLength + 1
+  };
+};
+binaryReader.writePascalStringAt = function(entries, index, alpha) {
+  let result = alpha.length;
+  entries[index] = result;
+  binaryReader.writeAsciiString(entries, index + 1, alpha);
+  if (result % 2 == 0) {
+    entries[index + 1 + result] = 0;
+    ++result;
+  }
+  return result + 1;
+};
+binaryReader.writePascalStringToBuffer = function(data, frame, entries) {
+  data.ensureCapacity(frame, entries.length + 2);
+  return binaryReader.writePascalStringAt(data.data, frame, entries);
+};
+binaryReader.parseAffineMatrix = function(source, offset, alpha) {
+  const blend = alpha ? binaryReader.readUint16LittleEndian : binaryReader.readFloat64BE;
+  const result = new Matrix2D();
+  result._ = blend(source, offset + 0 * 8);
+  result.c = blend(source, offset + 1 * 8);
+  result.matrixSkewX = blend(source, offset + 2 * 8);
+  result.matrixScaleY = blend(source, offset + 3 * 8);
+  result.matrixTx = blend(source, offset + 4 * 8);
+  result.matrixTy = blend(source, offset + 5 * 8);
+  return result;
+};
+binaryReader.writeAffineTransformValuesToBuffer = function(outputBuffer, baseOffset, alpha) {
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 0 * 8, alpha._);
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 1 * 8, alpha.c);
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 2 * 8, alpha.matrixSkewX);
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 3 * 8, alpha.matrixScaleY);
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 4 * 8, alpha.matrixTx);
+  binaryReader.writeFloat64BEBytes(outputBuffer, baseOffset + 5 * 8, alpha.matrixTy);
+};
+binaryReader.writeMatrixTransformToBuffer = function(data, sourceValue, alpha) {
+  data.ensureCapacity(sourceValue, 48);
+  binaryReader.writeAffineTransformValuesToBuffer(data.data, sourceValue, alpha);
+};
+binaryReader.readFloat32Rect = function(sourceBufferFactor, offsetFactor) {
+  const leftValue = binaryReader.readFloat32BigEndian(sourceBufferFactor, offsetFactor);
+  const topValue = binaryReader.readFloat32BigEndian(sourceBufferFactor, offsetFactor + 4);
+  const rightValue = binaryReader.readFloat32BigEndian(sourceBufferFactor, offsetFactor + 8);
+  const bottomValue = binaryReader.readFloat32BigEndian(sourceBufferFactor, offsetFactor + 12);
+  return new Rect(leftValue, topValue, rightValue - leftValue, bottomValue - topValue);
+};
+binaryReader.writeFloat32Rect = function(buffer, byteOffset, alpha) {
+  binaryReader.writeFloat32BigEndian(buffer, byteOffset, alpha.x);
+  binaryReader.writeFloat32BigEndian(buffer, byteOffset + 4, alpha.y);
+  binaryReader.writeFloat32BigEndian(buffer, byteOffset + 8, alpha.x + alpha.width);
+  binaryReader.writeFloat32BigEndian(buffer, byteOffset + 12, alpha.y + alpha.height);
+};
+binaryReader.writeFloat32RectToBuffer = function(data, offset, key) {
+  data.ensureCapacity(offset, 16);
+  binaryReader.writeFloat32Rect(data.data, offset, key);
+};
+binaryReader.readInt32Rect = function(sourceBuffer, offset, alpha) {
+  const blend = alpha ? binaryReader.readInt32LE : binaryReader.readBigEndianInteger;
+  const blendValue = blend(sourceBuffer, offset);
+  const left = blend(sourceBuffer, offset + 4);
+  const bottom = blend(sourceBuffer, offset + 8);
+  const right = blend(sourceBuffer, offset + 12);
+  return new Rect(left, blendValue, right - left, bottom - blendValue);
+};
+binaryReader.writeInt32BERectEdgesToBuffer = function(vertexBuffer, a8b, bounds) {
+  binaryReader.writeInt32LE(vertexBuffer, a8b, bounds.y);
+  binaryReader.writeInt32LE(vertexBuffer, a8b + 4, bounds.x);
+  binaryReader.writeInt32LE(vertexBuffer, a8b + 8, bounds.y + bounds.height);
+  binaryReader.writeInt32LE(vertexBuffer, a8b + 12, bounds.x + bounds.width);
+};
+binaryReader.writeInt32BERectToBuffer = function(data, offset, length) {
+  data.ensureCapacity(offset, 16);
+  binaryReader.writeInt32BERectEdgesToBuffer(data.data, offset, length);
+};
+binaryReader.readBytes = function(entries, sourceOffset, byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  for (let item = 0; item < byteCount; item++) bytes[item] = entries[sourceOffset + item];
+  return bytes;
+};
+binaryReader.copyBytesToOffset = function(set, valueToInsert, keyToSet) {
+  set.set(keyToSet, valueToInsert);
+};
+binaryReader.writeBytes = function(data, sourceValue, entries) {
+  data.ensureCapacity(sourceValue, entries.length);
+  binaryReader.copyBytesToOffset(data.data, sourceValue, entries);
+};
+binaryReader.fillRepeatedByte = function(entries, startOffset, alpha, count) {
+  if (!count) count = 1;
+  for (let writeIndex = 0; writeIndex < count; writeIndex++) entries[startOffset + writeIndex] = alpha;
+};
+binaryReader.writeRepeatedByte = function(data, item, key, count) {
+  if (!count) count = 1;
+  data.ensureCapacity(item, count);
+  binaryReader.fillRepeatedByte(data.data, item, key, count);
+};
+binaryReader.SP = new Int16Array(1);
+binaryReader.bR = new Uint8Array(binaryReader.SP.buffer);
+binaryReader.rS = new Int32Array(1);
+binaryReader.amq = new Uint32Array(binaryReader.rS.buffer);
+binaryReader.Xd = new Uint8Array(binaryReader.rS.buffer);
+binaryReader.t8 = new Float32Array(binaryReader.rS.buffer);
+binaryReader.aFf = new Uint8Array(8);
+binaryReader.adw = new Float64Array(binaryReader.aFf.buffer);
 
 // src/core/bundled-font-previews.ts
 var BUNDLED_FONT_PREVIEWS = {
@@ -1392,11 +2249,24 @@ var FontStore = class {
   }
 };
 var sharedFontStore = new FontStore();
+
+// src/core/util-namespace.ts
+function utilBase() {
+}
+var util = utilBase;
+util.ayT = {};
+util.LZ = {};
+util.featureAlignSolver = {};
+util.pixelCompositor = {};
 export {
+  AppEvent,
+  AppMessages,
   BUNDLED_FALLBACK_FAMILIES,
   BUNDLED_FONT_PREVIEWS,
   BundledFontProvider,
+  ByteBufferWriter,
   DEFAULT_UNIVERSAL_FONT,
+  EventDispatcher,
   FONT_PREVIEW_VERSION,
   FontProviderRegistry,
   FontStore,
@@ -1404,21 +2274,44 @@ export {
   GoogleFontsProvider,
   IMPORTED_FONT_LOCATION_PREFIX,
   ImportedFontProvider,
+  KeyboardState,
   LOCAL_FONT_LOCATION,
   LocalSystemFontProvider,
+  Matrix2D,
   OPT_IN_GOOGLE_FONTS_CATALOG,
+  PANEL_IDS,
+  Point,
+  Rect,
+  binaryReader,
+  bufferToBase64,
   buildGoogleFontWoffUrl,
+  buildGuidePointGroups,
   classifyFontStyleFlags,
+  clipboardWriteBridge,
+  contextMenuCtorBridge,
+  downloadBufferBridge,
   encodeGoogleFontLocation,
+  exportFormatLoadBridge,
+  filterEditorPanelBridge,
+  formatByteSize,
   hasCompleteSettings,
   isQuickMaskAction,
-  keyCodeHelper,
-  layoutRect,
+  loadRemoteFileBridge,
   localSettings,
   localizationTable,
-  matrixTransform,
   pickExistingBundledFallback,
-  pointVector,
   productVariant,
-  sharedFontStore
+  registerToolRegistryBridge,
+  scriptDialogCtorBridge,
+  setClipboardWriteBridge,
+  setContextMenuCtorBridge,
+  setDownloadBufferBridge,
+  setExportFormatLoadBridge,
+  setFilterEditorPanelBridge,
+  setLoadRemoteFileBridge,
+  setScriptDialogCtorBridge,
+  sharedFontStore,
+  toolRegistryBridge,
+  util,
+  writeTransformMatrix
 };

@@ -7,11 +7,14 @@ var __export = (target, all) => {
 // src/tools/overlay-controllers.ts
 import { productVariant as productVariant6 } from "./core.js";
 import { encodeOptions as encodeOptions6 } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper10 } from "./core.js";
-import { layoutRect as layoutRect10 } from "./core.js";
-import { matrixTransform as matrixTransform7 } from "./core.js";
-import { pointVector as pointVector9 } from "./core.js";
-import { util as util10 } from "./engine.js";
+import { KeyboardState as KeyboardState13 } from "./core.js";
+import { Rect as Rect12 } from "./core.js";
+import { Matrix2D as Matrix2D9 } from "./core.js";
+import { Point as Point12 } from "./core.js";
+import { util as util13 } from "./engine.js";
+
+// src/tools/tool-registry.ts
+import { registerToolRegistryBridge } from "./core.js";
 
 // src/tools/tool-ids.ts
 var tool_ids_exports = {};
@@ -239,12 +242,12 @@ var Y1 = {
 };
 
 // src/tools/tool-base.ts
-import { encodeOptions, readUint16 } from "./codecs.js";
-import { keyCodeHelper } from "./core.js";
-import { layoutRect } from "./core.js";
+import { encodeOptions, binaryReader } from "./codecs.js";
+import { KeyboardState } from "./core.js";
+import { Rect } from "./core.js";
 import { localizationTable } from "./core.js";
-import { matrixTransform } from "./core.js";
-import { pointVector } from "./core.js";
+import { Matrix2D } from "./core.js";
+import { Point } from "./core.js";
 import { actionDescriptorFactory } from "./engine.js";
 import { adjustmentTypeDefinitions } from "./engine.js";
 import { blendModeHelper } from "./engine.js";
@@ -254,14 +257,14 @@ import { Transform } from "./engine.js";
 import { HistoryRecord } from "./engine.js";
 import { layerEffectProcessor } from "./engine.js";
 import { layerStructureTypes } from "./engine.js";
-import { paintState } from "./engine.js";
-import { parsedDoc } from "./engine.js";
+import { Layer } from "./engine.js";
+import { EditorDocument } from "./engine.js";
 import { TextLayout } from "./engine.js";
 import { toolIdentifiers } from "./engine.js";
 import { util } from "./engine.js";
 import { filterCatalog, filterEffectBuffer } from "./filters.js";
-import { messageTypeCodes, stateEventPayload } from "./ui.js";
-import { draggablePanelItem } from "./ui.js";
+import { AppMessages, AppEvent } from "./core.js";
+import { PANEL_IDS } from "./core.js";
 var _ToolBase = class _ToolBase {
   static renderDimensionFeedback(canvasBounds, dimensionInput, entries, dimensionFormatContext) {
     const separator = 10 * TransformTool.getDevicePixelRatio() * (canvasBounds.aKt == "touch" ? 2 : 1);
@@ -295,7 +298,7 @@ var _ToolBase = class _ToolBase {
     for (item = 0; item < items.length; item++) maxTextWidthIndex = Math.max(maxTextWidthIndex, canvasContext.measureText(items[item]).width);
     const fontHeightPx = alpha(maxTextWidthIndex + 12 * renderToolInfoOverlay);
     const addr = alpha((items.length * 14 + 5) * renderToolInfoOverlay);
-    const renderToolInfoOverlayValue = new layoutRect(canvasElement, canvasOffsetValue - addr, fontHeightPx, addr);
+    const renderToolInfoOverlayValue = new Rect(canvasElement, canvasOffsetValue - addr, fontHeightPx, addr);
     if (height.width != fontHeightPx || height.height != addr) {
       height.width = fontHeightPx;
       height.height = addr;
@@ -319,11 +322,11 @@ var _ToolBase = class _ToolBase {
     }
     let publishedToolState = this.cachedPublishedToolState;
     if (toolMetadata) publishedToolState = [toolMetadata.docWidth, toolMetadata.docHeight, toolMetadata.docResolutionDpi];
-    if (toolContextValue && publishedToolState) publishedToolState[3] = toolContextValue.ra.rulerUnitMode;
+    if (toolContextValue && publishedToolState && toolContextValue.ra) publishedToolState[3] = toolContextValue.ra.rulerUnitMode;
     this.cachedPublishedToolState = publishedToolState;
-    const stateMessage = new stateEventPayload(messageTypeCodes.E.b, true);
+    const stateMessage = new AppEvent(AppMessages.E.b, true);
     stateMessage.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       YB: publishedToolState
     };
@@ -344,9 +347,9 @@ var _ToolBase = class _ToolBase {
   handleToolAction(_action, _dispatcher, _doc, _keys, _settings) {
   }
   enable(_doc, enableTarget, _settings, _keys, _temporary, _event) {
-    const enableAction = new stateEventPayload(messageTypeCodes.E.b, true);
+    const enableAction = new AppEvent(AppMessages.E.b, true);
     enableAction.data = {
-      S: messageTypeCodes.m.xq,
+      S: AppMessages.m.xq,
       W2: "default"
     };
     enableTarget.dispatchEvent(enableAction);
@@ -407,7 +410,7 @@ var _ToolBase = class _ToolBase {
   prepareDocumentDuplicate(ignoredEvent, ignoredInput, ignoredOptions, ignoredValue) {
   }
   track(alpha) {
-    const data = new stateEventPayload(messageTypeCodes.E.FB, true);
+    const data = new AppEvent(AppMessages.E.FB, true);
     data.data = alpha;
     alpha.n2 = true;
     this.toolState.dispatchEvent(data);
@@ -471,8 +474,8 @@ var BrushToolBase = class extends ToolBase {
     const contextData = diameter;
     const originalHardness = normalizeBrushSettingsValue;
     const originalAngle = blend;
-    const normalizeBrushSettings = alpha.q(keyCodeHelper.fr);
-    if (alpha.q(keyCodeHelper.$S)) {
+    const normalizeBrushSettings = alpha.q(KeyboardState.SHIFT);
+    if (alpha.q(KeyboardState.$S)) {
       if (normalizeBrushSettings) normalizeBrushSettingsValue = 25 * Math.floor((normalizeBrushSettingsValue - 1) / 25);
       else {
         if (diameter <= 10) diameter--;
@@ -483,7 +486,7 @@ var BrushToolBase = class extends ToolBase {
         else diameter = 100 * Math.floor((diameter - 1) / 100);
       }
     }
-    if (alpha.q(keyCodeHelper.Xl)) {
+    if (alpha.q(KeyboardState.Xl)) {
       if (normalizeBrushSettings) normalizeBrushSettingsValue = 25 * Math.ceil((normalizeBrushSettingsValue + 1) / 25);
       else {
         if (diameter < 10) diameter++;
@@ -494,8 +497,8 @@ var BrushToolBase = class extends ToolBase {
         else diameter = 100 * Math.ceil((diameter + 1) / 100);
       }
     }
-    const increaseAngle = alpha.q(keyCodeHelper.HA);
-    const angleAdjustmentRequested = alpha.q(keyCodeHelper.vV);
+    const increaseAngle = alpha.q(KeyboardState.ARROW_LEFT);
+    const angleAdjustmentRequested = alpha.q(KeyboardState.ARROW_RIGHT);
     if (normalizeBrushSettings && (increaseAngle || angleAdjustmentRequested)) {
       blend = (blend + 360 + 15 * (increaseAngle ? 1 : -1)) % 360;
     }
@@ -503,7 +506,7 @@ var BrushToolBase = class extends ToolBase {
     normalizeBrushSettingsValue = Math.max(0, Math.min(100, normalizeBrushSettingsValue));
     if (originalHardness == -1) normalizeBrushSettingsValue = -1;
     if (diameter != contextData || normalizeBrushSettingsValue != originalHardness || blend != originalAngle) {
-      const adjustedBrush = util.C(timeScale);
+      const adjustedBrush = util.deepClone(timeScale);
       adjustedBrush.Brsh.v.Dmtr.v.val = diameter;
       adjustedBrush.Brsh.v.Angl.v.val = blend;
       if (originalHardness != -1) adjustedBrush.Brsh.v.Hrdn.v.val = normalizeBrushSettingsValue;
@@ -592,24 +595,24 @@ var BrushToolBase = class extends ToolBase {
     if (this instanceof TransformTool.EraserTool) toolState.emode = entries[0];
     if (Object.keys(toolState).length == 0) return;
     for (const stateKey in toolState) this.brushDynamicsState[stateKey] = toolState[stateKey];
-    const timeScale = new stateEventPayload(messageTypeCodes.E.b, true);
+    const timeScale = new AppEvent(AppMessages.E.b, true);
     timeScale.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       OH: toolState
     };
     stateSink.dispatchEvent(timeScale);
   }
   supportsToolAutoPan(frameData, timeScale) {
-    return frameData.n7 && timeScale.q(keyCodeHelper.fr);
+    return frameData.n7 && timeScale.q(KeyboardState.SHIFT);
   }
   handleSecondaryGesture(ignoredValue, ignoredInput, cursor, secondaryGesture, gestureInputChannel) {
-    if (secondaryGesture.q(keyCodeHelper.gq)) {
-      this.secondaryGestureSeed = this.brushNoiseSeed = this.secondaryGestureSeed = new pointVector(gestureInputChannel.x, gestureInputChannel.y);
+    if (secondaryGesture.q(KeyboardState.ALT)) {
+      this.secondaryGestureSeed = this.brushNoiseSeed = this.secondaryGestureSeed = new Point(gestureInputChannel.x, gestureInputChannel.y);
       const secondaryGestureValue = this.brushDynamicsState.brush.Brsh.v;
       const itemData = secondaryGestureValue.Dmtr.v.val;
       const brushHardness = secondaryGestureValue.Hrdn != null ? secondaryGestureValue.Hrdn.v.val : -1;
-      this.brushPreviewState = [itemData, brushHardness, true, util.C(this.brushDynamicsState.brush), gestureInputChannel];
+      this.brushPreviewState = [itemData, brushHardness, true, util.deepClone(this.brushDynamicsState.brush), gestureInputChannel];
       this.publishToolCursor(cursor);
     }
   }
@@ -655,25 +658,25 @@ var BrushToolBase = class extends ToolBase {
     if (this.id == TransformTool.patchToolId || this.id == TransformTool.contentAwareMoveToolId) return;
     if (this.brushNoiseSeed) {
       this.secondaryGestureSeed = this.brushNoiseSeed = this.secondaryGestureSeed = null;
-      this.publishBrushOptions(util.C(this.brushPreviewState[3]));
+      this.publishBrushOptions(util.deepClone(this.brushPreviewState[3]));
       timeScale.docOverlayState.Cv = [];
       timeScale.docOverlayState.np = null;
       timeScale.viewportRepaintNeeded = true;
       return;
     }
-    const data = new stateEventPayload(messageTypeCodes.E.b, true);
+    const data = new AppEvent(AppMessages.E.b, true);
     data.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       aGk: "showBrushOpts",
-      ZW: new pointVector(brushContext.Vt + 4, brushContext.QM)
+      ZW: new Point(brushContext.Vt + 4, brushContext.QM)
     };
     actionDispatcher.dispatchEvent(data);
   }
   publishBrushOptions(brushToolOptions) {
-    const brushOptionsMessage = new stateEventPayload(messageTypeCodes.E.b, true);
+    const brushOptionsMessage = new AppEvent(AppMessages.E.b, true);
     brushOptionsMessage.data = {
-      S: messageTypeCodes.m.Am,
+      S: AppMessages.m.Am,
       GJ: toolIdentifiers.ME,
       selectedPresetItem: brushToolOptions
     };
@@ -718,14 +721,14 @@ var BrushToolBase = class extends ToolBase {
           if (shouldApplyBrush) brushPresetFactory.setPressureDynamics(this.brushDynamicsState.brush, [false, true]);
           const docBrushFlag = Date.now();
           for (let brushOpacity = 0; brushOpacity < 1e3; brushOpacity++) {
-            const colorChannelScale = util.l.findSubpathHeaderIndex(selectedElement.h, brushOpacity, true);
+            const colorChannelScale = util.vectorPathOperations.findSubpathHeaderIndex(selectedElement.h, brushOpacity, true);
             if (colorChannelScale == -1) {
               this.finishToolGesture(value, entry, toolState, sourceState, null);
               break;
             }
             const pathPointsStart = selectedElement.h[colorChannelScale];
             const fillWithColorFn = selectedElement.h.slice(colorChannelScale, colorChannelScale + 1 + pathPointsStart.length);
-            const pathPoints = util.R.Vw(fillWithColorFn, 2).p;
+            const pathPoints = util.vectorPathOps.Vw(fillWithColorFn, 2).p;
             const pointCount = pathPoints.slice(0, 8);
             for (let pathPointBuffer = 8; pathPointBuffer < pathPoints.length; pathPointBuffer += 6) pointCount.push(pathPoints[pathPointBuffer - 2], pathPoints[pathPointBuffer - 1], pathPoints[pathPointBuffer], pathPoints[pathPointBuffer + 1], pathPoints[pathPointBuffer + 2], pathPoints[pathPointBuffer + 3], pathPoints[pathPointBuffer + 4], pathPoints[pathPointBuffer + 5]);
             pathTextOnTRange = {};
@@ -777,7 +780,7 @@ var BrushToolBase = class extends ToolBase {
             this.snapshotPaintRegion(value);
             this.captureSourceRegion(value, 0);
             frameBuffer = value.activeSelection;
-            const brushMetrics = frameBuffer.V.intersectRect(new layoutRect(0, 0, value.docWidth, value.docHeight));
+            const brushMetrics = frameBuffer.V.intersectRect(new Rect(0, 0, value.docWidth, value.docHeight));
             if (!brushMetrics.equals(frameBuffer.V)) {
               item = util.allocatePixelBuffer(brushMetrics.getArea(), value.depth);
               util.convertColorDepth(frameBuffer.G, frameBuffer.V, item, brushMetrics);
@@ -794,9 +797,9 @@ var BrushToolBase = class extends ToolBase {
           }
         } else if (packedColor == "Ptrn") {
           const pointBuilder = toolState.tt;
-          operationBounds = value.activeSelection ? value.activeSelection.V.clone() : new layoutRect(0, 0, value.docWidth, value.docHeight);
+          operationBounds = value.activeSelection ? value.activeSelection.V.clone() : new Rect(0, 0, value.docWidth, value.docHeight);
           const patternFillFn = util.allocatePixelBuffer(operationBounds.getArea() * 4);
-          layerEffectProcessor.renderPatternFillBuffer(result, patternFillFn, operationBounds, pointBuilder, new pointVector(0, 0));
+          layerEffectProcessor.renderPatternFillBuffer(result, patternFillFn, operationBounds, pointBuilder, new Point(0, 0));
           for (strokeCoordOffset = 0; strokeCoordOffset < patternFillFn.length; strokeCoordOffset += 4) patternFillFn[strokeCoordOffset + 3] = targetBufferIndex;
           this.applyPaintBuffer(value, sourceNode, value.activeSelection, patternFillFn, brushColorFn, [6, 48, 0, 2]);
         } else {
@@ -806,7 +809,7 @@ var BrushToolBase = class extends ToolBase {
           else if (packedColor == "Wht") fillToolGestureColor = 16777215;
           else if (packedColor == "Gry") fillToolGestureColor = 8421504;
           else if (packedColor == "Clr") {
-            item = util.Iw.resolveRgbColor(result.Clr.v);
+            item = util.gradientRenderer.resolveRgbColor(result.Clr.v);
             fillToolGestureColor = item.o << 16 | item.f << 8 | item.c;
           }
           pathGestureStart = fillToolGestureColor >> 16 & 255;
@@ -847,7 +850,7 @@ var BrushToolBase = class extends ToolBase {
           if (quadXCoords <= 0) {
             const layerDepthBuffer = util.allocatePixelBuffer(bufferEntries.length >> 2, value.depth);
             util.extractInterleavedChannel(bufferEntries, layerDepthBuffer, 3);
-            util.v.compositeWeightedOverlay(util.allocatePixelBuffer(frameBuffer.V.getArea(), value.depth), frameBuffer.V, layerDepthBuffer, regionBuffer, frameBuffer.G, regionBuffer, 1);
+            util.pixelCompositor.compositeWeightedOverlay(util.allocatePixelBuffer(frameBuffer.V.getArea(), value.depth), frameBuffer.V, layerDepthBuffer, regionBuffer, frameBuffer.G, regionBuffer, 1);
             util.copyChannelToRgbaBuffer(layerDepthBuffer, bufferEntries, 3);
           } else {
             const paintColorBuffer = util.allocatePixelBuffer(frameBuffer.V.getArea(), value.depth);
@@ -855,7 +858,7 @@ var BrushToolBase = class extends ToolBase {
             pathStrokeBuilder = toolState.strokeFillColor >> 8 & 255;
             strokeElement = toolState.strokeFillColor >> 0 & 255;
             paintColorBuffer.fill(Math.round(util.rgbToLuminance(pathGestureStart, pathStrokeBuilder, strokeElement)));
-            util.v.compositeWeightedOverlay(paintColorBuffer, frameBuffer.V, bufferEntries, regionBuffer, frameBuffer.G, regionBuffer, 1);
+            util.pixelCompositor.compositeWeightedOverlay(paintColorBuffer, frameBuffer.V, bufferEntries, regionBuffer, frameBuffer.G, regionBuffer, 1);
           }
         }
         this.recordBrushHistory(value, true, [2, 2], pathIndex, quadXCoords, regionBuffer, bufferEntries);
@@ -873,7 +876,7 @@ var BrushToolBase = class extends ToolBase {
       }
       const vertexBuffer = layerEffectProcessor.computeStrokeInnerOuterWidths(bias);
       const expandedSelection = TransformTool.SelectionToolBase.expandSelectionMask(frameBuffer, Math.ceil(vertexBuffer[0]), Math.ceil(vertexBuffer[1]));
-      fillToolGestureColor = util.Iw.resolveRgbColor(bias.Clr.v);
+      fillToolGestureColor = util.gradientRenderer.resolveRgbColor(bias.Clr.v);
       pathGestureStart = Math.round(fillToolGestureColor.o);
       pathStrokeBuilder = Math.round(fillToolGestureColor.f);
       strokeElement = Math.round(fillToolGestureColor.c);
@@ -897,7 +900,7 @@ var BrushToolBase = class extends ToolBase {
         const opacity = this.brushDynamicsState.opacity;
         this.brushDynamicsState.bmode = "norm";
         this.brushDynamicsState.opacity = 1;
-        const renderedPaintBounds = alpha.intersectRect(new layoutRect(0, 0, value.docWidth, value.docHeight));
+        const renderedPaintBounds = alpha.intersectRect(new Rect(0, 0, value.docWidth, value.docHeight));
         paintContentBounds = renderedPaintBounds;
         this.renderPaintChunk(value, "draw", util.convertBufferToBitDepth(indexBuffer.buffer, value.depth), alpha, renderedPaintBounds);
         this.brushDynamicsState.bmode = bmode;
@@ -917,9 +920,9 @@ var BrushToolBase = class extends ToolBase {
     const inputBytes = new Uint8Array(byteBuffer);
     if (this.awaitingGeneratedImage) {
       this.awaitingGeneratedImage = false;
-      byteBuffer = encodeOptions.decodeBase64ToArrayBuffer(readUint16.IK(inputBytes));
+      byteBuffer = encodeOptions.decodeBase64ToArrayBuffer(binaryReader.IK(inputBytes));
     } else if (inputBytes[0] == 123) {
-      const outputValue = JSON.parse(readUint16.IK(inputBytes));
+      const outputValue = JSON.parse(binaryReader.IK(inputBytes));
       completeKey = 0;
       console.log(outputValue);
       if (outputValue.status == "error") {
@@ -947,9 +950,9 @@ var BrushToolBase = class extends ToolBase {
     }
     if (byteBuffer == null || byteBuffer.byteLength == 0) {
       alert("An error occured.");
-      dataValue = new stateEventPayload(messageTypeCodes.E.b, true);
+      dataValue = new AppEvent(AppMessages.E.b, true);
       dataValue.data = {
-        S: messageTypeCodes.m.Yu,
+        S: AppMessages.m.Yu,
         cS: "Processing ..."
       };
       this.caller.dispatchEvent(dataValue);
@@ -958,19 +961,19 @@ var BrushToolBase = class extends ToolBase {
     const decodedDimensions = encodeOptions.Ua.decode(byteBuffer)[0];
     let targetIndex = new Uint8Array(decodedDimensions.data);
     const canvasState = this.generativeFillCanvasState;
-    const nValue = new layoutRect(0, 0, canvasState.docWidth, canvasState.docHeight);
+    const nValue = new Rect(0, 0, canvasState.docWidth, canvasState.docHeight);
     const scaleFactor = 1;
     this.generativeFillCanvasState = null;
     const upscaleRatio = nValue.width / decodedDimensions.framePixelBounds.width;
     if (upscaleRatio > 1.1) {
-      const bufferValue = TransformTool.TransformTool.renderTransformedBitmap([targetIndex, decodedDimensions.framePixelBounds], new matrixTransform(upscaleRatio, 0, 0, upscaleRatio, 0, 0));
+      const bufferValue = TransformTool.TransformTool.renderTransformedBitmap([targetIndex, decodedDimensions.framePixelBounds], new Matrix2D(upscaleRatio, 0, 0, upscaleRatio, 0, 0));
       targetIndex = bufferValue.buffer;
     }
     addValue = canvasState.layers[canvasState.selectedLayerIndices[0]];
     const useSoLdDocInfo = addValue.layerExtraData.SoLd && canvasState.activeSelection == null;
     const layerIndex = useSoLdDocInfo ? addValue.getActiveMask() : canvasState.activeSelection;
     const bufferState = util.allocatePixelBuffer(nValue.getArea() * 4);
-    util.copyRgbaPixelsInRect(util.convertBufferToBitDepth(canvasState.getCompositeBuffer(), 8), new layoutRect(0, 0, canvasState.docWidth, canvasState.docHeight), bufferState, nValue);
+    util.copyRgbaPixelsInRect(util.convertBufferToBitDepth(canvasState.getCompositeBuffer(), 8), new Rect(0, 0, canvasState.docWidth, canvasState.docHeight), bufferState, nValue);
     const outputMask = util.allocatePixelBuffer(nValue.getArea());
     util.convertColorDepth(util.convertBufferToBitDepth(layerIndex.G, 8), layerIndex.V, outputMask, nValue);
     util.round(outputMask);
@@ -979,24 +982,24 @@ var BrushToolBase = class extends ToolBase {
     for (completeKey = 0; completeKey < lengthValue.length; completeKey++)
       if (outputMask[completeKey] == 0) uint32Buffer[completeKey] = lengthValue[completeKey];
     util.poissonBlender.blendPoissonRegion(targetIndex, outputMask, nValue, null, 500 * (1 + scaleFactor));
-    dataValue = new stateEventPayload(messageTypeCodes.E.b, true);
+    dataValue = new AppEvent(AppMessages.E.b, true);
     dataValue.data = {
-      S: messageTypeCodes.m.Yu,
+      S: AppMessages.m.Yu,
       cS: "Processing ..."
     };
     this.caller.dispatchEvent(dataValue);
     if (useSoLdDocInfo) {
-      dataValue = new stateEventPayload(messageTypeCodes.E.B, true);
+      dataValue = new AppEvent(AppMessages.E.B, true);
       dataValue.U = TransformTool.layersPanelId;
       dataValue.data = {
-        S: paintState.sA,
+        S: Layer.sA,
         n: [targetIndex, nValue],
         afk: this.generativeFillHistoryKey
       };
       this.caller.dispatchEvent(dataValue);
     } else {
-      const layerProperty = new parsedDoc(this.generativeFillHistoryKey);
-      byteBuffer = layerIndex.V.intersectRect(new layoutRect(0, 0, canvasState.docWidth, canvasState.docHeight));
+      const layerProperty = new EditorDocument(this.generativeFillHistoryKey);
+      byteBuffer = layerIndex.V.intersectRect(new Rect(0, 0, canvasState.docWidth, canvasState.docHeight));
       layerProperty.docWidth = byteBuffer.width;
       layerProperty.docHeight = byteBuffer.height;
       layerProperty.docResolutionDpi = canvasState.docResolutionDpi;
@@ -1017,9 +1020,9 @@ var BrushToolBase = class extends ToolBase {
       addValue.layerFlags = 24;
       layerProperty.layers.push(addValue);
       layerProperty.invalidateRenderRegion();
-      dataValue = new stateEventPayload(messageTypeCodes.E.B, true);
+      dataValue = new AppEvent(AppMessages.E.B, true);
       dataValue.data = {
-        S: paintState.x7,
+        S: Layer.x7,
         currentDocument: layerProperty
       };
       dataValue.U = TransformTool.layersPanelId;
@@ -1041,24 +1044,24 @@ var BrushToolBase = class extends ToolBase {
         }
       };
       TransformTool.MoveTool.applyLayerOffsets(canvasState, canvasState.selectedLayerIndices, null, [byteBuffer.x - addValue.boundsRect.x, byteBuffer.y - addValue.boundsRect.y]);
-      addValue.userMask = new paintState.maskChannel();
+      addValue.userMask = new Layer.maskChannel();
       addValue.userMask.color = 0;
       addValue.userMask.V = canvasState.activeSelection.V.clone();
       addValue.userMask.G = canvasState.activeSelection.G.slice(0);
       canvasState.invalidateRenderRegion();
-      dataValue = new stateEventPayload(messageTypeCodes.E.FB, true);
+      dataValue = new AppEvent(AppMessages.E.FB, true);
       dataValue.data = TransformTool.SelectionToolBase.buildSelectAllAction();
       this.caller.dispatchEvent(dataValue);
-      dataValue = new stateEventPayload(messageTypeCodes.E.b);
+      dataValue = new AppEvent(AppMessages.E.b);
       dataValue.data = {
-        S: messageTypeCodes.m.Q3,
-        dm: draggablePanelItem.J_.HH
+        S: AppMessages.m.Q3,
+        dm: PANEL_IDS.HH
       };
       this.caller.dispatchEvent(dataValue);
     }
   }
   fillWithColor(depth, fillColor, alpha, bias, blend, gain, rate, ratio, fillColorValue) {
-    const alphaBuffer = alpha == null ? new layoutRect(0, 0, depth.docWidth, depth.docHeight) : alpha.V;
+    const alphaBuffer = alpha == null ? new Rect(0, 0, depth.docWidth, depth.docHeight) : alpha.V;
     const paintBuffer = util.allocatePixelBuffer(alphaBuffer.getArea() * 4, depth.depth);
     if (depth.depth == 8) util.fillBufferUint32(paintBuffer, rate << 24 | gain << 16 | blend << 8 | bias << 0);
     else {
@@ -1077,14 +1080,14 @@ var BrushToolBase = class extends ToolBase {
     const directionSign = paintBufferValue < 0 ? 1 : buffer.layerEditTargetMode;
     const record = paintBufferValue < 0 ? alpha.docExtraChannels[-1 - paintBufferValue] : directionSign <= 0 ? null : directionSign == 1 ? buffer.getActiveMask() : buffer.getSmartFilterEffectBuffer(alpha).userMask;
     const ignoredValue = directionSign <= 0 ? buffer.boundsRect : record.V;
-    const cursorIndex = flag == null ? new layoutRect(0, 0, alpha.docWidth, alpha.docHeight) : flag.V;
-    let paintState6;
-    if (flag) paintState6 = flag.G;
+    const cursorIndex = flag == null ? new Rect(0, 0, alpha.docWidth, alpha.docHeight) : flag.V;
+    let paintState;
+    if (flag) paintState = flag.G;
     else {
-      paintState6 = util.allocatePixelBuffer(alpha.docWidth * alpha.docHeight, alpha.depth);
-      paintState6.fill(util.maxChannelValueForBitDepth(alpha.depth));
+      paintState = util.allocatePixelBuffer(alpha.docWidth * alpha.docHeight, alpha.depth);
+      paintState.fill(util.maxChannelValueForBitDepth(alpha.depth));
     }
-    if (flag != null) util.multiplyRgbaAlphaByMaskValues(paintState6, localValueAlt);
+    if (flag != null) util.multiplyRgbaAlphaByMaskValues(paintState, localValueAlt);
     const bias = cursorIndex.getArea();
     let fill = util.allocatePixelBuffer(bias * 4, alpha.depth);
     if (directionSign <= 0) util.copyRgbaPixelsInRect(buffer.buffer, buffer.boundsRect, fill, cursorIndex);
@@ -1115,10 +1118,10 @@ var BrushToolBase = class extends ToolBase {
           alternatePaintBuffer = util.allocatePixelBuffer(cursorIndex.getArea(), alpha.depth);
           util.extractInterleavedChannel(fill, alternatePaintBuffer, 3);
         }
-        util.v.blendLayersWithMode(brushInputXOffset, localValueAlt, cursorIndex, fill, cursorIndex, cursorIndex, 1);
+        util.pixelCompositor.blendLayersWithMode(brushInputXOffset, localValueAlt, cursorIndex, fill, cursorIndex, cursorIndex, 1);
         if (buffer.hasLayerStateFlag(0)) util.copyChannelToRgbaBuffer(alternatePaintBuffer, fill, 3);
       } else {
-        util.v.blendLayersWithMode(brushInputXOffset, localValueAlt, cursorIndex, fill, cursorIndex, cursorIndex, 1);
+        util.pixelCompositor.blendLayersWithMode(brushInputXOffset, localValueAlt, cursorIndex, fill, cursorIndex, cursorIndex, 1);
         const historyRedoFlag = util.allocatePixelBuffer(bias, alpha.depth);
         util.convertRgbaBufferToGrayscale(fill, historyRedoFlag);
         fill = historyRedoFlag;
@@ -1127,12 +1130,12 @@ var BrushToolBase = class extends ToolBase {
     }
   }
   handlesToolKey(toolKey) {
-    if (keyCodeHelper.Fr.indexOf(toolKey) != -1) return true;
+    if (KeyboardState.DIGITS.indexOf(toolKey) != -1) return true;
     return false;
   }
   updateToolInputState(appState, eventSink, toolCursorState, timeScale) {
     const brushSettings = this.brushDynamicsState.brush;
-    const altPressed = timeScale.q(keyCodeHelper.gq);
+    const altPressed = timeScale.q(KeyboardState.ALT);
     const capsLockActive = timeScale.aHG();
     const altKeyChanged = altPressed != this.altKeyPressed;
     const capsLockChanged = capsLockActive != this.capsLockActive;
@@ -1140,8 +1143,8 @@ var BrushToolBase = class extends ToolBase {
     this.capsLockActive = capsLockActive;
     const normalizedBrushSettings = TransformTool.BrushToolBase.normalizeBrushSettings(brushSettings, timeScale);
     if (normalizedBrushSettings != null) this.publishBrushOptions(normalizedBrushSettings);
-    if (!timeScale.q(keyCodeHelper.eO) && timeScale.zw() != -1 && this.id != TransformTool.colorReplacementToolId) {
-      const newOpacity = keyCodeHelper.aia(Math.round(this.brushDynamicsState.opacity * 100), timeScale.zw()) / 100;
+    if (!timeScale.q(KeyboardState.CTRL) && timeScale.zw() != -1 && this.id != TransformTool.colorReplacementToolId) {
+      const newOpacity = KeyboardState.aia(Math.round(this.brushDynamicsState.opacity * 100), timeScale.zw()) / 100;
       this.updateBrushOptions({
         opacity: newOpacity
       }, eventSink);
@@ -1163,7 +1166,7 @@ var BrushToolBase = class extends ToolBase {
     if (stampSource.w7.list.length == 0) return;
     const toolCursor = this.id;
     let cursorStyle;
-    if ((toolCursor == TransformTool.cloneStampToolId || toolCursor == TransformTool.healingBrushToolId || toolCursor == TransformTool.paintbrushToolId || toolCursor == TransformTool.pencilToolId) && (inputValue != null && inputValue.q(keyCodeHelper.gq) || this.brushDynamicsState.alt[0])) cursorStyle = "crosshair";
+    if ((toolCursor == TransformTool.cloneStampToolId || toolCursor == TransformTool.healingBrushToolId || toolCursor == TransformTool.paintbrushToolId || toolCursor == TransformTool.pencilToolId) && (inputValue != null && inputValue.q(KeyboardState.ALT) || this.brushDynamicsState.alt[0])) cursorStyle = "crosshair";
     else {
       const ceilOptions = this.brushScale;
       const brushDimensions = this.brushDynamicsState.brush;
@@ -1172,12 +1175,12 @@ var BrushToolBase = class extends ToolBase {
         const sampleOffset = this.getSampleOffset(roundBuffer);
         const rowStrideBytes = this.sourceRegionBuffer;
         const dimensionBox = this.sourceRegionBounds;
-        const stampToolCursor = new layoutRect(dimensionBox.x + sampleOffset.x, dimensionBox.y + sampleOffset.y, dimensionBox.width, dimensionBox.height);
+        const stampToolCursor = new Rect(dimensionBox.x + sampleOffset.x, dimensionBox.y + sampleOffset.y, dimensionBox.width, dimensionBox.height);
         const itemsBuffer = BrushStrokeEngine.computeBrushPressureCurve(brushDimensions, stampSource.w7.brushPipelineSeed, ceilOptions);
         const itemsPixels = itemsBuffer[0];
         const nValue = itemsBuffer[1];
         const ceilTileCount = Math.ceil(nValue.width / ceilOptions);
-        const uValue = new layoutRect(Math.round(roundBuffer.x - ceilTileCount / 2), Math.round(roundBuffer.y - ceilTileCount / 2), ceilTileCount, ceilTileCount);
+        const uValue = new Rect(Math.round(roundBuffer.x - ceilTileCount / 2), Math.round(roundBuffer.y - ceilTileCount / 2), ceilTileCount, ceilTileCount);
         let pixelIndex = util.allocatePixelBuffer(uValue.getArea() * 4);
         let imageBufferCursor;
         let transformedBounds;
@@ -1191,7 +1194,7 @@ var BrushToolBase = class extends ToolBase {
           imageBufferCursor = pixelIndex;
           transformedBounds = uValue;
         } else {
-          const renderValue = new matrixTransform(ceilOptions, 0, 0, ceilOptions, 0, 0);
+          const renderValue = new Matrix2D(ceilOptions, 0, 0, ceilOptions, 0, 0);
           const vValue = TransformTool.TransformTool.renderTransformedBitmap([pixelIndex, uValue], renderValue, true);
           transformedBounds = nValue.clone();
           transformedBounds.x = vValue.V.x;
@@ -1208,7 +1211,7 @@ var BrushToolBase = class extends ToolBase {
         cursorStyle = {
           rE: imageBufferCursor,
           contentRectBounds: transformedBounds,
-          AC: new pointVector(transformedBounds.width / 2, transformedBounds.height / 2)
+          AC: new Point(transformedBounds.width / 2, transformedBounds.height / 2)
         };
       } else {
         cursorStyle = BrushStrokeEngine.buildBrushCursorStamp(brushDimensions, stampSource.w7.brushPipelineSeed, ceilOptions, toolCursor == TransformTool.colorReplacementToolId || toolCursor == TransformTool.backgroundEraserToolId);
@@ -1218,9 +1221,9 @@ var BrushToolBase = class extends ToolBase {
         }
       }
     }
-    const dataValue = new stateEventPayload(messageTypeCodes.E.b, true);
+    const dataValue = new AppEvent(AppMessages.E.b, true);
     dataValue.data = {
-      S: messageTypeCodes.m.xq,
+      S: AppMessages.m.xq,
       W2: cursorStyle
     };
     if (this.caller) this.caller.dispatchEvent(dataValue);
@@ -1228,7 +1231,7 @@ var BrushToolBase = class extends ToolBase {
   enable(appState, timeScale, alpha, blend) {
     this.documentState = alpha;
     this.caller = timeScale;
-    this.publishBrushOptions(util.C(this.brushDynamicsState.brush));
+    this.publishBrushOptions(util.deepClone(this.brushDynamicsState.brush));
     if (appState && appState.A.viewportZoomScale != 0) this.brushScale = appState.A.viewportZoomScale;
     this.capsLockActive = blend.aHG();
     this.publishToolCursor(alpha, blend);
@@ -1264,7 +1267,7 @@ var BrushToolBase = class extends ToolBase {
     const extendResult = resolveActiveLayerValueValue[2];
     this.paintBuffer = resolveActiveLayerValueValue[3];
     this.brushBounds = resolveActiveLayerValueValue[4];
-    const paintRegionBounds = new layoutRect(0, 0, timeScale.docWidth, timeScale.docHeight);
+    const paintRegionBounds = new Rect(0, 0, timeScale.docWidth, timeScale.docHeight);
     const snapshotPaintRegion = paintRegionBounds.unionWith(this.brushBounds);
     if ((this.usesLayerContent() && snapshotPaintRegionValue <= 0 || snapshotPaintRegion.equals(this.brushBounds)) && bits != true) {
       if (reusablePaintBuffer && reusablePaintBuffer.length == this.paintBuffer.length && reusablePaintBuffer.constructor === this.paintBuffer.constructor) {
@@ -1284,7 +1287,7 @@ var BrushToolBase = class extends ToolBase {
     const channelsPair = [primaryChannel, secondaryChannel];
     const captureSourceMode = brushMode != null ? brushMode : this.brushDynamicsState.sfrom;
     if (layerBounds <= 0 && captureSourceMode != 0) {
-      channelsPair[1] = new layoutRect(0, 0, regionSelector.docWidth, regionSelector.docHeight);
+      channelsPair[1] = new Rect(0, 0, regionSelector.docWidth, regionSelector.docHeight);
       channelsPair[0] = regionSelector.getCompositeBuffer(captureSourceMode == 1 && regionSelector.selectedLayerIndices[0] != regionSelector.layers.length - 1 ? regionSelector.selectedLayerIndices[0] : null).slice(0);
     }
     this.sourceRegionBounds = channelsPair[1].clone();
@@ -1292,9 +1295,9 @@ var BrushToolBase = class extends ToolBase {
   }
   pickCanvasColor(pickCanvasColorValue, toolCommandDispatcher, alpha, bits, brushState, shouldUpdateEyedropperColor) {
     let pickCanvasColor;
-    if (brushState.n7 && bits.q(keyCodeHelper.gq) && this.brushNoiseSeed == null) {
+    if (brushState.n7 && bits.q(KeyboardState.ALT) && this.brushNoiseSeed == null) {
       if (shouldUpdateEyedropperColor) this.eyedropperColor = alpha.strokeStepSpacing;
-      pickCanvasColor = new stateEventPayload(messageTypeCodes.E.B, true);
+      pickCanvasColor = new AppEvent(AppMessages.E.B, true);
       pickCanvasColor.U = TransformTool.eyedropperToolId;
       pickCanvasColor.data = {
         S: "pickhere",
@@ -1302,9 +1305,9 @@ var BrushToolBase = class extends ToolBase {
       };
       toolCommandDispatcher.dispatchEvent(pickCanvasColor);
       const renderedEyedropperCursor = TransformTool.EyedropperTool.renderEyedropperCursor(pickCanvasColorValue, false, true, brushState, null, alpha.strokeStepSpacing, this.eyedropperColor, 1);
-      pickCanvasColor = new stateEventPayload(messageTypeCodes.E.b, true);
+      pickCanvasColor = new AppEvent(AppMessages.E.b, true);
       pickCanvasColor.data = {
-        S: messageTypeCodes.m.xq,
+        S: AppMessages.m.xq,
         W2: renderedEyedropperCursor
       };
       toolCommandDispatcher.dispatchEvent(pickCanvasColor);
@@ -1319,7 +1322,7 @@ var BrushToolBase = class extends ToolBase {
     }
     if (this.id != TransformTool.quickSelectToolId && this.brushFlowValue) return;
     this.snapshotPaintRegion(depth);
-    const paintStrokeValue = new layoutRect(0, 0, depth.docWidth, depth.docHeight);
+    const paintStrokeValue = new Rect(0, 0, depth.docWidth, depth.docHeight);
     let compositePaintColor = null;
     if (orientationKey != null) {
       const record = depth.selectedExtraChannelIndices.length != 0 ? -1 - depth.selectedExtraChannelIndices[0] : depth.selectedLayerIndices[0];
@@ -1359,7 +1362,7 @@ var BrushToolBase = class extends ToolBase {
       this.brushFlowValue.setBrushSourceAndAlpha(dYAccumulator.brush, dYAccumulator.qsmode == 2 ? 0 : 16777215);
     }
     const startPoint = depth.A.canvasToDocumentPoint(pointerInputPoint.x, pointerInputPoint.y);
-    if (blend.q(keyCodeHelper.fr) && this.lastStrokePoint) {
+    if (blend.q(KeyboardState.SHIFT) && this.lastStrokePoint) {
       const bias = this.lastStrokePoint;
       this.brushFlowValue.moveTo(bias.x, bias.y, pointerInputPoint.ZG);
       this.brushFlowValue.lineTo(1e-3 * bias.x + 0.999 * startPoint.x, 1e-3 * bias.y + 0.999 * startPoint.y, pointerInputPoint.ZG);
@@ -1388,7 +1391,7 @@ var BrushToolBase = class extends ToolBase {
       const bias = 11;
       sampleBias = appState.A.documentToViewportPoint(continuePaintStrokeLocation.x - sampleBias.x, continuePaintStrokeLocation.y - sampleBias.y);
       const stampSizeHalf = bias >>> 1;
-      const sampleIndex = new layoutRect(Math.round(sampleBias.x) - stampSizeHalf, Math.round(sampleBias.y) - stampSizeHalf, bias, bias);
+      const sampleIndex = new Rect(Math.round(sampleBias.x) - stampSizeHalf, Math.round(sampleBias.y) - stampSizeHalf, bias, bias);
       const stampPixels = util.allocatePixelBuffer(sampleIndex.getArea() * 4);
       for (let item = 0; item < bias; item++) stampPixels[(item * bias + stampSizeHalf) * 4 + 3] = stampPixels[(bias * stampSizeHalf + item) * 4 + 3] = 255;
       appState.docOverlayState.WY = [
@@ -1447,7 +1450,7 @@ var BrushToolBase = class extends ToolBase {
     if (this.id == TransformTool.quickSelectToolId) {
       const previousBlendState = blend.activeSelection;
       blend.activeSelection = this.savedBlendState;
-      const selectionChangeCommand = new stateEventPayload(messageTypeCodes.E.B, true);
+      const selectionChangeCommand = new AppEvent(AppMessages.E.B, true);
       selectionChangeCommand.data = {
         S: "setsel",
         FS: this.name,
@@ -1467,9 +1470,9 @@ var BrushToolBase = class extends ToolBase {
   }
   updateBrushOptions(entries, brushOptionsReceiver) {
     for (const entryKey in entries) this.brushDynamicsState[entryKey] = entries[entryKey];
-    const brushOptionsValue = new stateEventPayload(messageTypeCodes.E.b, true);
+    const brushOptionsValue = new AppEvent(AppMessages.E.b, true);
     brushOptionsValue.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       OH: entries
     };
@@ -1598,7 +1601,7 @@ var BrushToolBase = class extends ToolBase {
         const copyPaintChunkBuffer = util.allocatePixelBuffer(heightBuffer.getArea(), depth.depth);
         util.convertColorDepth(depth.activeSelection.G, depth.activeSelection.V, copyPaintChunkBuffer, heightBuffer);
         util.copyRgbaPixelsInRect(entries, alphaValue, blend, heightBuffer);
-        util.v.compositePixelsWithMask(brushSampleIndex, brushInputBuffer, blend, heightBuffer, copyPaintChunkBuffer, heightBuffer, 0, heightBuffer, 1, false);
+        util.pixelCompositor.compositePixelsWithMask(brushSampleIndex, brushInputBuffer, blend, heightBuffer, copyPaintChunkBuffer, heightBuffer, 0, heightBuffer, 1, false);
       } else {
         util.copyRgbaPixelsInRect(brushSampleIndex, brushInputBuffer, blend, heightBuffer);
         util.multiplyAlphaChannelByMaskInRect(depth.activeSelection.G, depth.activeSelection.V, blend, heightBuffer);
@@ -1609,7 +1612,7 @@ var BrushToolBase = class extends ToolBase {
     function ratio(frameRect, regionRect) {
       const maxValue = Math.max(regionRect.x, Math.min(regionRect.x + regionRect.width - 1, frameRect.x));
       const maxY = Math.max(regionRect.y, Math.min(regionRect.y + regionRect.height - 1, frameRect.y));
-      return new pointVector(maxValue, maxY);
+      return new Point(maxValue, maxY);
     }
     if (bits == "idraw" || bits == "ierase") {
       if (this.selectionColorBuffer == null) this.selectionColorBuffer = util.allocatePixelBuffer(this.brushBounds.getArea());
@@ -1619,20 +1622,20 @@ var BrushToolBase = class extends ToolBase {
       const neighborIndices = selectionPaintChunkBuffer == 0 ? renderItemsValue : this.selectionSamplePoint;
       const dodgeBurnPaintChunkBuffer = neighborIndices.x;
       const dodgeBurnBasisValue = neighborIndices.y;
-      let item = TransformTool.MagicWandTool.sampleSelectionColors(this.paintBuffer, this.brushBounds, [neighborIndices, new pointVector(dodgeBurnPaintChunkBuffer - 2, dodgeBurnBasisValue), new pointVector(dodgeBurnPaintChunkBuffer + 2, dodgeBurnBasisValue), new pointVector(dodgeBurnPaintChunkBuffer, dodgeBurnBasisValue - 2), new pointVector(dodgeBurnPaintChunkBuffer, dodgeBurnBasisValue + 2)]);
+      let item = TransformTool.MagicWandTool.sampleSelectionColors(this.paintBuffer, this.brushBounds, [neighborIndices, new Point(dodgeBurnPaintChunkBuffer - 2, dodgeBurnBasisValue), new Point(dodgeBurnPaintChunkBuffer + 2, dodgeBurnBasisValue), new Point(dodgeBurnPaintChunkBuffer, dodgeBurnBasisValue - 2), new Point(dodgeBurnPaintChunkBuffer, dodgeBurnBasisValue + 2)]);
       if (selectionPaintChunkBuffer == 2) item = [
         [paintChunkYRange >>> 16 & 255, paintChunkYRange >>> 8 & 255, paintChunkYRange >>> 0 & 255, 255]
       ];
       const healFloodMask = TransformTool.MagicWandTool.floodFillSelection(entries, alphaValue, renderItemsValue, item, sfrom.wconf);
       const selectionResultCount = util.allocatePixelBuffer(alphaValue.getArea());
       util.convertColorDepth(this.selectionColorBuffer, this.brushBounds, selectionResultCount, alphaValue);
-      util.Bp.unionChannelValues(healFloodMask, selectionResultCount, selectionResultCount);
+      util.maskCombiner.unionChannelValues(healFloodMask, selectionResultCount, selectionResultCount);
       util.convertColorDepth(selectionResultCount, alphaValue, this.selectionColorBuffer, this.brushBounds);
       util.multiplyAlphaChannelByMaskInRect(selectionResultCount, alphaValue, brushSampleIndex, brushInputBuffer);
       bits = bits.slice(1);
     }
     if (bits == "erase" && (TransformTool.W1.packForegroundColorRgb(depth) != 16777215 || slope)) bits = "draw";
-    if (bits == "draw") util.v.blendLayersWithMode(sfrom.bmode, brushSampleIndex, brushInputBuffer, entries, alphaValue, alphaValue, sfrom.opacity);
+    if (bits == "draw") util.pixelCompositor.blendLayersWithMode(sfrom.bmode, brushSampleIndex, brushInputBuffer, entries, alphaValue, alphaValue, sfrom.opacity);
     else if (bits == "erase") {
       let opacity = sfrom.opacity;
       if (this.id == TransformTool.backgroundEraserToolId) opacity = 1;
@@ -1646,7 +1649,7 @@ var BrushToolBase = class extends ToolBase {
         util.multiplyAlphaChannelByMaskInRect(eraseMaskValueBuffer, alphaValue, entries, alphaValue);
       } else {
         util.fillBufferRgbChannels(erasePaintChunkBuffer, 0, 0, 0);
-        util.v.blendLayersWithMode("norm", erasePaintChunkBuffer, alphaValue, entries, alphaValue, alphaValue, opacity);
+        util.pixelCompositor.blendLayersWithMode("norm", erasePaintChunkBuffer, alphaValue, entries, alphaValue, alphaValue, opacity);
       }
     } else if (bits == "clone" || bits == "heal") {
       const getSamplePointValue = this.getSamplePoint();
@@ -1667,7 +1670,7 @@ var BrushToolBase = class extends ToolBase {
       } else TransformTool.BrushToolBase.compositeWithColor(this.sourceRegionBuffer, offset, slope.color, fill, compositePaintChunkBuffer);
       if (bits == "clone") {
         util.copyChannelToRgbaBuffer(items, fill, 3);
-        util.v.blendLayersWithMode(sfrom.bmode, fill, compositePaintChunkBuffer, entries, alphaValue, alphaValue, sfrom.opacity);
+        util.pixelCompositor.blendLayersWithMode(sfrom.bmode, fill, compositePaintChunkBuffer, entries, alphaValue, alphaValue, sfrom.opacity);
       }
       if (bits == "heal") {
         const healedItemsBuffer = items.slice(0);
@@ -1675,11 +1678,11 @@ var BrushToolBase = class extends ToolBase {
         const xCoordinateBuffer = util.allocatePixelBuffer(compositePaintChunkBuffer.getArea() * 4, depth.depth);
         if (slope == null) util.copyRgbaPixelsInRect(this.paintBuffer, this.brushBounds, xCoordinateBuffer, compositePaintChunkBuffer);
         else TransformTool.BrushToolBase.compositeWithColor(this.paintBuffer, this.brushBounds, slope.color, xCoordinateBuffer, compositePaintChunkBuffer);
-        util.v.compositePixelsWithMask(fill, compositePaintChunkBuffer, xCoordinateBuffer, compositePaintChunkBuffer, healedItemsBuffer, compositePaintChunkBuffer, 0, compositePaintChunkBuffer, 1, false);
+        util.pixelCompositor.compositePixelsWithMask(fill, compositePaintChunkBuffer, xCoordinateBuffer, compositePaintChunkBuffer, healedItemsBuffer, compositePaintChunkBuffer, 0, compositePaintChunkBuffer, 1, false);
         const cyan = util.convertBufferToBitDepth(xCoordinateBuffer, 8);
         util.poissonBlender.blendPoissonRegion(cyan, healedItemsBuffer, compositePaintChunkBuffer);
         util.convertBufferToBitDepth(cyan, depth.depth, xCoordinateBuffer);
-        util.v.compositePixelsWithMask(xCoordinateBuffer, compositePaintChunkBuffer, entries, alphaValue, items, compositePaintChunkBuffer, 0, alphaValue, 1, false);
+        util.pixelCompositor.compositePixelsWithMask(xCoordinateBuffer, compositePaintChunkBuffer, entries, alphaValue, items, compositePaintChunkBuffer, 0, alphaValue, 1, false);
       }
     } else if (bits == "dodge" || bits == "burn") {
       const hueAdjustPaintChunkBuffer = alphaValue.getArea() * 4;
@@ -1733,7 +1736,7 @@ var BrushToolBase = class extends ToolBase {
       });
       const hueRedeEyePaintChunkValue = adjustmentTypeDefinitions.buildAdjustmentEffect("hue2", hueSpongePaintChunkBuffer);
       adjustmentTypeDefinitions.applyToBuffer(hueRedeEyePaintChunkValue, fill, fill, alphaValue);
-      util.v.compositePixelsWithMask(fill, alphaValue, entries, alphaValue, items, alphaValue, 0, alphaValue, 1, false);
+      util.pixelCompositor.compositePixelsWithMask(fill, alphaValue, entries, alphaValue, items, alphaValue, 0, alphaValue, 1, false);
     } else if (bits == "copy") util.copyRgbaPixelsInRect(brushSampleIndex, brushInputBuffer, entries, alphaValue);
     else if (bits == "sheal") {
       fill = util.allocatePixelBuffer(alphaValue.getArea() * 4, depth.depth);
@@ -1762,14 +1765,14 @@ var BrushToolBase = class extends ToolBase {
         }
       }
       const tint = util.convertBufferToBitDepth(fill, 8);
-      const finalPaintChunkBuffer = util.vK.blendPoissonRegion(util.convertBufferToBitDepth(lime, 8), renderPaintChunk, util.convertBufferToBitDepth(items, 8), tint, alphaValue);
+      const finalPaintChunkBuffer = util.patchInpainter.blendPoissonRegion(util.convertBufferToBitDepth(lime, 8), renderPaintChunk, util.convertBufferToBitDepth(items, 8), tint, alphaValue);
       util.convertBufferToBitDepth(tint, depth.depth, fill);
       if (finalPaintChunkBuffer != 0) util.copyRgbaPixelsInRect(lime, renderPaintChunk, fill, alphaValue);
       if (sfrom.sfrom == 0) util.copyRgbaPixelsInRect(fill, alphaValue, entries, alphaValue);
       else {
         util.copyRgbaPixelsInRect(this.paintBuffer, this.brushBounds, entries, alphaValue);
         util.copyChannelToRgbaBuffer(items, fill, 3);
-        util.v.blendLayersWithMode("norm", fill, alphaValue, entries, alphaValue, alphaValue, 1);
+        util.pixelCompositor.blendLayersWithMode("norm", fill, alphaValue, entries, alphaValue, alphaValue, 1);
       }
     } else if (bits == "qselect") {
       const value = this.brushBounds;
@@ -1810,7 +1813,7 @@ var SampledBrushToolBase = class extends BrushToolBase {
   beginToolGesture(appState, brushOptions, pressure, inputState, pointerPosition) {
     const alt = this.brushDynamicsState;
     const record = alt.alt[0];
-    if (inputState.q(keyCodeHelper.gq) || inputState.q(keyCodeHelper.oT) || record) {
+    if (inputState.q(KeyboardState.ALT) || inputState.q(KeyboardState.oT) || record) {
       this.sourceSamplePoint = appState.A.canvasToDocumentPoint(pointerPosition.x, pointerPosition.y);
       this.sampleOffset = null;
       if (record) this.updateBrushOptions({
@@ -1832,7 +1835,7 @@ var SampledBrushToolBase = class extends BrushToolBase {
   }
   getSampleOffset(pointerEvent) {
     let sampleOffset = this.sampleOffset;
-    if (sampleOffset == null || !this.brushDynamicsState.algnd) sampleOffset = new pointVector(Math.round(pointerEvent.x - this.sourceSamplePoint.x), Math.round(pointerEvent.y - this.sourceSamplePoint.y));
+    if (sampleOffset == null || !this.brushDynamicsState.algnd) sampleOffset = new Point(Math.round(pointerEvent.x - this.sourceSamplePoint.x), Math.round(pointerEvent.y - this.sourceSamplePoint.y));
     return sampleOffset;
   }
   updateToolGesture(brushScale, brushPressure, gesturePoint, cursorState, strokeState) {
@@ -2107,14 +2110,14 @@ var SelectionToolBase = class extends ToolBase {
     };
   }
   static updateSelectionActionState(actionDispatcher, selectionState) {
-    const data = new stateEventPayload(messageTypeCodes.E.b, true);
+    const data = new AppEvent(AppMessages.E.b, true);
     data.data = {
-      S: messageTypeCodes.m.Am,
+      S: AppMessages.m.Am,
       GJ: toolIdentifiers.m1
     };
     if (!selectionState.j2) actionDispatcher.dispatchEvent(data);
     data.data = {
-      S: messageTypeCodes.m.Am,
+      S: AppMessages.m.Am,
       GJ: toolIdentifiers.KN
     };
     if (!selectionState.ra.showSelectionEdges) actionDispatcher.dispatchEvent(data);
@@ -2147,7 +2150,7 @@ var SelectionToolBase = class extends ToolBase {
         let flag = null;
         if (entries[addr * alphaValue + pixel] > 200) continue;
         while (blend < 120) {
-          const maskSum = TransformTool.MagicWandTool.floodFillSelection(tryRemoveBackgroundSelectionValue, alpha, new pointVector(pixel, addr), null, [blend, true, true]);
+          const maskSum = TransformTool.MagicWandTool.floodFillSelection(tryRemoveBackgroundSelectionValue, alpha, new Point(pixel, addr), null, [blend, true, true]);
           let mask = 0;
           for (item = 0; item < maskSum.length; item++) mask += maskSum[item];
           const bias = blend < 50 ? 1.015 : 1.004;
@@ -2169,11 +2172,11 @@ var SelectionToolBase = class extends ToolBase {
     alert("Cloud AI background removal is disabled in the offline build.");
   }
   static commitSelectionResult(selectionCanvas, selectionResult, cyan, selectionValue, selectionMode, alpha) {
-    const selectionResultValue = new stateEventPayload(messageTypeCodes.E.B, true);
+    const selectionResultValue = new AppEvent(AppMessages.E.B, true);
     if (selectionMode == 1) {
       selectionResultValue.U = TransformTool.layersPanelId;
       selectionResultValue.data = {
-        S: paintState.n9,
+        S: Layer.n9,
         Gn: alpha,
         a7v: true,
         symmetryAngleCount: "HdAl"
@@ -2207,7 +2210,7 @@ var SelectionToolBase = class extends ToolBase {
   }
   static buildChannelSelectionFromChannel(alpha, bits) {
     let channelSelection;
-    const channelSelectionBuffer = new layoutRect(0, 0, alpha.docWidth, alpha.docHeight);
+    const channelSelectionBuffer = new Rect(0, 0, alpha.docWidth, alpha.docHeight);
     if (-5 < bits && bits < 0) {
       const channelIndex = -bits - 1;
       const channelSelectionState = alpha.getCompositeBuffer();
@@ -2290,7 +2293,7 @@ var SelectionToolBase = class extends ToolBase {
     util.invertTransformOrBuffer(expandedSelection);
     if (outlineWidth != 0) util.style.stroke(expandedSelection, originalSelection, result.V, outlineWidth);
     else util.copyBufferElements(expandedSelection, originalSelection);
-    util.Bp.Ky(result.G, originalSelection, result.G);
+    util.maskCombiner.Ky(result.G, originalSelection, result.G);
     result.G = util.convertBufferToBitDepth(result.G, selectionMaskValue);
     return result;
   }
@@ -2298,7 +2301,7 @@ var SelectionToolBase = class extends ToolBase {
     let item;
     let colorRangeSelection;
     let scale;
-    let frame = new layoutRect(0, 0, depth.docWidth, depth.docHeight);
+    let frame = new Rect(0, 0, depth.docWidth, depth.docHeight);
     let entries = depth.getCompositeBuffer();
     if (depth.activeSelection) {
       const thresholdH = depth.activeSelection.V.intersectRect(frame);
@@ -2356,8 +2359,8 @@ var SelectionToolBase = class extends ToolBase {
       anta: true,
       sall: false
     };
-    this.selectionStartPoint = this.selectionStartPoint = new pointVector(-1, -1);
-    this.selectionEndPoint = this.selectionGestureEndPoint = new pointVector(-1, -1);
+    this.selectionStartPoint = this.selectionStartPoint = new Point(-1, -1);
+    this.selectionEndPoint = this.selectionGestureEndPoint = new Point(-1, -1);
     this.selectionCursor = this.selectionCursor = "default";
     this.selectionActionContext = null;
     this.toolState = this.toolState = null;
@@ -2397,9 +2400,9 @@ var SelectionToolBase = class extends ToolBase {
     this.persistSelectionOptions(alpha);
   }
   persistSelectionOptions(persistSelectionOptionsValue) {
-    const persistSelectionOptions = new stateEventPayload(messageTypeCodes.E.b, true);
+    const persistSelectionOptions = new AppEvent(AppMessages.E.b, true);
     persistSelectionOptions.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       dY: this.selectionOptions
     };
@@ -2433,7 +2436,7 @@ var SelectionToolBase = class extends ToolBase {
     const actionMode = actionSpec.S;
     let selection;
     let historyCode;
-    const canvasBounds = new layoutRect(0, 0, entry.docWidth, entry.docHeight);
+    const canvasBounds = new Rect(0, 0, entry.docWidth, entry.docHeight);
     result = false;
     let state;
     let localValue;
@@ -2547,7 +2550,7 @@ var SelectionToolBase = class extends ToolBase {
         if (modifyOptions.Tlrn) wandConfig[0] = modifyOptions.Tlrn.v;
         wandConfig[2] = subAction == "grow";
         const targetLayer = entry.getCompositeBuffer();
-        fullBounds = new layoutRect(0, 0, entry.docWidth, entry.docHeight);
+        fullBounds = new Rect(0, 0, entry.docWidth, entry.docHeight);
         const selectionBounds = entry.activeSelection.V;
         const sampleStep = Math.max(1, Math.round(Math.sqrt(selectionBounds.getArea()) / 10));
         const wandMask = util.allocatePixelBuffer(fullBounds.getArea());
@@ -2556,11 +2559,11 @@ var SelectionToolBase = class extends ToolBase {
         for (rowIndex = 0; rowIndex < selectionBounds.height; rowIndex += sampleStep)
           for (colIndex = (selectionBounds.getArea() + rowIndex) % sampleStep; colIndex < selectionBounds.width; colIndex += sampleStep)
             if (entry.activeSelection.G[rowIndex * selectionBounds.width + colIndex] == 255) {
-              seedPoint = new pointVector(selectionBounds.x + colIndex, selectionBounds.y + rowIndex);
+              seedPoint = new Point(selectionBounds.x + colIndex, selectionBounds.y + rowIndex);
               seedPoints.push(seedPoint);
-              if (wandConfig[2]) util.Bp.unionChannelValues(TransformTool.MagicWandTool.floodFillSelection(targetLayer, fullBounds, seedPoint, null, wandConfig), wandMask, wandMask);
+              if (wandConfig[2]) util.maskCombiner.unionChannelValues(TransformTool.MagicWandTool.floodFillSelection(targetLayer, fullBounds, seedPoint, null, wandConfig), wandMask, wandMask);
             }
-        if (!wandConfig[2]) util.Bp.unionChannelValues(TransformTool.MagicWandTool.floodFillSelection(targetLayer, fullBounds, seedPoint, TransformTool.MagicWandTool.sampleSelectionColors(targetLayer, fullBounds, seedPoints), wandConfig), wandMask, wandMask);
+        if (!wandConfig[2]) util.maskCombiner.unionChannelValues(TransformTool.MagicWandTool.floodFillSelection(targetLayer, fullBounds, seedPoint, TransformTool.MagicWandTool.sampleSelectionColors(targetLayer, fullBounds, seedPoints), wandConfig), wandMask, wandMask);
         selection = {
           G: wandMask,
           V: fullBounds
@@ -2569,7 +2572,7 @@ var SelectionToolBase = class extends ToolBase {
         console.log(modifyOptions);
       } else {
         let pathValue = function(source) {
-          return util.R.roundRectToIntegerBounds(util.Lq.getBoundsRect(source, entry.docWidth, entry.docHeight), true);
+          return util.vectorPathOps.roundRectToIntegerBounds(util.liveShapeOps.getBoundsRect(source, entry.docWidth, entry.docHeight), true);
         }, result2 = function(points) {
           const coords = points[0].arr;
           const arr = points[1].arr;
@@ -2582,7 +2585,7 @@ var SelectionToolBase = class extends ToolBase {
             id.p.push(coords[index2], arr[index2]);
           }
           id.I.push("Z");
-          if (points[0].uID == "#Prc") util.R.t(id.p, new matrixTransform(entry.docWidth / 100, 0, 0, entry.docHeight / 100, 0, 0), id.p);
+          if (points[0].uID == "#Prc") util.vectorPathOps.t(id.p, new Matrix2D(entry.docWidth / 100, 0, 0, entry.docHeight / 100, 0, 0), id.p);
           return id;
         };
         const fallbackSource = modifyOptions.null.v;
@@ -2641,7 +2644,7 @@ var SelectionToolBase = class extends ToolBase {
           selection = this.buildSelectionPath(result2(entries.Pts.v.arr), entry.depth);
           historyCode = [10, 9];
         } else if (entries && entries.classID == "Pnt") {
-          selection = TransformTool.MagicWandTool.buildMagicWandSelection(entry, new pointVector(entries.Hrzn.v.val, entries.Vrtc.v.val), [modifyOptions.Tlrn.v, antialias, modifyOptions.Cntg == null || modifyOptions.Cntg.v], modifyOptions.Mrgd ? modifyOptions.Mrgd.v : false);
+          selection = TransformTool.MagicWandTool.buildMagicWandSelection(entry, new Point(entries.Hrzn.v.val, entries.Vrtc.v.val), [modifyOptions.Tlrn.v, antialias, modifyOptions.Cntg == null || modifyOptions.Cntg.v], modifyOptions.Mrgd ? modifyOptions.Mrgd.v : false);
           historyCode = [10, 12];
         } else if (entries && entries.Ordn == "None") {
           selection = null;
@@ -2703,7 +2706,7 @@ var SelectionToolBase = class extends ToolBase {
         if (selection) {
           if (!antialias) util.round(selection.G);
           if (modifyOptions.Fthr) selection = TransformTool.SelectionToolBase.modifySelectionMask(selection, modifyOptions.Fthr.v.val, false);
-          if (subAction != "set" && entry.activeSelection != null) selection = util.Bp.combineMasks(selection, entry.activeSelection, combineMode);
+          if (subAction != "set" && entry.activeSelection != null) selection = util.maskCombiner.combineMasks(selection, entry.activeSelection, combineMode);
         }
       }
       if (subAction == "expand" || subAction == "contract") {
@@ -2719,7 +2722,7 @@ var SelectionToolBase = class extends ToolBase {
     if (actionMode == "qmask") {
       result = true;
       const bits = entry.getQuickMaskChannel();
-      fullBounds = new layoutRect(0, 0, entry.docWidth, entry.docHeight);
+      fullBounds = new Rect(0, 0, entry.docWidth, entry.docHeight);
       if (bits) {
         window.appLocalStorage.setItem("__qmc", util.packRgbObjectToInt24(bits.layerHighlightColor));
         selection = bits.V.equals(fullBounds) && util.allElementsEqual(bits.G, 255) ? null : {
@@ -2731,7 +2734,7 @@ var SelectionToolBase = class extends ToolBase {
       } else {
         const quickMaskStorageValue = window.appLocalStorage.getItem("__qmc");
         selection = null;
-        localValue = new paintState.maskChannel();
+        localValue = new Layer.maskChannel();
         localValue.color = 0;
         localValue.name = "Quick Mask";
         localValue.isChannelVisible = true;
@@ -2771,7 +2774,7 @@ var SelectionToolBase = class extends ToolBase {
             record = entry.root.getNodeByLayerIndex(word);
             selection = {
               G: util.allocatePixelBuffer(0),
-              V: new layoutRect()
+              V: new Rect()
             };
             for (index = 0; index < record.children.length; index++) {
               const buffer = record.children[index].z;
@@ -2783,7 +2786,7 @@ var SelectionToolBase = class extends ToolBase {
                 V: buffer.boundsRect.clone()
               };
               if (index == 0) selection = selectionRegion;
-              else selection = util.Bp.combineMasks(selection, selectionRegion, 1);
+              else selection = util.maskCombiner.combineMasks(selection, selectionRegion, 1);
             }
             if (selection.V.isEmpty()) return;
           } else {
@@ -2840,7 +2843,7 @@ var SelectionToolBase = class extends ToolBase {
         if (word == null) word = TransformTool.SelectionToolBase.resolveChannelIndex(entry);
         selection = TransformTool.SelectionToolBase.buildChannelSelectionFromChannel(entry, word);
       }
-      if (combineMode != 0 && entry.activeSelection) selection = util.Bp.combineMasks(selection, entry.activeSelection, combineMode);
+      if (combineMode != 0 && entry.activeSelection) selection = util.maskCombiner.combineMasks(selection, entry.activeSelection, combineMode);
       historyCode = [14, 11];
     }
     if (actionMode == "bgrm") {
@@ -2870,14 +2873,14 @@ var SelectionToolBase = class extends ToolBase {
     return this.selectionTransformActive || selectionCandidate.n7 && this.id != TransformTool.lassoToolId;
   }
   handleSelectionAction(selectionTool, selectionInput, alpha) {
-    const data = new stateEventPayload(selectionInput, true);
+    const data = new AppEvent(selectionInput, true);
     data.data = alpha;
     selectionTool.dispatchEvent(data);
   }
   configureSelectionGesture(selectionToolBase, gestureSettings) {
-    const selectionGesture = new stateEventPayload(messageTypeCodes.E.b, true);
+    const selectionGesture = new AppEvent(AppMessages.E.b, true);
     selectionGesture.data = {
-      S: messageTypeCodes.m.xq,
+      S: AppMessages.m.xq,
       W2: gestureSettings
     };
     selectionToolBase.dispatchEvent(selectionGesture);
@@ -2895,7 +2898,7 @@ var SelectionToolBase = class extends ToolBase {
     const entries = TransformTool.ShapeToolBase.constrainShapePoints(selectionBounds, selectionEndBounds, shapeConstraint, true, this.selectionOptions.cstr);
     const selectionBoundsValue = entries[0].x;
     const selectionStartY = entries[0].y;
-    const record = new layoutRect(selectionBoundsValue, selectionStartY, entries[1].x - selectionBoundsValue, entries[1].y - selectionStartY);
+    const record = new Rect(selectionBoundsValue, selectionStartY, entries[1].x - selectionBoundsValue, entries[1].y - selectionStartY);
     if (clampToCanvas) {
       record.x = Math.max(record.x, 0);
       record.y = Math.max(record.y, 0);
@@ -2917,11 +2920,11 @@ var SelectionToolBase = class extends ToolBase {
       return;
     }
     this.beginSelectionGesture(appState, keyboardState, gestureInputEvent, cursorPoint);
-    appState.A.selectionPreviewRect = new layoutRect();
+    appState.A.selectionPreviewRect = new Rect();
   }
   updateSelectionState(timeScale, source, alpha) {
-    const bits = alpha.q(keyCodeHelper.fr);
-    const flag = alpha.q(keyCodeHelper.gq);
+    const bits = alpha.q(KeyboardState.SHIFT);
+    const flag = alpha.q(KeyboardState.ALT);
     if (timeScale.activeSelection && !bits && !flag && this.selectionOptions.binop == 0) return util.hitTestAtPoint(source, timeScale.activeSelection.G, timeScale.activeSelection.V);
     return false;
   }
@@ -2930,12 +2933,12 @@ var SelectionToolBase = class extends ToolBase {
     this.toolState = this.toolState = timeScale;
     if (this.selectionModeActive) return;
     const blend = appState.A.canvasToDocumentPoint(pointerPosition.x, pointerPosition.y);
-    if (pointVector.euclideanDistance(this.selectionStartPoint, blend) * appState.A.viewportZoomScale > 5) {
+    if (Point.euclideanDistance(this.selectionStartPoint, blend) * appState.A.viewportZoomScale > 5) {
       this.selectionEnabled = this.selectionEnabled = true;
       this.selectionInputState.onGestureMove();
     }
-    if (gestureInput.q(keyCodeHelper.CO)) {
-      if (this.selectionDragOffset == null) this.selectionDragOffset = new pointVector(blend.x - this.selectionStartPoint.x, blend.y - this.selectionStartPoint.y);
+    if (gestureInput.q(KeyboardState.SPACE)) {
+      if (this.selectionDragOffset == null) this.selectionDragOffset = new Point(blend.x - this.selectionStartPoint.x, blend.y - this.selectionStartPoint.y);
       this.selectionStartPoint.x = blend.x - this.selectionDragOffset.x;
       this.selectionStartPoint.y = blend.y - this.selectionDragOffset.y;
     } else this.selectionDragOffset = null;
@@ -2974,7 +2977,7 @@ var SelectionToolBase = class extends ToolBase {
         appState.viewportRepaintNeeded = true;
       }
       if (this.selectionEndPoint.equals(this.selectionStartPoint) && this.getSelectionOperation() == 0) {
-        this.handleSelectionAction(timeScale, messageTypeCodes.E.FB, TransformTool.SelectionToolBase.buildSelectAllAction());
+        this.handleSelectionAction(timeScale, AppMessages.E.FB, TransformTool.SelectionToolBase.buildSelectAllAction());
         return;
       }
       this.prepareSelectionAction(appState, this.selectionTransformOrigin, appState.activeSelection.V.clone());
@@ -3003,9 +3006,9 @@ var SelectionToolBase = class extends ToolBase {
     this.selectionModeActive = true;
   }
   restoreSelectionState(namespace, selectionStateStore, selectionDescriptor, ignoredInput, modeChannel) {
-    const restoredSelectionState = new stateEventPayload(messageTypeCodes.E.b, true);
+    const restoredSelectionState = new AppEvent(AppMessages.E.b, true);
     restoredSelectionState.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       mo: modeChannel,
       historyToolNamespace: namespace,
@@ -3028,9 +3031,9 @@ var SelectionToolBase = class extends ToolBase {
     this.commitSelectionOperation(selectionOperation);
   }
   commitSelectionOperation(selectionOperationReceiver) {
-    const selectionOperation = new stateEventPayload(messageTypeCodes.E.b, true);
+    const selectionOperation = new AppEvent(AppMessages.E.b, true);
     selectionOperation.data = {
-      S: messageTypeCodes.m.U8,
+      S: AppMessages.m.U8,
       U: this.id,
       Z8: this.getSelectionOperation()
     };
@@ -3057,7 +3060,7 @@ var SelectionToolBase = class extends ToolBase {
       };
       if (selectionOperation != 0 && selectionOperation != 4) getSelectionValue.v3 = ["", "addTo", "subtractFrom", "interfaceWhite", ""][selectionOperation];
     }
-    this.handleSelectionAction(this.selectionActionContext, messageTypeCodes.E.FB, getSelectionValue);
+    this.handleSelectionAction(this.selectionActionContext, AppMessages.E.FB, getSelectionValue);
     this.selectionStartPoint.setCoords(-1, -1);
     this.selectionEndPoint.setCoords(-1, -1);
   }
@@ -3123,7 +3126,7 @@ var SelectionToolBase = class extends ToolBase {
     for (const propertyName in alpha.dY) this.selectionOptions[propertyName] = alpha.dY[propertyName];
   }
   buildSelectionPath(selectionPath, selectionMaskBitDepth) {
-    const selectionBounds = util.R.computeRoundedBoundsFromCoordinates(selectionPath.p);
+    const selectionBounds = util.vectorPathOps.computeRoundedBoundsFromCoordinates(selectionPath.p);
     if (selectionBounds.isEmpty()) return null;
     const selectionPathValue = util.getPooledCanvas2dContext(selectionBounds.width, selectionBounds.height);
     selectionPathValue.save();
@@ -3151,19 +3154,19 @@ SelectionToolBase.selectionBrushState = {
 };
 
 // src/tools/brush-tools.ts
-import { keyCodeHelper as keyCodeHelper2 } from "./core.js";
-import { layoutRect as layoutRect2 } from "./core.js";
-import { pointVector as pointVector2 } from "./core.js";
+import { KeyboardState as KeyboardState2 } from "./core.js";
+import { Rect as Rect2 } from "./core.js";
+import { Point as Point2 } from "./core.js";
 import { BrushStrokeEngine as BrushStrokeEngine2 } from "./engine.js";
 import { util as util2 } from "./engine.js";
-import { messageTypeCodes as messageTypeCodes2, stateEventPayload as stateEventPayload2 } from "./ui.js";
+import { AppMessages as AppMessages2, AppEvent as AppEvent2 } from "./core.js";
 var BlurTool = class extends BrushToolBase {
   constructor() {
     super([10, 18], TransformTool.blurToolId, "tools/blur");
     this.brushCompositeMode = "copy";
   }
   beginToolGesture(gestureState, ignoredInput, strokeContext, alpha, strokeInput) {
-    const gestureMode = alpha.q(keyCodeHelper2.gq) ? BrushStrokeEngine2.Ob : BrushStrokeEngine2.eM;
+    const gestureMode = alpha.q(KeyboardState2.ALT) ? BrushStrokeEngine2.Ob : BrushStrokeEngine2.eM;
     this.beginPaintStroke(gestureState, strokeContext, alpha, strokeInput, this.brushDynamicsState.strn, gestureMode);
     if (this.brushFlowValue == null) return;
     this.commitPaintChunk(gestureState);
@@ -3366,14 +3369,14 @@ var PatchContentToolBase = class extends BrushToolBase {
     this.selectionPathData = null;
     this.patchSampleOffset = null;
     this.patchStartPoint = null;
-    this.patchDragOffset = new pointVector2();
+    this.patchDragOffset = new Point2();
     this.originalPaint = null;
     this.patchPaintBuffer = null;
   }
   beginToolGesture(appState, ignoredInput, ignoredEvent, ignoredValue, inputPoint) {
     const alpha = appState.A.canvasToDocumentPoint(inputPoint.x, inputPoint.y);
     if (appState.activeSelection && util2.hitTestAtPoint(alpha, appState.activeSelection.G, appState.activeSelection.V)) {
-      const blend = new layoutRect2(0, 0, appState.docWidth, appState.docHeight);
+      const blend = new Rect2(0, 0, appState.docWidth, appState.docHeight);
       const shapeElement = blend.intersectRect(appState.activeSelection.V);
       if (!appState.requireSingleEditableLayer() || shapeElement.isEmpty()) return;
       if (true) {
@@ -3387,7 +3390,7 @@ var PatchContentToolBase = class extends BrushToolBase {
       this.snapshotPaintRegion(appState);
       this.captureSourceRegion(appState);
       this.patchStartPoint = alpha;
-      this.patchDragOffset = new pointVector2(alpha.x - appState.activeSelection.V.x, alpha.y - appState.activeSelection.V.y);
+      this.patchDragOffset = new Point2(alpha.x - appState.activeSelection.V.x, alpha.y - appState.activeSelection.V.y);
       this.patchPaintBuffer = util2.allocatePixelBuffer(appState.activeSelection.V.getArea() * 4, appState.depth);
       this.patchPaintBuffer.fill(util2.maxChannelValueForBitDepth(appState.depth));
       if (this.patchDynamicsState.patch == 1) {
@@ -3444,8 +3447,8 @@ var PatchContentToolBase = class extends BrushToolBase {
       this.patchStartPoint = null;
     }
     if (this.selectionGesturePoint) {
-      const selectionAction = TransformTool.SelectionToolBase.normalizeSelectionOperation(this.patchDynamicsState.setop, selectionSource.q(keyCodeHelper2.fr), selectionSource.q(keyCodeHelper2.gq));
-      const selectionTool = new stateEventPayload2(messageTypeCodes2.E.FB, true);
+      const selectionAction = TransformTool.SelectionToolBase.normalizeSelectionOperation(this.patchDynamicsState.setop, selectionSource.q(KeyboardState2.SHIFT), selectionSource.q(KeyboardState2.ALT));
+      const selectionTool = new AppEvent2(AppMessages2.E.FB, true);
       if (this.selectionPathData.p.length <= 4) selectionTool.data = TransformTool.SelectionToolBase.buildSelectAllAction();
       else selectionTool.data = TransformTool.SelectionToolBase.buildPolygonSelectionAction(this.selectionPathData.p, selectionAction);
       gestureInput.dispatchEvent(selectionTool);
@@ -3463,16 +3466,16 @@ var PatchContentToolBase = class extends BrushToolBase {
   }
   publishToolCursor(ignoredInput, bits) {
     let cursorMode = "auto;";
-    if (bits != null && bits.q(keyCodeHelper2.fr) && !bits.q(keyCodeHelper2.gq) || this.patchDynamicsState.setop == "union") cursorMode = "copy";
-    const toolCursor = new stateEventPayload2(messageTypeCodes2.E.b, true);
+    if (bits != null && bits.q(KeyboardState2.SHIFT) && !bits.q(KeyboardState2.ALT) || this.patchDynamicsState.setop == "union") cursorMode = "copy";
+    const toolCursor = new AppEvent2(AppMessages2.E.b, true);
     toolCursor.data = {
-      S: messageTypeCodes2.m.xq,
+      S: AppMessages2.m.xq,
       W2: cursorMode
     };
     if (this.caller) this.caller.dispatchEvent(toolCursor);
   }
   applyPatchOffset(patchOffsetValue, pointerOffset, patchIndex) {
-    const alpha = new pointVector2(Math.round(this.patchStartPoint.x - pointerOffset.x), Math.round(this.patchStartPoint.y - pointerOffset.y));
+    const alpha = new Point2(Math.round(this.patchStartPoint.x - pointerOffset.x), Math.round(this.patchStartPoint.y - pointerOffset.y));
     if (this.patchDynamicsState.patch == 1) alpha.setCoords(-alpha.x, -alpha.y);
     this.patchSampleOffset = alpha;
     this.renderPaintChunk(patchOffsetValue, patchIndex, this.patchPaintBuffer, patchOffsetValue.activeSelection.V, patchOffsetValue.activeSelection.V);
@@ -3493,9 +3496,9 @@ var BucketTool = class extends BrushToolBase {
     this.bucketEraseMode = alpha;
   }
   enable(ignoredValue, targetBucket, ignoredInput, ignoredEvent) {
-    const enableConfig = new stateEventPayload2(messageTypeCodes2.E.b, true);
+    const enableConfig = new AppEvent2(AppMessages2.E.b, true);
     enableConfig.data = {
-      S: messageTypeCodes2.m.xq,
+      S: AppMessages2.m.xq,
       W2: "default"
     };
     targetBucket.dispatchEvent(enableConfig);
@@ -3544,7 +3547,7 @@ var SharpenTool = class extends BrushToolBase {
   }
   beginToolGesture(strokePoint, ignoredInput, alpha, gestureEvent, brushParameter) {
     let gestureMode = this.brushDynamicsState.pdetail ? BrushStrokeEngine2.Ob : BrushStrokeEngine2.co;
-    if (gestureEvent.q(keyCodeHelper2.gq)) gestureMode = BrushStrokeEngine2.eM;
+    if (gestureEvent.q(KeyboardState2.ALT)) gestureMode = BrushStrokeEngine2.eM;
     this.beginPaintStroke(strokePoint, alpha, gestureEvent, brushParameter, this.brushDynamicsState.strn, gestureMode);
     if (this.brushFlowValue == null) return;
     this.commitPaintChunk(strokePoint);
@@ -3633,18 +3636,18 @@ var QuickSelectTool = class extends BrushToolBase {
       const entry = "Image Analysis ...";
       if (record == 0) return;
       const state = record > 1e6 && flag != true;
-      const selectionBrushStateEvent = new stateEventPayload2(messageTypeCodes2.E.b, true);
+      const selectionBrushStateEvent = new AppEvent2(AppMessages2.E.b, true);
       selectionBrushStateEvent.data = {
-        S: messageTypeCodes2.m.zs,
+        S: AppMessages2.m.zs,
         cS: entry
       };
       if (state) item.dispatchEvent(selectionBrushStateEvent);
       const refreshSelectionBrushStateValue = function() {
         const selectionBrushCache = TransformTool.QuickSelectTool.createSelectionBrushCache(value);
         for (const cacheKey in selectionBrushCache) bits[cacheKey] = selectionBrushCache[cacheKey];
-        const selectionBrushEvent = new stateEventPayload2(messageTypeCodes2.E.b, true);
+        const selectionBrushEvent = new AppEvent2(AppMessages2.E.b, true);
         selectionBrushEvent.data = {
-          S: messageTypeCodes2.m.Yu,
+          S: AppMessages2.m.Yu,
           cS: entry
         };
         if (state) item.dispatchEvent(selectionBrushEvent);
@@ -3770,12 +3773,12 @@ var QuickSelectTool = class extends BrushToolBase {
 };
 
 // src/tools/selection-tools.ts
-import { keyCodeHelper as keyCodeHelper3 } from "./core.js";
-import { layoutRect as layoutRect3 } from "./core.js";
-import { pointVector as pointVector3 } from "./core.js";
+import { KeyboardState as KeyboardState3 } from "./core.js";
+import { Rect as Rect3 } from "./core.js";
+import { Point as Point3 } from "./core.js";
 import { layerStructureTypes as layerStructureTypes2 } from "./engine.js";
 import { util as util3 } from "./engine.js";
-import { messageTypeCodes as messageTypeCodes3, stateEventPayload as stateEventPayload3 } from "./ui.js";
+import { AppMessages as AppMessages3, AppEvent as AppEvent3 } from "./core.js";
 var RectangleSelectTool = class extends SelectionToolBase {
   constructor() {
     super([10, 15], TransformTool.marqueeRectToolId, "tools/rselect");
@@ -3784,7 +3787,7 @@ var RectangleSelectTool = class extends SelectionToolBase {
   updateSelectionPreview(selectionPreview, renderOptions, selectionBoundsInput, renderTarget) {
     if (!renderTarget.n7 || !this.selectionEnabled) return;
     const selectionBounds = this.getSelectionBounds(selectionPreview, selectionBoundsInput, true);
-    selectionPreview.docOverlayState.rV = util3.R.createRectPath(selectionBounds);
+    selectionPreview.docOverlayState.rV = util3.vectorPathOps.createRectPath(selectionBounds);
     selectionPreview.viewportRepaintNeeded = true;
     TransformTool.ToolBase.renderDimensionFeedback(renderTarget, selectionBounds, selectionPreview, renderOptions);
   }
@@ -3843,7 +3846,7 @@ var EllipseSelectTool = class extends SelectionToolBase {
   getSelection(selection, ignoredValue, selectionMode, ignoredInput) {
     if (this.selectionStartPoint.equals(this.selectionEndPoint) || !this.selectionEnabled) return null;
     const selectionBounds = this.getSelectionBounds(selection, selectionMode);
-    if (!selectionBounds.intersectsRect(new layoutRect3(0, 0, selection.docWidth, selection.docHeight))) return null;
+    if (!selectionBounds.intersectsRect(new Rect3(0, 0, selection.docWidth, selection.docHeight))) return null;
     return TransformTool.SelectionToolBase.buildRectangleSelectionAction("Elps", selectionBounds, this.selectionOptions.anta);
   }
 };
@@ -3867,7 +3870,7 @@ var LassoAndMagicReplaceTool = class extends SelectionToolBase {
     const selectionPreviewState = this.activeSelectionPath;
     if (selectionPreviewState == null) return;
     if (!alpha.n7) {
-      if (this.activeSelectionPath != null && this.selectionInteractionState.getSelectionModifierFlag(1) && bits.q(keyCodeHelper3.gq)) {
+      if (this.activeSelectionPath != null && this.selectionInteractionState.getSelectionModifierFlag(1) && bits.q(KeyboardState3.ALT)) {
         selectionPreviewState.p.pop();
         selectionPreviewState.p.pop();
         selectionPreviewState.p.push(this.selectionEndPoint.x, this.selectionEndPoint.y);
@@ -3892,13 +3895,13 @@ var LassoAndMagicReplaceTool = class extends SelectionToolBase {
   }
   handleSelectionKey(selectionKey, keyInput, keyCode, selectionEvent) {
     TransformTool.SelectionToolBase.prototype.handleSelectionKey.call(this, selectionKey, keyInput, keyCode, selectionEvent);
-    if (this.activeSelectionPath && this.selectionInteractionState.getSelectionModifierFlag(1) && this.selectionGesture && !this.selectionGesture.n7 && !selectionEvent.q(keyCodeHelper3.gq)) this.commitLassoSelection(selectionKey, keyCode, selectionEvent);
+    if (this.activeSelectionPath && this.selectionInteractionState.getSelectionModifierFlag(1) && this.selectionGesture && !this.selectionGesture.n7 && !selectionEvent.q(KeyboardState3.ALT)) this.commitLassoSelection(selectionKey, keyCode, selectionEvent);
   }
   finishSelectionGesture(selectionGesture, lassoSelectionInput, bits, alpha) {
     this.selectionGesture = alpha;
     const lassoSelectionState = this.activeSelectionPath;
     if (lassoSelectionState == null) return;
-    if (this.selectionInteractionState.getSelectionModifierFlag(1) && bits.q(keyCodeHelper3.gq)) {
+    if (this.selectionInteractionState.getSelectionModifierFlag(1) && bits.q(KeyboardState3.ALT)) {
       lassoSelectionState.I.push("L");
       lassoSelectionState.p.push(this.selectionEndPoint.x, this.selectionEndPoint.y);
       return;
@@ -3912,7 +3915,7 @@ var LassoAndMagicReplaceTool = class extends SelectionToolBase {
     lassoSelection.viewportRepaintNeeded = true;
   }
   getSelection(ignoredValue, ignoredEvent, ignoredOptions, ignoredInput) {
-    if (this.activeSelectionPath == null || util3.R.computeBoundingBox(this.activeSelectionPath.p).isEmpty() || !this.selectionEnabled) return null;
+    if (this.activeSelectionPath == null || util3.vectorPathOps.computeBoundingBox(this.activeSelectionPath.p).isEmpty() || !this.selectionEnabled) return null;
     return TransformTool.SelectionToolBase.buildPolygonSelectionAction(this.activeSelectionPath.p, null, this.selectionOptions.anta);
   }
 };
@@ -3920,7 +3923,7 @@ var MagicWandTool = class extends SelectionToolBase {
   static buildMagicWandSelection(depth, point, channelIndex, hasLayerFilter, useBrushLayer) {
     if (point.x < 0 || point.x > depth.docWidth || point.y < 0 || point.y > depth.docHeight) return null;
     let magicWandSelectionValue;
-    const magicWandSelection = new layoutRect3(0, 0, depth.docWidth, depth.docHeight);
+    const magicWandSelection = new Rect3(0, 0, depth.docWidth, depth.docHeight);
     if (hasLayerFilter) magicWandSelectionValue = depth.getCompositeBuffer();
     else {
       const fillSource = depth.selectedLayerIndices.length;
@@ -4079,7 +4082,7 @@ var MagicWandTool = class extends SelectionToolBase {
   }
   updateSelectionPreview(selectionPreviewInput, selectionIndex, value, alpha, timeScale) {
     if (!alpha.n7) return;
-    const selectionPreviewValue = new stateEventPayload3(messageTypeCodes3.E.B);
+    const selectionPreviewValue = new AppEvent3(AppMessages3.E.B);
     selectionPreviewValue.U = TransformTool.historyPanelId;
     selectionPreviewValue.data = {
       S: "h_stepbck"
@@ -4098,7 +4101,7 @@ var MagicWandTool = class extends SelectionToolBase {
   getSelection(appState, ignoredValue, ignoredInput, inputPoint) {
     let yPosition = this.selectionEndPoint;
     yPosition = appState.A.canvasToDocumentPoint(inputPoint.x, inputPoint.y);
-    const selectionAction = TransformTool.SelectionToolBase.buildPointSelectionAction(new pointVector3(Math.floor(yPosition.x), Math.floor(yPosition.y)), this.selectionSettings.wconf, this.selectionSettings.sall);
+    const selectionAction = TransformTool.SelectionToolBase.buildPointSelectionAction(new Point3(Math.floor(yPosition.x), Math.floor(yPosition.y)), this.selectionSettings.wconf, this.selectionSettings.sall);
     return selectionAction;
   }
 };
@@ -4114,7 +4117,7 @@ var PolygonalLassoTool = class extends SelectionToolBase {
     this.resetPolygonalLasso(polygonalLasso);
   }
   beginSelectionGesture(ignoredInput, ignoredEvent, ignoredValue, ignoredOptions) {
-    this.selectionGestureKeys = [keyCodeHelper3.t1, keyCodeHelper3.lH];
+    this.selectionGestureKeys = [KeyboardState3.DELETE, KeyboardState3.BACKSPACE];
   }
   acceptsSelectionGestureKey(selectionKey) {
     return this.selectionGestureKeys.indexOf(selectionKey) != -1;
@@ -4134,11 +4137,11 @@ var PolygonalLassoTool = class extends SelectionToolBase {
     const entries = selectionPreview.p;
     let xPosition = entries.length - 2;
     let gradientEndpoint = this.selectionEndPoint;
-    if (this.selectionInputState.getSelectionModifierFlag(1) && flag.q(keyCodeHelper3.gq) && bits.n7) {
+    if (this.selectionInputState.getSelectionModifierFlag(1) && flag.q(KeyboardState3.ALT) && bits.n7) {
       entries.push(0, 0);
       selectionPreview.I.push("L");
       xPosition += 2;
-    } else if (flag.q(keyCodeHelper3.fr)) gradientEndpoint = TransformTool.GradientTool.snapGradientEndpoint(new pointVector3(entries[xPosition - 2], entries[xPosition - 1]), gradientEndpoint);
+    } else if (flag.q(KeyboardState3.SHIFT)) gradientEndpoint = TransformTool.GradientTool.snapGradientEndpoint(new Point3(entries[xPosition - 2], entries[xPosition - 1]), gradientEndpoint);
     entries[xPosition] = gradientEndpoint.x;
     entries[xPosition + 1] = gradientEndpoint.y;
     selectionPreviewTarget.docOverlayState.rV = selectionPreview;
@@ -4152,7 +4155,7 @@ var PolygonalLassoTool = class extends SelectionToolBase {
     };
     else {
       this.updateSelectionPreview(selectionContext, pointerX, pointerY, selectionOptions);
-      if (gestureTimestamp - this.lastGestureTimestamp < 250 || pointVector3.euclideanDistance(this.selectionEndPoint, new pointVector3(this.activeSelectionPath.p[0], this.activeSelectionPath.p[1])) < TransformTool.getPointerHitThreshold(selectionContext, selectionOptions)) {
+      if (gestureTimestamp - this.lastGestureTimestamp < 250 || Point3.euclideanDistance(this.selectionEndPoint, new Point3(this.activeSelectionPath.p[0], this.activeSelectionPath.p[1])) < TransformTool.getPointerHitThreshold(selectionContext, selectionOptions)) {
         this.lastSelectionPath = this.activeSelectionPath;
         this.finishSelection(selectionContext, pointerX, pointerY, selectionOptions);
         this.resetPolygonalLasso(selectionContext);
@@ -4174,8 +4177,8 @@ var PolygonalLassoTool = class extends SelectionToolBase {
   }
   handleSelectionKey(bits, eventDispatcher, selectionMode, keyEvent) {
     TransformTool.SelectionToolBase.prototype.handleSelectionKey.call(this, bits, eventDispatcher, selectionMode, keyEvent);
-    if (keyEvent.q(keyCodeHelper3.LP) && this.activeSelectionPath == null && this.lastSelectionPath && bits.activeSelection != null) {
-      const selectionKeyValueValue = new stateEventPayload3(messageTypeCodes3.E.B);
+    if (keyEvent.q(KeyboardState3.ESCAPE) && this.activeSelectionPath == null && this.lastSelectionPath && bits.activeSelection != null) {
+      const selectionKeyValueValue = new AppEvent3(AppMessages3.E.B);
       selectionKeyValueValue.U = TransformTool.historyPanelId;
       selectionKeyValueValue.data = {
         S: "h_stepbck"
@@ -4186,20 +4189,20 @@ var PolygonalLassoTool = class extends SelectionToolBase {
       return;
     }
     if (this.activeSelectionPath == null) return;
-    if (keyEvent.q(keyCodeHelper3.t1) || keyEvent.q(keyCodeHelper3.lH)) {
+    if (keyEvent.q(KeyboardState3.DELETE) || keyEvent.q(KeyboardState3.BACKSPACE)) {
       this.activeSelectionPath.p.pop();
       this.activeSelectionPath.p.pop();
       this.activeSelectionPath.I.pop();
       this.updateSelectionPreview(bits, selectionMode, keyEvent);
     }
-    if (keyEvent.q(keyCodeHelper3.eF)) {
+    if (keyEvent.q(KeyboardState3.ENTER)) {
       if (this.activeSelectionPath.p.length > 4) {
         this.lastSelectionPath = this.activeSelectionPath;
         this.finishSelection(bits, selectionMode, keyEvent);
       }
       this.activeSelectionPath = null;
     }
-    if (keyEvent.q(keyCodeHelper3.LP)) {
+    if (keyEvent.q(KeyboardState3.ESCAPE)) {
       this.activeSelectionPath = null;
     }
     bits.docOverlayState.rV = this.activeSelectionPath;
@@ -4245,9 +4248,9 @@ var MagneticLassoTool = class extends SelectionToolBase {
     return this.selectionGestureKeys.indexOf(selectionGestureKey) != -1;
   }
   beginSelectionGesture(alpha, selectionFinishContext, selectionMode, magneticLassoPointThreshold) {
-    this.selectionGestureKeys = [keyCodeHelper3.t1, keyCodeHelper3.lH];
+    this.selectionGestureKeys = [KeyboardState3.DELETE, KeyboardState3.BACKSPACE];
     let clampMagneticLassoPointValueValue = this.clampMagneticLassoPoint(this.selectionStartPoint, alpha);
-    if (this.magneticLassoAnchorPoints.length != 0 && (pointVector3.euclideanDistance(clampMagneticLassoPointValueValue, this.magneticLassoAnchorPoints[0]) < TransformTool.getPointerHitThreshold(alpha, magneticLassoPointThreshold) || Date.now() - this.lastGestureTimestamp < 300)) {
+    if (this.magneticLassoAnchorPoints.length != 0 && (Point3.euclideanDistance(clampMagneticLassoPointValueValue, this.magneticLassoAnchorPoints[0]) < TransformTool.getPointerHitThreshold(alpha, magneticLassoPointThreshold) || Date.now() - this.lastGestureTimestamp < 300)) {
       this.addMagneticLassoPoint(alpha, this.magneticLassoAnchorPoints[0]);
       this.finishSelection(alpha, selectionFinishContext, selectionMode);
       this.clearMagneticLasso(alpha);
@@ -4271,7 +4274,7 @@ var MagneticLassoTool = class extends SelectionToolBase {
       this.magneticPathVisitCounts = new Uint16Array(bias * selectionGestureValueValue);
     }
     this.addMagneticLassoPoint(alpha, clampMagneticLassoPointValueValue);
-    this.isStraightLineMode = selectionMode.q(keyCodeHelper3.gq) ? 1 : 0;
+    this.isStraightLineMode = selectionMode.q(KeyboardState3.ALT) ? 1 : 0;
     this.renderMagneticLassoPreview(alpha);
   }
   addMagneticLassoPoint(bias, point) {
@@ -4294,7 +4297,7 @@ var MagneticLassoTool = class extends SelectionToolBase {
     this.magneticPathVisitCounts.fill(0);
   }
   clampMagneticLassoPoint(point, bounds) {
-    return new pointVector3(Math.floor(Math.max(0, Math.min(bounds.docWidth - 1, point.x))), Math.floor(Math.max(0, Math.min(bounds.docHeight - 1, point.y))));
+    return new Point3(Math.floor(Math.max(0, Math.min(bounds.docWidth - 1, point.x))), Math.floor(Math.max(0, Math.min(bounds.docHeight - 1, point.y))));
   }
   clearMagneticLasso(sourceState) {
     this.magneticLassoPathPoints = [];
@@ -4317,8 +4320,8 @@ var MagneticLassoTool = class extends SelectionToolBase {
     const magneticPath = this.traceMagneticLassoPath(imageContext, findMagneticPathPointValue);
     for (let item = 0; item < magneticPath.length; item++) {
       const yPosition = magneticPath[item];
-      const pathPoint = new pointVector3(yPosition % imageContext.docWidth, Math.floor(yPosition / imageContext.docWidth));
-      if (this.magneticPathVisitCounts[yPosition] > 30 && pointVector3.euclideanDistance(pathPoint, entries[entryCount - 1]) > 20) {
+      const pathPoint = new Point3(yPosition % imageContext.docWidth, Math.floor(yPosition / imageContext.docWidth));
+      if (this.magneticPathVisitCounts[yPosition] > 30 && Point3.euclideanDistance(pathPoint, entries[entryCount - 1]) > 20) {
         this.addMagneticLassoPoint(imageContext, pathPoint);
         return;
       }
@@ -4350,7 +4353,7 @@ var MagneticLassoTool = class extends SelectionToolBase {
   }
   handleSelectionKey(selectionPoint, ignoredInput, k, selectionKey) {
     if (this.magneticLassoAnchorPoints.length == 0) return;
-    if (selectionKey.q(keyCodeHelper3.t1) || selectionKey.q(keyCodeHelper3.lH)) {
+    if (selectionKey.q(KeyboardState3.DELETE) || selectionKey.q(KeyboardState3.BACKSPACE)) {
       this.magneticLassoAnchorPoints.pop();
       this.magneticLassoPathPoints = this.magneticLassoPathPoints.slice(0, this.magneticLassoPathOffsets[this.magneticLassoAnchorPoints.length]);
       this.magneticLassoPathOffsets.pop();
@@ -4358,13 +4361,13 @@ var MagneticLassoTool = class extends SelectionToolBase {
       else this.updateMagneticLassoFrontier(selectionPoint);
       this.renderMagneticLassoPreview(selectionPoint);
     }
-    if (selectionKey.q(keyCodeHelper3.eF)) {
+    if (selectionKey.q(KeyboardState3.ENTER)) {
       const clampedPoint = this.clampMagneticLassoPoint(this.selectionEndPoint, selectionPoint);
       this.addMagneticLassoPoint(selectionPoint, clampedPoint);
       this.finishSelection(selectionPoint, k, selectionKey);
       this.clearMagneticLasso(selectionPoint);
     }
-    if (selectionKey.q(keyCodeHelper3.LP)) {
+    if (selectionKey.q(KeyboardState3.ESCAPE)) {
       this.clearMagneticLasso(selectionPoint);
     }
   }
@@ -4454,19 +4457,19 @@ ObjectSelectionTool.objectSelectionCrosshairRatio = 0.12;
 // src/tools/crop-eyedropper-and-gradient-tools.ts
 import { productVariant } from "./core.js";
 import { encodeOptions as encodeOptions2, render } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper4 } from "./core.js";
-import { layoutRect as layoutRect4 } from "./core.js";
-import { matrixTransform as matrixTransform2 } from "./core.js";
-import { pointVector as pointVector4 } from "./core.js";
+import { KeyboardState as KeyboardState4 } from "./core.js";
+import { Rect as Rect4 } from "./core.js";
+import { Matrix2D as Matrix2D2 } from "./core.js";
+import { Point as Point4 } from "./core.js";
 import { blendModeHelper as blendModeHelper2 } from "./engine.js";
 import { HistoryRecord as HistoryRecord2 } from "./engine.js";
 import { layerEffectProcessor as layerEffectProcessor2 } from "./engine.js";
-import { parsedDoc as parsedDoc2 } from "./engine.js";
+import { EditorDocument as EditorDocument2 } from "./engine.js";
 import { sourceData } from "./engine.js";
 import { textLayoutEngine } from "./engine.js";
 import { toolIdentifiers as toolIdentifiers2 } from "./engine.js";
 import { util as util4 } from "./engine.js";
-import { messageTypeCodes as messageTypeCodes4, stateEventPayload as stateEventPayload4 } from "./ui.js";
+import { AppMessages as AppMessages4, AppEvent as AppEvent4 } from "./core.js";
 var ty = class extends ToolBase {
   constructor() {
     super([10, 53], TransformTool.$k, "tools/csamp");
@@ -4518,7 +4521,7 @@ var ty = class extends ToolBase {
         x: alpha.x,
         y: alpha.y
       });
-    } else if (timeScale.q(keyCodeHelper4.gq)) {
+    } else if (timeScale.q(KeyboardState4.ALT)) {
       entries.splice(blend, 1);
       blend = -1;
     }
@@ -4762,14 +4765,14 @@ var CropTransformToolBase = class extends ToolBase {
     for (let item = 0; item < alpha.layers.length; item++) {
       const artboardItem = alpha.layers[item];
       if (artboardItem.layerExtraData.artb == null) continue;
-      const artboardTransformValue = util4.R.createRectPath(artboardItem.getArtboardRect()).p;
-      util4.R.t(artboardTransformValue, artboardTransform, artboardTransformValue);
-      const transformedArtboard = util4.R.computeRoundedBoundsFromCoordinates(artboardTransformValue);
+      const artboardTransformValue = util4.vectorPathOps.createRectPath(artboardItem.getArtboardRect()).p;
+      util4.vectorPathOps.t(artboardTransformValue, artboardTransform, artboardTransformValue);
+      const transformedArtboard = util4.vectorPathOps.computeRoundedBoundsFromCoordinates(artboardTransformValue);
       artboardItem.setArtboardRect(transformedArtboard);
     }
   }
   static getArtboardBounds(children) {
-    let artboardBoundsValue = new layoutRect4();
+    let artboardBoundsValue = new Rect4();
     let recordCount = 0;
     const rootChildCount = children.root.children.length;
     for (let item = 0; item < rootChildCount; item++) {
@@ -4778,7 +4781,7 @@ var CropTransformToolBase = class extends ToolBase {
       artboardBoundsValue = artboardBoundsValue.unionWith(record.getArtboardRect());
       recordCount++;
     }
-    const artboardBounds = new layoutRect4(0, 0, children.docWidth, children.docHeight);
+    const artboardBounds = new Rect4(0, 0, children.docWidth, children.docHeight);
     if (!artboardBoundsValue.isEmpty() && !artboardBounds.equals(artboardBoundsValue)) return artboardBoundsValue;
     return null;
   }
@@ -4818,11 +4821,11 @@ var CropTransformToolBase = class extends ToolBase {
         entries[1] -= entries[0] == 0 ? timeScale.x : timeScale.y;
       }
     for (item = 0; item < appState.docExtraChannels.length; item++) appState.docExtraChannels[item].V.offset(-timeScale.x, -timeScale.y);
-    for (item = 0; item < appState.vectorPaths.length; item++) util4.l.transformPathPointsByMatrix(appState.vectorPaths[item].add.vmsk.h, new matrixTransform2(1, 0, 0, 1, -timeScale.x, -timeScale.y));
+    for (item = 0; item < appState.vectorPaths.length; item++) util4.vectorPathOperations.transformPathPointsByMatrix(appState.vectorPaths[item].add.vmsk.h, new Matrix2D2(1, 0, 0, 1, -timeScale.x, -timeScale.y));
   }
   static setCropActionBounds(sourceBounds, targetBounds, alpha) {
     if (alpha == null) return;
-    targetBounds.N7 = new layoutRect4(0, 0, sourceBounds.docWidth, sourceBounds.docHeight);
+    targetBounds.N7 = new Rect4(0, 0, sourceBounds.docWidth, sourceBounds.docHeight);
     targetBounds.Pj = alpha;
   }
   static restoreCropActionBounds(canvasBounds, cropActionBoundsValue) {
@@ -4881,9 +4884,9 @@ var CropTransformToolBase = class extends ToolBase {
     if (savedTransformState[0] != null) cropTransformState.f3 = savedTransformState[0];
     if (savedTransformState[1] != null) cropTransformState.x = savedTransformState[1];
     if (savedTransformState[2] != null) cropTransformState.y = savedTransformState[2];
-    const restoreStateMessage = new stateEventPayload4(messageTypeCodes4.E.b, true);
+    const restoreStateMessage = new AppEvent4(AppMessages4.E.b, true);
     restoreStateMessage.data = {
-      S: messageTypeCodes4.m.U8,
+      S: AppMessages4.m.U8,
       U: this.id,
       requestDispatcherFieldState: cropTransformState
     };
@@ -4920,9 +4923,9 @@ var CropTransformToolBase = class extends ToolBase {
     return new TransformBoxController(overlayOffsets, true, false, this.id == TransformTool.perspectiveCropToolId, true, cropOverlayValue, this.id == TransformTool.perspectiveCropToolId ? 2 : 0, this.id == TransformTool.perspectiveCropToolId ? 4 : 3);
   }
   publishToolCursor(timeScale) {
-    const cursorMessage = new stateEventPayload4(messageTypeCodes4.E.b, true);
+    const cursorMessage = new AppEvent4(AppMessages4.E.b, true);
     cursorMessage.data = {
-      S: messageTypeCodes4.m.xq,
+      S: AppMessages4.m.xq,
       W2: this.cursor
     };
     timeScale.dispatchEvent(cursorMessage);
@@ -4971,8 +4974,8 @@ var CropTransformToolBase = class extends ToolBase {
         const entries = TransformTool.ShapeToolBase.constrainShapePoints(this.cropGestureStartPoint, TransformTool.MoveTool.snapPointToGuides(appState, itemData, toolContext), timeScale, true, this.cropTransformState.patternScaleState);
         const originXValue = entries[0].x;
         const originYValue = entries[0].y;
-        const shapeBounds = this.cropPreviewBounds = new layoutRect4(originXValue, originYValue, entries[1].x - originXValue, entries[1].y - originYValue);
-        appState.docOverlayState.rV = util4.R.createRectPath(shapeBounds);
+        const shapeBounds = this.cropPreviewBounds = new Rect4(originXValue, originYValue, entries[1].x - originXValue, entries[1].y - originYValue);
+        appState.docOverlayState.rV = util4.vectorPathOps.createRectPath(shapeBounds);
         TransformTool.ToolBase.renderDimensionFeedback(alpha, shapeBounds, appState, toolContext);
       }
       appState.viewportRepaintNeeded = true;
@@ -4991,7 +4994,7 @@ var CropTransformToolBase = class extends ToolBase {
           let gesturePoint = ratio;
           const xDelta = gesturePoint.x - perspectiveAngle.x;
           const yDelta = gesturePoint.y - perspectiveAngle.y;
-          if (Math.abs(xDelta) < Math.abs(yDelta)) gesturePoint = new pointVector4(perspectiveAngle.x - yDelta, perspectiveAngle.y + xDelta);
+          if (Math.abs(xDelta) < Math.abs(yDelta)) gesturePoint = new Point4(perspectiveAngle.x - yDelta, perspectiveAngle.y + xDelta);
           if (perspectiveAngle.x > gesturePoint.x) {
             const pivotPoint = perspectiveAngle;
             perspectiveAngle = gesturePoint;
@@ -5000,22 +5003,22 @@ var CropTransformToolBase = class extends ToolBase {
           perspectiveAngle = Math.atan2(-(gesturePoint.y - perspectiveAngle.y), gesturePoint.x - perspectiveAngle.x);
           let toolGesture = TransformTool.CropTransformToolBase.calculatePerspectiveScale(perspectiveAngle, appState.docWidth, appState.docHeight);
           if (this.cropTransformState.Ke) {
-            const cropOverlayCornerTransform = util4.R.createRectPath(new layoutRect4(0, 0, appState.docWidth, appState.docHeight));
-            const rotate = new matrixTransform2();
+            const cropOverlayCornerTransform = util4.vectorPathOps.createRectPath(new Rect4(0, 0, appState.docWidth, appState.docHeight));
+            const rotate = new Matrix2D2();
             rotate.rotate(perspectiveAngle);
-            util4.R.t(cropOverlayCornerTransform.p, rotate, cropOverlayCornerTransform.p);
-            const rotatedBounds = util4.R.computeRoundedBoundsFromCoordinates(cropOverlayCornerTransform.p);
+            util4.vectorPathOps.t(cropOverlayCornerTransform.p, rotate, cropOverlayCornerTransform.p);
+            const rotatedBounds = util4.vectorPathOps.computeRoundedBoundsFromCoordinates(cropOverlayCornerTransform.p);
             toolGesture = {
               LE: rotatedBounds.width,
               Gl: rotatedBounds.height
             };
           }
           entries = [0, 0, toolGesture.LE, 0, toolGesture.LE, toolGesture.Gl, 0, toolGesture.Gl];
-          const translate = new matrixTransform2();
+          const translate = new Matrix2D2();
           translate.translate(-toolGesture.LE / 2, -toolGesture.Gl / 2);
           translate.rotate(perspectiveAngle);
           translate.translate(appState.docWidth / 2, appState.docHeight / 2);
-          util4.R.t(entries, translate, entries);
+          util4.vectorPathOps.t(entries, translate, entries);
           this.cropOverlayState = this.createCropOverlay(aev, false, entries);
           this.straightenModeActive = false;
         } else {
@@ -5025,8 +5028,8 @@ var CropTransformToolBase = class extends ToolBase {
         this.skipCommitOnDisable = false;
         this.cropOverlayState.renderOverlayHandles(appState, alpha);
         this.cropPreviewBounds = null;
-        this.publishToolEvent(localState, messageTypeCodes4.E.b, {
-          S: messageTypeCodes4.m.U8,
+        this.publishToolEvent(localState, AppMessages4.E.b, {
+          S: AppMessages4.m.U8,
           U: this.id,
           iL: true
         });
@@ -5038,8 +5041,8 @@ var CropTransformToolBase = class extends ToolBase {
       return;
     }
     this.cropOverlayState.onGestureEnd(appState, alpha, localStateAlt, ratio);
-    this.publishToolEvent(localState, messageTypeCodes4.E.b, {
-      S: messageTypeCodes4.m.U8,
+    this.publishToolEvent(localState, AppMessages4.E.b, {
+      S: AppMessages4.m.U8,
       U: this.id,
       iL: true
     });
@@ -5058,10 +5061,10 @@ var CropTransformToolBase = class extends ToolBase {
   updateToolInputState(cropTransform, toolContext, toolInputState, inputEvent) {
     const toolInputStateValue = this.cropOverlayState;
     if (toolInputStateValue == null || this.currentGestureInput && this.currentGestureInput.n7) return;
-    if (inputEvent.q(keyCodeHelper4.eF)) {
+    if (inputEvent.q(KeyboardState4.ENTER)) {
       this.commitCropTransform(cropTransform, toolInputState);
       this.cancelCropTransform(cropTransform, toolContext, toolInputState, inputEvent);
-    } else if (inputEvent.q(keyCodeHelper4.LP)) {
+    } else if (inputEvent.q(KeyboardState4.ESCAPE)) {
       this.cancelCropTransform(cropTransform, toolContext, toolInputState, inputEvent);
     } else toolInputStateValue.handleOverlayKeyInput(cropTransform, toolInputState, inputEvent);
   }
@@ -5078,7 +5081,7 @@ var CropTransformToolBase = class extends ToolBase {
     let cornerY;
     let ignoredValue;
     let pathPoints;
-    let cropBounds = new layoutRect4(0, 0, image.docWidth, image.docHeight);
+    let cropBounds = new Rect4(0, 0, image.docWidth, image.docHeight);
     let menuIds = [11, 3];
     resolution = image.docResolutionDpi;
     let halfWidth = image.docWidth / 2;
@@ -5113,7 +5116,7 @@ var CropTransformToolBase = class extends ToolBase {
           const distanceSquared = redDiff * redDiff + greenDiff * greenDiff + blueDiff * blueDiff;
           if (distanceSquared < minDistanceSquared) {
             minDistanceSquared = distanceSquared;
-            closestCorner = new pointVector4(cornerX + 0.5, cornerY + 0.5);
+            closestCorner = new Point4(cornerX + 0.5, cornerY + 0.5);
           }
         }
       ignoredValue = Date.now();
@@ -5132,28 +5135,28 @@ var CropTransformToolBase = class extends ToolBase {
             expandedMask[index] = maskSnapshot[index - targetWidth] & maskSnapshot[index - 1] & maskSnapshot[index + 1] & maskSnapshot[index + targetWidth];
           }
         }
-      const regions = util4.R.traceLabelMaskPolygons(expandedMask, maskRegion.width, maskRegion.height, 0);
-      const psdDocument = new stateEventPayload4(messageTypeCodes4.E.b, true);
+      const regions = util4.vectorPathOps.traceLabelMaskPolygons(expandedMask, maskRegion.width, maskRegion.height, 0);
+      const psdDocument = new AppEvent4(AppMessages4.E.b, true);
       psdDocument.data = {
-        S: messageTypeCodes4.m.cY
+        S: AppMessages4.m.cY
       };
       ignoredValue = Date.now();
       for (let regionIndex = 0; regionIndex < regions.length; regionIndex++) {
         pathPoints = regions[regionIndex].path.p;
         if (regions[regionIndex].zA.getArea() < 2500) continue;
-        const quadCorners = util4.R.computeMinAreaBoundingRect(pathPoints, imageCount == 3);
+        const quadCorners = util4.vectorPathOps.computeMinAreaBoundingRect(pathPoints, imageCount == 3);
         for (index = 0; index < quadCorners.length; index++) quadCorners[index] -= 1;
-        const firstCorner = new pointVector4(quadCorners[0], quadCorners[1]);
-        const quadWidth = Math.ceil(pointVector4.euclideanDistance(firstCorner, new pointVector4(quadCorners[2], quadCorners[3])));
-        const quadHeight = Math.ceil(pointVector4.euclideanDistance(firstCorner, new pointVector4(quadCorners[6], quadCorners[7])));
-        const tileRect = new layoutRect4(0, 0, quadWidth, quadHeight);
+        const firstCorner = new Point4(quadCorners[0], quadCorners[1]);
+        const quadWidth = Math.ceil(Point4.euclideanDistance(firstCorner, new Point4(quadCorners[2], quadCorners[3])));
+        const quadHeight = Math.ceil(Point4.euclideanDistance(firstCorner, new Point4(quadCorners[6], quadCorners[7])));
+        const tileRect = new Rect4(0, 0, quadWidth, quadHeight);
         const tileBuffer = util4.allocatePixelBuffer(tileRect.getArea() * 4);
-        pathPoints = util4.w.rectToQuadTransform(quadCorners, new layoutRect4(-1, -1, quadWidth + 2, quadHeight + 2));
-        pathPoints = util4.w.invertTransformOrBuffer(pathPoints);
-        pathPoints = util4.w.combineTransformOrMask(pathPoints, util4.w.convertMatrixToTransformArray(new matrixTransform2(region.width, 0, 0, region.height, region.x, region.y)));
-        util4.w.drawImage(pathPoints, selectedLayer.buffer, region.width, region.height, tileBuffer, tileRect);
+        pathPoints = util4.imageWarp.rectToQuadTransform(quadCorners, new Rect4(-1, -1, quadWidth + 2, quadHeight + 2));
+        pathPoints = util4.imageWarp.invertTransformOrBuffer(pathPoints);
+        pathPoints = util4.imageWarp.combineTransformOrMask(pathPoints, util4.imageWarp.convertMatrixToTransformArray(new Matrix2D2(region.width, 0, 0, region.height, region.x, region.y)));
+        util4.imageWarp.drawImage(pathPoints, selectedLayer.buffer, region.width, region.height, tileBuffer, tileRect);
         imageCount++;
-        const value = psdDocument.data.currentDocument = new parsedDoc2("Image " + imageCount + ".psd");
+        const value = psdDocument.data.currentDocument = new EditorDocument2("Image " + imageCount + ".psd");
         value.docWidth = quadWidth;
         value.docHeight = quadHeight;
         const psdLayer = value.createLayerNode();
@@ -5260,19 +5263,19 @@ var CropTransformToolBase = class extends ToolBase {
           S: "canvsize",
           x2: width,
           ZO: height,
-          e: new pointVector4(cornerX, cornerY),
+          e: new Point4(cornerX, cornerY),
           amb: buffer.Dlt != null && buffer.Dlt.v
         };
       } else console.log(state);
       if (element) this.handleToolAction(element, document2, image, options, context);
       return;
     } else if (action.S == "imgsize") {
-      cropBounds = new layoutRect4(0, 0, action.x2, action.ZO);
+      cropBounds = new Rect4(0, 0, action.x2, action.ZO);
       if (action.Nc) resolution = action.Nc;
       cropTransformY = action.h3;
     } else if (action.S == "canvsize") {
       const localState = action.CX != null ? action.CX : 0;
-      cropBounds = new layoutRect4(0, 0, action.x2, action.ZO);
+      cropBounds = new Rect4(0, 0, action.x2, action.ZO);
       const localBuffer = image.docWidth - action.x2;
       const object = image.docHeight - action.ZO;
       const roundValue = Math.round(localBuffer / 2);
@@ -5286,26 +5289,26 @@ var CropTransformToolBase = class extends ToolBase {
         cropBounds.y = action.e.y;
       }
     } else if (action.S == "rot" && (action.n + 2 * Math.PI) % (Math.PI / 2) != 0) {
-      const localObject = util4.R.createRectPath(cropBounds).p;
-      const rotationTransform = new matrixTransform2();
+      const localObject = util4.vectorPathOps.createRectPath(cropBounds).p;
+      const rotationTransform = new Matrix2D2();
       rotationTransform.translate(-halfWidth, -halfHeight);
       rotationTransform.rotate(action.n);
       rotationTransform.translate(halfWidth, halfHeight);
-      util4.R.t(localObject, rotationTransform, localObject);
-      cropBounds = util4.R.computeRoundedBoundsFromCoordinates(localObject);
+      util4.vectorPathOps.t(localObject, rotationTransform, localObject);
+      cropBounds = util4.vectorPathOps.computeRoundedBoundsFromCoordinates(localObject);
     } else if (action.S == "rot" && action.n != Math.PI && action.n != -Math.PI) {
-      cropBounds = new layoutRect4(halfWidth - image.docHeight / 2, halfHeight - image.docWidth / 2, image.docHeight, image.docWidth);
+      cropBounds = new Rect4(halfWidth - image.docHeight / 2, halfHeight - image.docWidth / 2, image.docHeight, image.docWidth);
       if ((image.docWidth + image.docHeight & 1) == 1) {
         halfWidth = Math.floor(halfWidth);
         halfHeight = Math.floor(halfHeight);
-        cropBounds = new layoutRect4(halfWidth - Math.floor(image.docHeight / 2), halfHeight - Math.floor(image.docWidth / 2), image.docHeight, image.docWidth);
+        cropBounds = new Rect4(halfWidth - Math.floor(image.docHeight / 2), halfHeight - Math.floor(image.docWidth / 2), image.docHeight, image.docWidth);
         if ((image.docWidth & 1) == 1 && action.n != -Math.PI / 2) cropBounds.y--;
         if ((image.docHeight & 1) == 1 && action.n == -Math.PI / 2) cropBounds.x--;
       }
     } else if (action.S == "trim") {
       menuIds = [11, 12, 0];
       const localContext = image.getCompositeBuffer();
-      region = new layoutRect4(0, 0, image.docWidth, image.docHeight);
+      region = new Rect4(0, 0, image.docWidth, image.docHeight);
       cropBounds = util4.computeTrimBounds(localContext, region, action.atf, action.requestDispatcherFieldState);
       if (cropBounds.isEmpty()) cropBounds = region;
     } else if (action.S == "revealAll") {
@@ -5314,7 +5317,7 @@ var CropTransformToolBase = class extends ToolBase {
     }
     const isCanvasResize = action.S == "canvsize" && action.amb;
     if (action.S == "imgsize" || action.S == "rot" || action.S == "scl" || isCanvasResize) {
-      const transformMatrix = new matrixTransform2();
+      const transformMatrix = new Matrix2D2();
       if (action.S == "imgsize") {
         menuIds = [11, 10];
         transformMatrix.scale(action.x2 / image.docWidth, action.ZO / image.docHeight);
@@ -5328,7 +5331,7 @@ var CropTransformToolBase = class extends ToolBase {
         transformMatrix.translate(halfWidth, halfHeight);
         menuIds = action.FS;
       }
-      entry = util4.w.convertMatrixToTransformArray(transformMatrix);
+      entry = util4.imageWarp.convertMatrixToTransformArray(transformMatrix);
       item = this.buildCropTransform(image, context, true, entry, cropTransformY, isCanvasResize ? cropBounds : null);
     } else if (action.S == "auto-align") {
       if (image.selectedLayerIndices.length < 2) {
@@ -5358,7 +5361,7 @@ var CropTransformToolBase = class extends ToolBase {
       cropBounds = image.root.getBoundsRect(image, true);
       menuIds = [2, 10, 1];
     }
-    const valueEntry = new layoutRect4(0, 0, image.docWidth, image.docHeight);
+    const valueEntry = new Rect4(0, 0, image.docWidth, image.docHeight);
     if (!cropBounds.isEmpty() && (!cropBounds.equals(valueEntry) || item != null)) {
       const valueState = new HistoryRecord2(menuIds, this);
       const cropHistoryPayload = {
@@ -5388,7 +5391,7 @@ var CropTransformToolBase = class extends ToolBase {
     else errorAccumulator.Z = slice.selectedLayerIndices.slice(0);
     errorAccumulator.dR = TransformTool.TransformTool.snapshotTransformState(slice, errorAccumulator.Z, true);
     const record = Math.abs(entries[3] * entries[1]) > 1e-9;
-    TransformTool.TransformTool.applyTransformToLayers(slice, cropTransformX, errorAccumulator.Z, errorAccumulator.dR, cropTransformY, entries, null, true, record && util4.w.isAffineTransformMatrix(entries) ? null : cropTransformValueFallback);
+    TransformTool.TransformTool.applyTransformToLayers(slice, cropTransformX, errorAccumulator.Z, errorAccumulator.dR, cropTransformY, entries, null, true, record && util4.imageWarp.isAffineTransformMatrix(entries) ? null : cropTransformValueFallback);
     if (flag && bits && slice.requireSingleEditableLayer()) {
       const vertexNode = slice.layers[slice.selectedLayerIndices[0]];
       const buffer = vertexNode.buffer;
@@ -5401,7 +5404,7 @@ var CropTransformToolBase = class extends ToolBase {
       util4.convertColorDepth(scaledUBytes, view, uViewQuantizedValue, cropTransformYComponent);
       util4.round(uViewQuantizedValue, 255);
       util4.invertTransformOrBuffer(uViewQuantizedValue);
-      const transformResult = util4.vK.blendPoissonRegion(buffer, view, uViewQuantizedValue, quantizedYValue, cropTransformYComponent);
+      const transformResult = util4.patchInpainter.blendPoissonRegion(buffer, view, uViewQuantizedValue, quantizedYValue, cropTransformYComponent);
       if (transformResult == 0) {
         vertexNode.boundsRect = cropTransformYComponent;
         vertexNode.buffer = quantizedYValue;
@@ -5413,7 +5416,7 @@ var CropTransformToolBase = class extends ToolBase {
     if (alpha.Nc) redoAction.docResolutionDpi = alpha.Nc;
     if (alpha.gA) redoAction.documentSlices = JSON.parse(alpha.gA[1]);
     if (alpha.Ga) {
-      TransformTool.CropTransformToolBase.applyArtboardTransform(redoAction, util4.w.convertTransformArrayToMatrix(alpha.aDo));
+      TransformTool.CropTransformToolBase.applyArtboardTransform(redoAction, util4.imageWarp.convertTransformArrayToMatrix(alpha.aDo));
       if (transformAction == null) TransformTool.TransformTool.restoreTransformAction(redoAction, alpha.Ga);
       if (alpha.rd) redoAction.setArtboardGuideLayerMap(alpha.rd);
     }
@@ -5426,7 +5429,7 @@ var CropTransformToolBase = class extends ToolBase {
     if (historyAction.previewHoverTarget) cropTransformTool.A.e.copyFrom(historyAction.previewHoverTarget);
     cropTransformTool.invalidateUnalignedLayerEffectFills();
     if (historyAction.Ga) {
-      const artboardTransform = util4.w.convertTransformArrayToMatrix(historyAction.aDo).Y();
+      const artboardTransform = util4.imageWarp.convertTransformArrayToMatrix(historyAction.aDo).Y();
       artboardTransform.invertTransformOrBuffer();
       TransformTool.CropTransformToolBase.applyArtboardTransform(cropTransformTool, artboardTransform);
       TransformTool.TransformTool.restoreTransformAction(cropTransformTool, historyAction.Ga);
@@ -5442,7 +5445,7 @@ var CropTransformToolBase = class extends ToolBase {
       this.cancelCropTransform(timeScale, toolEvent, null, cancelContext);
     }
     bits = null;
-    const toolConfigurationValue = new layoutRect4(0, 0, timeScale.docWidth, timeScale.docHeight);
+    const toolConfigurationValue = new Rect4(0, 0, timeScale.docWidth, timeScale.docHeight);
     let cropConfiguration = this.cropTransformState.patternScaleState;
     if (aox.oC == "config") {
       this.cropTransformState = aox.dY;
@@ -5489,15 +5492,15 @@ var CropTransformToolBase = class extends ToolBase {
         else alert("There is no selection.");
       }
       if (cropSource == 4) {
-        bits = new layoutRect4(0, 0, timeScale.docWidth, timeScale.docHeight);
+        bits = new Rect4(0, 0, timeScale.docWidth, timeScale.docHeight);
       }
     }
     if (bits && bits.isEmpty()) bits = null;
     if (bits != null) {
       this.cropOverlayState = this.createCropOverlay(bits, cropConfiguration.f3 != 0);
       this.cropOverlayState.renderOverlayHandles(timeScale, cropTransformState);
-      this.publishToolEvent(toolEvent, messageTypeCodes4.E.b, {
-        S: messageTypeCodes4.m.U8,
+      this.publishToolEvent(toolEvent, AppMessages4.E.b, {
+        S: AppMessages4.m.U8,
         U: this.id,
         iL: true
       });
@@ -5505,7 +5508,7 @@ var CropTransformToolBase = class extends ToolBase {
   }
   commitCropTransform(pushHistory, cropTransform) {
     const rotationState = this.cropOverlayState.getTransformQuadPoints();
-    const cropBox = util4.R.computeRoundedBoundsFromCoordinates(rotationState);
+    const cropBox = util4.vectorPathOps.computeRoundedBoundsFromCoordinates(rotationState);
     let calculateCropTransformValue = this.calculateCropTransform(pushHistory, rotationState);
     let bits = false;
     const alpha = this.cropTransformState;
@@ -5515,14 +5518,14 @@ var CropTransformToolBase = class extends ToolBase {
     const scaleY = scaleFactors.y;
     let cropTransformData;
     if (this.id == TransformTool.cropToolId && scaleFactors.f3 == 2 && calculateCropTransformValue.getArea() != scaleX * scaleY) {
-      calculateCropTransformValue = new layoutRect4(calculateCropTransformValue.x, calculateCropTransformValue.y, scaleX, scaleY);
+      calculateCropTransformValue = new Rect4(calculateCropTransformValue.x, calculateCropTransformValue.y, scaleX, scaleY);
       bits = true;
     }
-    let cropTransformMatrix = util4.w.rectToQuadTransform(rotationState, calculateCropTransformValue);
-    cropTransformMatrix = util4.w.invertTransformOrBuffer(cropTransformMatrix);
-    const flag = !util4.w.isAffineTransformMatrix(cropTransformMatrix);
+    let cropTransformMatrix = util4.imageWarp.rectToQuadTransform(rotationState, calculateCropTransformValue);
+    cropTransformMatrix = util4.imageWarp.invertTransformOrBuffer(cropTransformMatrix);
+    const flag = !util4.imageWarp.isAffineTransformMatrix(cropTransformMatrix);
     const record = Math.abs(Math.atan2(cropTransformMatrix[3], cropTransformMatrix[0])) > 1e-9;
-    const previewCropTransform = new layoutRect4(0, 0, pushHistory.docWidth, pushHistory.docHeight);
+    const previewCropTransform = new Rect4(0, 0, pushHistory.docWidth, pushHistory.docHeight);
     if (!record && !flag && !bits && calculateCropTransformValue.equals(previewCropTransform) && !computedCropTransform) return;
     if (record || flag || bits || computedCropTransform || alpha.Ke) cropTransformData = this.buildCropTransform(pushHistory, cropTransform, true, cropTransformMatrix, 1, cropBox, alpha.Ke);
     const data = new HistoryRecord2(this.name, this);
@@ -5543,14 +5546,14 @@ var CropTransformToolBase = class extends ToolBase {
     this.track(TransformTool.CropTransformToolBase.buildCropAction([cropBox.x, cropBox.y, cropBox.width, cropBox.height], null, computedCropTransform));
   }
   calculateCropTransform(cropTransformAmounts, inputPoints) {
-    const firstDistance = util4.w.rectToQuadTransform(inputPoints);
-    const cropTransform9Distance = util4.w.isAffineTransformMatrix(firstDistance);
-    const rotate = util4.w.convertTransformArrayToMatrix(firstDistance);
+    const firstDistance = util4.imageWarp.rectToQuadTransform(inputPoints);
+    const cropTransform9Distance = util4.imageWarp.isAffineTransformMatrix(firstDistance);
+    const rotate = util4.imageWarp.convertTransformArrayToMatrix(firstDistance);
     const rotationXAxis = rotate.matrixTx;
     const cropRotation = rotate.matrixTy;
     const rotationAngle = Math.atan2(rotate.c, rotate._);
     rotate.rotate(rotationAngle);
-    const cropTransform = new layoutRect4(rotationXAxis, cropRotation, rotate._, rotate.matrixScaleY);
+    const cropTransform = new Rect4(rotationXAxis, cropRotation, rotate._, rotate.matrixScaleY);
     if (!cropTransform9Distance) {
       let computeCoordPairDistance = function(coordinates, firstIndex, secondIndex) {
         const xDelta = coordinates[firstIndex] - coordinates[secondIndex];
@@ -5587,8 +5590,8 @@ var CropTransformToolBase = class extends ToolBase {
     if (cancelTargetTransform == null) return;
     if (this.cropOverlayState) this.cropOverlayState.clear(cancelTargetTransform);
     this.cropOverlayState = null;
-    this.publishToolEvent(cancelEventValue, messageTypeCodes4.E.b, {
-      S: messageTypeCodes4.m.U8,
+    this.publishToolEvent(cancelEventValue, AppMessages4.E.b, {
+      S: AppMessages4.m.U8,
       U: this.id,
       iL: false
     });
@@ -5598,7 +5601,7 @@ var CropTransformToolBase = class extends ToolBase {
     this.cancelCropTransform(cropTransformTarget, disableValueValue, cropTransformKey, cancelDisable);
   }
   publishToolEvent(eventTargetSink, eventConstructorType, alpha, blend) {
-    const toolEvent = new stateEventPayload4(eventConstructorType, true);
+    const toolEvent = new AppEvent4(eventConstructorType, true);
     toolEvent.data = alpha;
     if (blend) toolEvent.U = blend;
     eventTargetSink.dispatchEvent(toolEvent);
@@ -5623,19 +5626,19 @@ var EyedropperTool = class extends ToolBase {
     let renderEyedropperCursorValue;
     let mask;
     let renderEyedropperCursor;
-    if (initialColor == null) initialColor = new pointVector4(0, 0);
-    cursor16Matrix = new layoutRect4(0, 0, add.docWidth, add.docHeight);
+    if (initialColor == null) initialColor = new Point4(0, 0);
+    cursor16Matrix = new Rect4(0, 0, add.docWidth, add.docHeight);
     const pixelAccessor = add.getCompositeBuffer();
     const rowIndex = 12;
     const rowStride = 11;
     const addr = (rowIndex * 2 + 1) * rowStride;
-    const rate = new pointVector4(addr / 2, addr / 2);
-    const squareBounds = new layoutRect4(0, 0, addr, addr);
+    const rate = new Point4(addr / 2, addr / 2);
+    const squareBounds = new Rect4(0, 0, addr, addr);
     value = util4.allocatePixelBuffer(squareBounds.getArea() * 4);
     const yPosition = add.A.canvasToDocumentPoint(sourcePoint.x, sourcePoint.y);
     const floorValue = Math.floor(yPosition.x);
     const columnIndex = Math.floor(yPosition.y);
-    const translate = new matrixTransform2();
+    const translate = new Matrix2D2();
     translate.scale(1 / rowStride, 1 / rowStride);
     translate.translate(floorValue - rowIndex, columnIndex - rowIndex);
     if (bits) util4.scale.sampleAffineRgbaNearest(pixelAccessor, cursor16Matrix, translate, value, squareBounds);
@@ -5644,7 +5647,7 @@ var EyedropperTool = class extends ToolBase {
     const cursor9Radius = rowIndex * rowStride;
     for (item = 0; item < addr; item++)
       for (renderEyedropperCursorValue = 0; renderEyedropperCursorValue < addr; renderEyedropperCursorValue++) {
-        const cursor23Matrix = pointVector4.euclideanDistance(new pointVector4(renderEyedropperCursorValue, item), rate);
+        const cursor23Matrix = Point4.euclideanDistance(new Point4(renderEyedropperCursorValue, item), rate);
         if (cursor23Matrix > fadeEdgeRadius) {
           if (thresholdEnabled) {
             let blendWeight = Math.max(0, fadeEdgeRadius - cursor23Matrix + 1);
@@ -5731,7 +5734,7 @@ var EyedropperTool = class extends ToolBase {
     return {
       rE: value,
       contentRectBounds: squareBounds,
-      AC: new pointVector4(rate.x + initialColor.x, rate.y + initialColor.y)
+      AC: new Point4(rate.x + initialColor.x, rate.y + initialColor.y)
     };
   }
   static samplePixelColor(appState, frameCoord, kFactor, alpha, flag) {
@@ -5768,7 +5771,7 @@ var EyedropperTool = class extends ToolBase {
         util4.copyGrayscaleToRgbChannels(sampleColorSample, entries);
       } else {
         entries = alpha == 2 ? appState.getCompositeBuffer() : appState.getCompositeBuffer(appState.selectedLayerIndices[0]);
-        channelWindow = new layoutRect4(0, 0, appState.docWidth, appState.docHeight);
+        channelWindow = new Rect4(0, 0, appState.docWidth, appState.docHeight);
       }
     } else if (alpha == 0 && appState.selectedLayerIndices.length != 0) {
       yFloor = appState.layers[appState.selectedLayerIndices[0]];
@@ -5776,7 +5779,7 @@ var EyedropperTool = class extends ToolBase {
       channelWindow = yFloor.boundsRect;
     } else {
       entries = alpha == 2 ? appState.getCompositeBuffer() : appState.getCompositeBuffer(appState.selectedLayerIndices[0]);
-      channelWindow = new layoutRect4(0, 0, appState.docWidth, appState.docHeight);
+      channelWindow = new Rect4(0, 0, appState.docWidth, appState.docHeight);
     }
     xOffsetFloor = Math.floor(yPosition.x) - channelWindow.x;
     gain = Math.floor(yPosition.y) - channelWindow.y;
@@ -5850,9 +5853,9 @@ var EyedropperTool = class extends ToolBase {
       const deltaX = blend.x - previousToolCursor.x;
       const bias = blend.y - previousToolCursor.y;
       const scaleFactor = 1;
-      const newSamplePoint = new pointVector4(previousToolCursor.x + deltaX * scaleFactor, previousToolCursor.y + bias * scaleFactor);
+      const newSamplePoint = new Point4(previousToolCursor.x + deltaX * scaleFactor, previousToolCursor.y + bias * scaleFactor);
       const publishedColor = this.publishSampledColor(timeScale, null, alpha, colorInput, newSamplePoint);
-      this.publishToolCursor(timeScale, timeScaleInput, publishedColor, newSamplePoint, new pointVector4(deltaX * (1 - scaleFactor), bias * (1 - scaleFactor)));
+      this.publishToolCursor(timeScale, timeScaleInput, publishedColor, newSamplePoint, new Point4(deltaX * (1 - scaleFactor), bias * (1 - scaleFactor)));
     }
   }
   publishToolCursor(appState, cursorPublisher, alpha, cursorPosition, timeScale) {
@@ -5861,9 +5864,9 @@ var EyedropperTool = class extends ToolBase {
     if (appState.A.viewportZoomScale > 4) bits = false;
     if (!bits && !itemData) return;
     const renderedCursor = TransformTool.EyedropperTool.renderEyedropperCursor(appState, bits, itemData, cursorPosition, timeScale, alpha, this.samplingBlendMode, this.sampleSize);
-    const data = new stateEventPayload4(messageTypeCodes4.E.b, true);
+    const data = new AppEvent4(AppMessages4.E.b, true);
     data.data = {
-      S: messageTypeCodes4.m.xq,
+      S: AppMessages4.m.xq,
       W2: renderedCursor
     };
     cursorPublisher.dispatchEvent(data);
@@ -5881,9 +5884,9 @@ var EyedropperTool = class extends ToolBase {
       if (this.previousPointerPosition) {
         this.previousPointerPosition = null;
         if (samplePageIndex) this.publishSampledColor(root, durationScale, opacity, pointerPosition, pointerCoordinates, this.samplingBlendMode);
-        colorRecord = new stateEventPayload4(messageTypeCodes4.E.b, true);
+        colorRecord = new AppEvent4(AppMessages4.E.b, true);
         colorRecord.data = {
-          S: messageTypeCodes4.m.xq,
+          S: AppMessages4.m.xq,
           W2: "default"
         };
         durationScale.dispatchEvent(colorRecord);
@@ -5891,13 +5894,13 @@ var EyedropperTool = class extends ToolBase {
     } else {
       const gesturePosition = root.A.canvasToDocumentPoint(pointerCoordinates.x, pointerCoordinates.y);
       let color;
-      if (pointerPosition.q(keyCodeHelper4.fr)) {
+      if (pointerPosition.q(KeyboardState4.SHIFT)) {
         const rowIndex = root.getArtboardsUnionBounds();
         const gridX = new Uint8Array(root.renderVectorDocumentToRgbaBuffer(opacity));
         const floorValue = Math.floor(gesturePosition.x);
         const floorY = Math.floor(gesturePosition.y);
         const addr = (floorY - rowIndex.y) * rowIndex.width + floorValue - rowIndex.x;
-        if (rowIndex.containsPoint(new pointVector4(floorValue, floorY))) {
+        if (rowIndex.containsPoint(new Point4(floorValue, floorY))) {
           const record = gridX[addr * 4 + 3];
           if (record == 0) color = {
             CJ: [1, 1, 1]
@@ -5907,7 +5910,7 @@ var EyedropperTool = class extends ToolBase {
           };
         }
       } else {
-        const add = root.root.hitTestAtPoint(new pointVector4(Math.floor(gesturePosition.x), Math.floor(gesturePosition.y)));
+        const add = root.root.hitTestAtPoint(new Point4(Math.floor(gesturePosition.x), Math.floor(gesturePosition.y)));
         if (add == null) return;
         const layerRecord = add.z.layerExtraData;
         const gestureColorSource = layerRecord.TySh;
@@ -5924,7 +5927,7 @@ var EyedropperTool = class extends ToolBase {
         if (color == null && columnSample) {
           const gestureCropStyle = columnSample.Idnt.v;
           const blend = root.resolveDecodedLinkedResource(gestureCropStyle, columnSample.Crop ? columnSample.Crop.v : null);
-          const ratio = util4.w.computeTransformedBoundsMatrix(columnSample);
+          const ratio = util4.imageWarp.computeTransformedBoundsMatrix(columnSample);
           const entries = blend.decodedMipmapPyramid;
           ratio.invertTransformOrBuffer();
           const yPosition = ratio.transformPoint(gesturePosition);
@@ -5936,22 +5939,22 @@ var EyedropperTool = class extends ToolBase {
         }
       }
       if (color == null) return;
-      colorRecord = new stateEventPayload4(messageTypeCodes4.E.b);
+      colorRecord = new AppEvent4(AppMessages4.E.b);
       colorRecord.data = {
-        S: messageTypeCodes4.m.Am,
+        S: AppMessages4.m.Am,
         GJ: toolIdentifiers2.aY,
-        n: util4.C(color)
+        n: util4.deepClone(color)
       };
       durationScale.dispatchEvent(colorRecord);
     }
   }
   publishSampledColor(sampledColorValue, sampledColorConsumer, ignoredInput, bits, pixelSamplingContext, result) {
     if (result == null) result = TransformTool.EyedropperTool.samplePixelColor(sampledColorValue, pixelSamplingContext, this.sampleSize, this.samplingScope);
-    const sampledColor = new stateEventPayload4(messageTypeCodes4.E.b);
+    const sampledColor = new AppEvent4(AppMessages4.E.b);
     sampledColor.data = {
-      S: messageTypeCodes4.m.Am,
+      S: AppMessages4.m.Am,
       GJ: toolIdentifiers2.jZ,
-      yR: !this.blendSampling && bits && bits.q(keyCodeHelper4.gq) ? 1 : 0,
+      yR: !this.blendSampling && bits && bits.q(KeyboardState4.ALT) ? 1 : 0,
       n: result
     };
     if (sampledColorConsumer) sampledColorConsumer.dispatchEvent(sampledColor);
@@ -5977,22 +5980,22 @@ var GradientTool = class extends ToolBase {
     absValue = deltaX > 0 ? absValue : -absValue;
     absValueValueValue = snapGradientEndpoint > 0 ? absValueValueValue : -absValueValueValue;
     const sqrtValueValue = Math.sqrt(deltaX * deltaX + snapGradientEndpoint * snapGradientEndpoint) / Math.sqrt(absValue * absValue + absValueValueValue * absValueValueValue);
-    return new pointVector4(result.x + absValue * sqrtValueValue, result.y + absValueValueValue * sqrtValueValue);
+    return new Point4(result.x + absValue * sqrtValueValue, result.y + absValueValueValue * sqrtValueValue);
   }
   static renderGradientBitmap(inputValue, pixelWidth, scale, angle, startOffset, endOffset, useImageData) {
-    const tempTextureOrNode = new layoutRect4(0, 0, pixelWidth, scale);
+    const tempTextureOrNode = new Rect4(0, 0, pixelWidth, scale);
     const bufferData = util4.allocatePixelBuffer(pixelWidth * scale * 4);
     util4.fillUint32CheckerboardPattern(bufferData, pixelWidth, scale, 4);
     const sinValue = Math.sin(angle);
     const cosValue = Math.cos(angle);
     const heightInBytes = util4.allocatePixelBuffer(pixelWidth * scale * 4);
-    util4.Iw.GV(inputValue, heightInBytes, tempTextureOrNode, [cosValue * 1 / pixelWidth, sinValue * 1 / pixelWidth, -sinValue * 1 / scale, cosValue * 1 / scale], pixelWidth / 2, scale / 2, false, 0, startOffset, endOffset);
-    util4.v.blendLayersWithMode("norm", heightInBytes, tempTextureOrNode, bufferData, tempTextureOrNode, tempTextureOrNode, 1);
+    util4.gradientRenderer.GV(inputValue, heightInBytes, tempTextureOrNode, [cosValue * 1 / pixelWidth, sinValue * 1 / pixelWidth, -sinValue * 1 / scale, cosValue * 1 / scale], pixelWidth / 2, scale / 2, false, 0, startOffset, endOffset);
+    util4.pixelCompositor.blendLayersWithMode("norm", heightInBytes, tempTextureOrNode, bufferData, tempTextureOrNode, tempTextureOrNode, 1);
     if (useImageData) return new ImageData(new Uint8ClampedArray(bufferData.buffer), pixelWidth, scale);
     else return encodeOptions2.encodeImageFrameBuffer(bufferData.buffer, pixelWidth, scale, null, null, true);
   }
   static normalizeGradientColors(inputData, foregroundColor, replacementColor) {
-    const normalizedColor = util4.C(inputData);
+    const normalizedColor = util4.deepClone(inputData);
     if (normalizedColor.Clrs)
       for (let colorStopIndex = 0; colorStopIndex < normalizedColor.Clrs.v.length; colorStopIndex++) {
         const colorStop = normalizedColor.Clrs.v[colorStopIndex].v;
@@ -6002,7 +6005,7 @@ var GradientTool = class extends ToolBase {
         colorStop.Type.v.Clry = "UsrS";
         colorStop.Clr = {
           t: "Objc",
-          v: util4.Iw.dG({
+          v: util4.gradientRenderer.dG({
             o: selectedColorValue >> 16 & 255,
             f: selectedColorValue >> 8 & 255,
             c: selectedColorValue & 255
@@ -6036,9 +6039,9 @@ var GradientTool = class extends ToolBase {
   updateGradientState(gradientInput, gradientState) {
     const gradientEntry = TransformTool.zI.getSelectedLayerGradientGeometry(gradientInput);
     this.usesGradientContext = gradientEntry != null;
-    const data = new stateEventPayload4(messageTypeCodes4.E.b, true);
+    const data = new AppEvent4(AppMessages4.E.b, true);
     data.data = {
-      S: messageTypeCodes4.m.U8,
+      S: AppMessages4.m.U8,
       U: this.id,
       GJ: gradientEntry ? gradientInput.layers[gradientInput.selectedLayerIndices[0]].layerExtraData.GdFl : this.gradientToolSettings,
       l: this.usesGradientContext
@@ -6077,7 +6080,7 @@ var GradientTool = class extends ToolBase {
     if (!this.gestureStartPoint) return;
     let gesturePoint = appState.A.canvasToDocumentPoint(pointerPoint.x, pointerPoint.y);
     gesturePoint = TransformTool.MoveTool.snapPointToGuides(appState, gesturePoint, alpha);
-    if (gestureMode.q(keyCodeHelper4.fr)) gesturePoint = TransformTool.GradientTool.snapGradientEndpoint(this.gestureStartPoint, gesturePoint);
+    if (gestureMode.q(KeyboardState4.SHIFT)) gesturePoint = TransformTool.GradientTool.snapGradientEndpoint(this.gestureStartPoint, gesturePoint);
     appState.docOverlayState.rV = {
       p: [this.gestureStartPoint.x, this.gestureStartPoint.y, gesturePoint.x, gesturePoint.y],
       I: ["M", "L"]
@@ -6094,24 +6097,24 @@ var GradientTool = class extends ToolBase {
     const ignoredValue = depth.layers[depth.selectedLayerIndices[0]];
     let toolGestureValueValue = depth.A.canvasToDocumentPoint(toolGestureEnd.x, toolGestureEnd.y);
     toolGestureValueValue = TransformTool.MoveTool.snapPointToGuides(depth, toolGestureValueValue, blend);
-    if (toolGesturePoint.q(keyCodeHelper4.fr)) toolGestureValueValue = TransformTool.GradientTool.snapGradientEndpoint(this.gestureStartPoint, toolGestureValueValue);
-    if (pointVector4.euclideanDistance(this.gestureStartPoint, toolGestureValueValue) > 2) {
+    if (toolGesturePoint.q(KeyboardState4.SHIFT)) toolGestureValueValue = TransformTool.GradientTool.snapGradientEndpoint(this.gestureStartPoint, toolGestureValueValue);
+    if (Point4.euclideanDistance(this.gestureStartPoint, toolGestureValueValue) > 2) {
       let toolBoundsSource;
       if (depth.activeSelection) toolBoundsSource = depth.activeSelection.V;
-      else toolBoundsSource = new layoutRect4(0, 0, depth.docWidth, depth.docHeight);
+      else toolBoundsSource = new Rect4(0, 0, depth.docWidth, depth.docHeight);
       const computedBounds = util4.allocatePixelBuffer(toolBoundsSource.getArea() * 4, depth.depth);
       const offsetVec = this.gradientToolSettings;
       const index = offsetVec.Type.v.GrdT;
       const opacity = offsetVec.Opct.v.val;
       let currentMaterial = this.gestureStartPoint;
-      if (index == "Lnr") currentMaterial = new pointVector4((currentMaterial.x + toolGestureValueValue.x) / 2, (currentMaterial.y + toolGestureValueValue.y) / 2);
-      util4.Iw.o2(currentMaterial, toolGestureValueValue, toolBoundsSource, offsetVec);
+      if (index == "Lnr") currentMaterial = new Point4((currentMaterial.x + toolGestureValueValue.x) / 2, (currentMaterial.y + toolGestureValueValue.y) / 2);
+      util4.gradientRenderer.o2(currentMaterial, toolGestureValueValue, toolBoundsSource, offsetVec);
       layerEffectProcessor2.renderGradientFillBuffer(offsetVec, computedBounds, toolBoundsSource, depth, null, null, blend.strokeStepSpacing, blend.strokeFillColor);
       const boundsLength = computedBounds.length;
       const bias = opacity / 100;
       if (opacity != 100)
         for (let item = 0; item < boundsLength; item += 4) computedBounds[item + 3] = Math.round(computedBounds[item + 3] * bias);
-      const data = new stateEventPayload4(messageTypeCodes4.E.B);
+      const data = new AppEvent4(AppMessages4.E.B);
       data.U = TransformTool.eraserToolId;
       data.data = {
         S: "fillBMP",
@@ -6135,7 +6138,7 @@ var GradientTool = class extends ToolBase {
     }
     if (alpha.S == "fromAction") {
       const ratio = this.gradientToolSettings;
-      this.gradientToolSettings = util4.C(ratio);
+      this.gradientToolSettings = util4.deepClone(ratio);
       const from = alpha.Tw.Kg;
       const entries = ["Grad", "Type", "Opct", "Dthr"];
       for (let item = 0; item < entries.length; item++)
@@ -6164,9 +6167,9 @@ var zI = class extends ToolBase {
   static hitTestGradientHandle(entries, timeScale, appState) {
     const value = 6 * TransformTool.getDevicePixelRatio() / appState.A.viewportZoomScale;
     const record = entries[0];
-    let motionMultiplierIndex = util4.R.findClosestPolylineVertexIndex(record, timeScale.x, timeScale.y, value);
+    let motionMultiplierIndex = util4.vectorPathOps.findClosestPolylineVertexIndex(record, timeScale.x, timeScale.y, value);
     if (motionMultiplierIndex == 0 && record.length == 8 && record[0] == record[6] && record[1] == record[7]) motionMultiplierIndex = 3;
-    if (motionMultiplierIndex == -1 && entries[1][0] == 1) motionMultiplierIndex = util4.R.findClosestPolylineVertexIndex(record.slice(0, 2), timeScale.x, timeScale.y, 2 * value);
+    if (motionMultiplierIndex == -1 && entries[1][0] == 1) motionMultiplierIndex = util4.vectorPathOps.findClosestPolylineVertexIndex(record.slice(0, 2), timeScale.x, timeScale.y, 2 * value);
     return motionMultiplierIndex;
   }
   static recordGradientHistory(timeScale, history) {
@@ -6193,21 +6196,21 @@ var zI = class extends ToolBase {
     const fillDescriptor = record.layerExtraData.GdFl;
     const blend = record.layerExtraData.vstl;
     const blendKernel = record.layerExtraData.vmsk;
-    const pointA = new pointVector4(items[0], items[1]);
-    const ayjValue = new pointVector4(items[2], items[3]);
-    const pointB = new pointVector4(items[4], items[5]);
-    let pointIndex = new pointVector4(items[6], items[7]);
+    const pointA = new Point4(items[0], items[1]);
+    const ayjValue = new Point4(items[2], items[3]);
+    const pointB = new Point4(items[4], items[5]);
+    let pointIndex = new Point4(items[6], items[7]);
     if (blend) {
       heightField = blend.CJ[0];
       const item = blend.CJ[2];
-      const computedRatioSource = render.buildGradientAxisMatrix(pointA, ayjValue, new matrixTransform2());
+      const computedRatioSource = render.buildGradientAxisMatrix(pointA, ayjValue, new Matrix2D2());
       const ratio = render.buildGradientSpecFromAxisMatrix(heightField, computedRatioSource, blendKernel.h);
       if (heightField == 1) {
-        let ayj = pointVector4.euclideanDistance(pointB, pointA) / pointVector4.euclideanDistance(ayjValue, pointA);
+        let ayj = Point4.euclideanDistance(pointB, pointA) / Point4.euclideanDistance(ayjValue, pointA);
         if (Math.abs(ayj - 1) < 0.03) ayj = 1;
         ratio[2][4] = alpha == 2 ? ayj : item[4];
         if (alpha == 3) {
-          if (pointVector4.euclideanDistance(pointIndex, pointA) / pointVector4.euclideanDistance(ayjValue, pointA) < 0.05) pointIndex = pointA.Y();
+          if (Point4.euclideanDistance(pointIndex, pointA) / Point4.euclideanDistance(ayjValue, pointA) < 0.05) pointIndex = pointA.Y();
           render.setGradientFocalAngleAndDistanceRatio(ratio, pointA, ayjValue, pointIndex, ratio[2][4]);
           if (ratio[2][6] > 0.999) ratio[2][6] = 0.999;
         } else {
@@ -6224,7 +6227,7 @@ var zI = class extends ToolBase {
         pointA.x = (pointA.x + ayjValue.x) / 2;
         pointA.y = (pointA.y + ayjValue.y) / 2;
       }
-      util4.Iw.o2(pointA, ayjValue, recordValueV, fillDescriptor);
+      util4.gradientRenderer.o2(pointA, ayjValue, recordValueV, fillDescriptor);
       record.updateLayerMasksAndVectorFill(timeScale);
     }
     timeScale.invalidateRenderRegion();
@@ -6236,10 +6239,10 @@ var zI = class extends ToolBase {
     const auxiliarySetting = record.layerExtraData.GdFl;
     let bits = record.layerExtraData.vstl;
     if (auxiliarySetting == null && bits == null) return;
-    if (bits == null) bits = parsedDoc2.buildVectorStrokeStyleDescriptor(record.layerExtraData, alpha);
+    if (bits == null) bits = EditorDocument2.buildVectorStrokeStyleDescriptor(record.layerExtraData, alpha);
     const entries = bits.CJ;
     if (entries.length != 4) return;
-    push = record.layerExtraData.vmsk ? record.layerExtraData.vmsk.h : util4.l.buildSvgLayerPath.Rect(0, 0, alpha.docWidth, alpha.docHeight);
+    push = record.layerExtraData.vmsk ? record.layerExtraData.vmsk.h : util4.vectorPathOperations.buildSvgLayerPath.Rect(0, 0, alpha.docWidth, alpha.docHeight);
     const baseTransform = render.buildGradientTransformMatrix(entries, push);
     push = [0, 0, 1, 0];
     if (productVariant == 1 && entries[0] == 1) {
@@ -6247,7 +6250,7 @@ var zI = class extends ToolBase {
       const item = entries[2][6];
       push.push(0, -1, Math.cos(rotationRadians) * item, -Math.sin(rotationRadians) * item);
     }
-    util4.R.t(push, baseTransform, push);
+    util4.vectorPathOps.t(push, baseTransform, push);
     return [push, entries, baseTransform];
   }
   static updateGradientOverlay(record) {
@@ -6262,10 +6265,10 @@ var zI = class extends ToolBase {
       I: ["M", "L"]
     };
     if (entries[0] == 1) {
-      const overlayBounds = util4.l.buildSvgLayerPath.buildEllipseVectorPath(-1, -1, 2, 2);
-      const overlayEntry = util4.R.Vw(overlayBounds);
-      util4.R.t(overlayEntry.p, value, overlayEntry.p);
-      util4.R.concat(alpha, overlayEntry);
+      const overlayBounds = util4.vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath(-1, -1, 2, 2);
+      const overlayEntry = util4.vectorPathOps.Vw(overlayBounds);
+      util4.vectorPathOps.t(overlayEntry.p, value, overlayEntry.p);
+      util4.vectorPathOps.concat(alpha, overlayEntry);
     }
     record.docOverlayState.FD = alpha;
     record.docOverlayState.an = key;
@@ -6291,7 +6294,7 @@ var zI = class extends ToolBase {
   beginToolGesture(appState, appStateInput, snapTarget, ignoredInput, inputPoint) {
     let entries = TransformTool.zI.getSelectedLayerGradientGeometry(appState);
     if (entries == null && productVariant == 0) {
-      const data = new stateEventPayload4(messageTypeCodes4.E.FB, true);
+      const data = new AppEvent4(AppMessages4.E.FB, true);
       data.data = TransformTool.ShapeToolBase.buildShapeLayerAction(1);
       appStateInput.dispatchEvent(data);
       entries = TransformTool.zI.getSelectedLayerGradientGeometry(appState);
@@ -6325,7 +6328,7 @@ var zI = class extends ToolBase {
     if (activeHandleIndex != null) {
       const entries = this.gradientHandlePoints.slice(0);
       alpha = TransformTool.MoveTool.snapPointToGuides(appState, alpha, snapTarget);
-      if (constraint.q(keyCodeHelper4.fr)) alpha = TransformTool.GradientTool.snapGradientEndpoint(new pointVector4(entries[0], entries[1]), alpha);
+      if (constraint.q(KeyboardState4.SHIFT)) alpha = TransformTool.GradientTool.snapGradientEndpoint(new Point4(entries[0], entries[1]), alpha);
       const deltaX = alpha.x - entries[activeHandleIndex * 2];
       const deltaY = alpha.y - entries[activeHandleIndex * 2 + 1];
       if (activeHandleIndex == 0) {
@@ -6340,9 +6343,9 @@ var zI = class extends ToolBase {
       TransformTool.zI.applyGradientFromHandlePoints(appState, entries, activeHandleIndex);
     } else if (toolState) {
       const timeScaleFactor = TransformTool.zI.hitTestGradientHandle(toolState, alpha, appState);
-      const timeScale = new stateEventPayload4(messageTypeCodes4.E.b, true);
+      const timeScale = new AppEvent4(AppMessages4.E.b, true);
       timeScale.data = {
-        S: messageTypeCodes4.m.xq,
+        S: AppMessages4.m.xq,
         W2: timeScaleFactor == -1 ? "default" : timeScaleFactor == 0 ? "move" : "pointer"
       };
       pointer.dispatchEvent(timeScale);
@@ -6446,8 +6449,8 @@ var RulerTool = class extends ToolBase {
           }
         }
       };
-      this.publishToolEvent(toolEvent, messageTypeCodes4.E.b, {
-        S: messageTypeCodes4.m.U8,
+      this.publishToolEvent(toolEvent, AppMessages4.E.b, {
+        S: AppMessages4.m.U8,
         U: this.id,
         a9o: entries[0],
         leftBoundIndex: entries[1],
@@ -6469,11 +6472,11 @@ var RulerTool = class extends ToolBase {
     flag.y = Math.round(flag.y);
     const rulerAnchors = this.rulerAnchorPoints;
     this.rulerAnchorBaseline = rulerAnchors ? rulerAnchors.slice(0) : null;
-    const record = rulerAnchors && pointVector4.euclideanDistance(flag, rulerAnchors[0]) < bits;
-    const secondEdgeMatch = rulerAnchors && pointVector4.euclideanDistance(flag, rulerAnchors[1]) < bits;
-    const thirdEdgeMatch = rulerAnchors && rulerAnchors[2] && pointVector4.euclideanDistance(flag, rulerAnchors[2]) < bits;
+    const record = rulerAnchors && Point4.euclideanDistance(flag, rulerAnchors[0]) < bits;
+    const secondEdgeMatch = rulerAnchors && Point4.euclideanDistance(flag, rulerAnchors[1]) < bits;
+    const thirdEdgeMatch = rulerAnchors && rulerAnchors[2] && Point4.euclideanDistance(flag, rulerAnchors[2]) < bits;
     if (record || secondEdgeMatch || thirdEdgeMatch) {
-      if (gestureThreshold.q(keyCodeHelper4.gq) && rulerAnchors.length == 2) {
+      if (gestureThreshold.q(KeyboardState4.ALT) && rulerAnchors.length == 2) {
         if (secondEdgeMatch) {
           const selectedY = rulerAnchors[0];
           rulerAnchors[0] = rulerAnchors[1];
@@ -6511,13 +6514,13 @@ var RulerTool = class extends ToolBase {
       }
     } else {
       entries[items[0]].setCoords(point.x, point.y);
-      if (toolState.q(keyCodeHelper4.fr)) {
+      if (toolState.q(KeyboardState4.SHIFT)) {
         entries[items[0]] = TransformTool.GradientTool.snapGradientEndpoint(entries[1 - items[0]], entries[items[0]]);
       }
     }
     this.updateRulerOverlay(appState);
-    this.publishToolEvent(eventId, messageTypeCodes4.E.b, {
-      S: messageTypeCodes4.m.U8,
+    this.publishToolEvent(eventId, AppMessages4.E.b, {
+      S: AppMessages4.m.U8,
       U: this.id,
       a9o: entries[0],
       leftBoundIndex: entries[1],
@@ -6526,7 +6529,7 @@ var RulerTool = class extends ToolBase {
       a77: appState.docWidth,
       activeArtboardBounds: appState.activeArtboardBounds
     });
-    appState.A.selectionPreviewRect = util4.R.computeRoundedBoundsFromCoordinates([entries[0].x, entries[0].y, entries[1].x, entries[1].y]);
+    appState.A.selectionPreviewRect = util4.vectorPathOps.computeRoundedBoundsFromCoordinates([entries[0].x, entries[0].y, entries[1].x, entries[1].y]);
   }
   finishToolGesture(documentState, ignoredValue, ignoredEvent, ignoredOptions, ignoredInput, shouldUpdateOverlay) {
     this.rulerGestureSelection = null;
@@ -6536,7 +6539,7 @@ var RulerTool = class extends ToolBase {
     }
   }
   publishToolEvent(toolEvent, eventInput, alpha) {
-    const toolEventValueValue = new stateEventPayload4(eventInput, true);
+    const toolEventValueValue = new AppEvent4(eventInput, true);
     toolEventValueValue.data = alpha;
     toolEvent.dispatchEvent(toolEventValueValue);
   }
@@ -6567,35 +6570,36 @@ var RulerTool = class extends ToolBase {
 // src/tools/navigation-move-and-type-tools.ts
 import { productVariant as productVariant2 } from "./core.js";
 import { encodeOptions as encodeOptions3 } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper5 } from "./core.js";
-import { layoutRect as layoutRect5 } from "./core.js";
+import { KeyboardState as KeyboardState5 } from "./core.js";
+import { Rect as Rect5 } from "./core.js";
 import { localizationTable as localizationTable2 } from "./core.js";
-import { matrixTransform as matrixTransform3 } from "./core.js";
-import { pointVector as pointVector5 } from "./core.js";
+import { Matrix2D as Matrix2D3 } from "./core.js";
+import { Point as Point5 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory2 } from "./engine.js";
 import { Transform as Transform2 } from "./engine.js";
 import { HistoryRecord as HistoryRecord3 } from "./engine.js";
 import { layerStructureTypes as layerStructureTypes3 } from "./engine.js";
-import { paintState as paintState2 } from "./engine.js";
+import { Layer as Layer2 } from "./engine.js";
 import { pathRasterizer } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine2 } from "./engine.js";
 import { TextLayout as TextLayout2 } from "./engine.js";
 import { toolIdentifiers as toolIdentifiers3 } from "./engine.js";
 import { util as util5 } from "./engine.js";
-import { contextMenuPanel, messageTypeCodes as messageTypeCodes5, stateEventPayload as stateEventPayload5 } from "./ui.js";
-import { draggablePanelItem as draggablePanelItem2 } from "./ui.js";
-import { fileInputPanel } from "./ui.js";
+import { AppMessages as AppMessages5, AppEvent as AppEvent5 } from "./core.js";
+import { contextMenuCtorBridge } from "./core.js";
+import { PANEL_IDS as PANEL_IDS2 } from "./core.js";
+import { clipboardWriteBridge } from "./core.js";
 var HandTool = class extends ToolBase {
   static clampCanvasPanOffset(appState, timeScale, panY) {
     const bias = appState.A.viewportZoomScale;
     const clampCanvasPanOffsetValueValue = appState.A.iA;
     const bits = clampCanvasPanOffsetValueValue.width;
     const panOffsetYLimit = clampCanvasPanOffsetValueValue.height;
-    const transformedBounds = util5.R.createRectPath(new layoutRect5(0, 0, appState.docWidth, appState.docHeight)).p;
-    const rotate = new matrixTransform3();
+    const transformedBounds = util5.vectorPathOps.createRectPath(new Rect5(0, 0, appState.docWidth, appState.docHeight)).p;
+    const rotate = new Matrix2D3();
     rotate.rotate(appState.A.viewRotationRadians);
-    util5.R.t(transformedBounds, rotate, transformedBounds);
-    const rotatedDimensions = util5.R.computeBoundingBox(transformedBounds);
+    util5.vectorPathOps.t(transformedBounds, rotate, transformedBounds);
+    const rotatedDimensions = util5.vectorPathOps.computeBoundingBox(transformedBounds);
     const scaledWidth = rotatedDimensions.width * bias;
     const scaledHeight = rotatedDimensions.height * bias;
     const ignoredValue = scaledWidth < bits && scaledHeight < panOffsetYLimit;
@@ -6610,7 +6614,7 @@ var HandTool = class extends ToolBase {
   constructor() {
     super([10, 7], TransformTool.handToolId, "tools/hand");
     this.zoomAllWindows = false;
-    this.gestureStartPoint = new pointVector5(0, 0);
+    this.gestureStartPoint = new Point5(0, 0);
     this.initialCanvasPanOffset = null;
     this.lastEnableTimestamp = 0;
     this.isSecondaryGesture = false;
@@ -6626,20 +6630,20 @@ var HandTool = class extends ToolBase {
       appState.panelsRefreshNeeded = true;
     }
     if (actionType == "scroll") {
-      if (axisMapping.q(keyCodeHelper5.eO)) TransformTool.HandTool.clampCanvasPanOffset(appState, appState.A.e.x - alpha.GC.y, appState.A.e.y - alpha.GC.x);
+      if (axisMapping.q(KeyboardState5.CTRL)) TransformTool.HandTool.clampCanvasPanOffset(appState, appState.A.e.x - alpha.GC.y, appState.A.e.y - alpha.GC.x);
       else TransformTool.HandTool.clampCanvasPanOffset(appState, appState.A.e.x - alpha.GC.x, appState.A.e.y - alpha.GC.y);
     }
   }
   enable(bits, toolManager, ignoredValue, ignoredInput) {
     this.initialCanvasPanOffset = null;
-    const toolDefinition = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const toolDefinition = new AppEvent5(AppMessages5.E.b, true);
     toolDefinition.data = {
-      S: messageTypeCodes5.m.xq,
+      S: AppMessages5.m.xq,
       W2: "grab"
     };
     toolManager.dispatchEvent(toolDefinition);
     if (bits && Date.now() - this.lastEnableTimestamp < 300) {
-      toolDefinition.J = messageTypeCodes5.E.B;
+      toolDefinition.J = AppMessages5.E.B;
       toolDefinition.U = TransformTool.zoomToolId;
       toolDefinition.data = {
         S: "adapt",
@@ -6666,16 +6670,16 @@ var HandTool = class extends ToolBase {
 var RotateViewTool = class extends ToolBase {
   constructor() {
     super([10, 47], TransformTool.rotateViewToolId, "tools/rview");
-    this.gestureLookPoint = new pointVector5(0, 0);
+    this.gestureLookPoint = new Point5(0, 0);
     this.viewCenterPoint = null;
     this.gestureStartVector = null;
     this.lastEnableTimestamp = 0;
   }
   enable(appState, timeScale, ignoredValue, ignoredInput) {
     this.rotationGuideState = null;
-    const grabControl = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const grabControl = new AppEvent5(AppMessages5.E.b, true);
     grabControl.data = {
-      S: messageTypeCodes5.m.xq,
+      S: AppMessages5.m.xq,
       W2: "grab"
     };
     timeScale.dispatchEvent(grabControl);
@@ -6721,13 +6725,13 @@ var RotateViewTool = class extends ToolBase {
     const startGesture = timeScale.A;
     const toolGestureSource = this.viewCenterPoint;
     const lookPosition = this.gestureLookPoint;
-    const rate = new pointVector5(startGesture.iA.width / 2, startGesture.iA.height / 2);
+    const rate = new Point5(startGesture.iA.width / 2, startGesture.iA.height / 2);
     const angleToPointer = Math.atan2(pointerPosition.y - rate.y, pointerPosition.x - rate.x);
     const angleToLook = Math.atan2(lookPosition.y - rate.y, lookPosition.x - rate.x);
     const angleToConstraint = Math.atan2(this.gestureStartVector.c, this.gestureStartVector._);
     let rotationDelta = angleToPointer - angleToLook;
     const bias = Math.PI / 4;
-    if (pointerEvent.q(keyCodeHelper5.fr)) {
+    if (pointerEvent.q(KeyboardState5.SHIFT)) {
       rotationDelta = angleToConstraint + bias * Math.round((rotationDelta - angleToConstraint) / bias);
     }
     this.applyViewRotation(timeScale, alpha, this.gestureStartVector.Y(), toolGestureSource, rotationDelta);
@@ -6753,9 +6757,9 @@ var RotateViewTool = class extends ToolBase {
     this.publishRotationState(appState, rotationSource);
   }
   publishRotationState(appState, timeScale) {
-    const rotationState = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const rotationState = new AppEvent5(AppMessages5.E.b, true);
     rotationState.data = {
-      S: messageTypeCodes5.m.U8,
+      S: AppMessages5.m.U8,
       U: this.id,
       ui: appState.A.viewRotationRadians
     };
@@ -6805,28 +6809,28 @@ var ZoomTool = class extends ToolBase {
     }
   }
   static populateZoomAction(zoomToolState, data) {
-    if (zoomToolState.q(keyCodeHelper5.$s) || zoomToolState.q(keyCodeHelper5.aCg)) {
+    if (zoomToolState.q(KeyboardState5.$s) || zoomToolState.q(KeyboardState5.aCg)) {
       data.U = TransformTool.zoomToolId;
       data.data = {
         S: "zoom",
         lz: true
       };
     }
-    if (zoomToolState.q(keyCodeHelper5.RK)) {
+    if (zoomToolState.q(KeyboardState5.RK)) {
       data.U = TransformTool.zoomToolId;
       data.data = {
         S: "zoom",
         lz: false
       };
     }
-    if (zoomToolState.q(keyCodeHelper5.zz)) {
+    if (zoomToolState.q(KeyboardState5.zz)) {
       data.U = TransformTool.zoomToolId;
       data.data = {
         S: "adapt",
         n: "fitscr"
       };
     }
-    if (zoomToolState.q(keyCodeHelper5.cb)) {
+    if (zoomToolState.q(KeyboardState5.cb)) {
       data.U = TransformTool.zoomToolId;
       data.data = {
         S: "adapt",
@@ -6845,7 +6849,7 @@ var ZoomTool = class extends ToolBase {
     this.initialZoomFactor = 0;
     this.initialViewState = null;
     this.unusedZoomState = 0;
-    this.toolContextMenu = new contextMenuPanel([{
+    this.toolContextMenu = new contextMenuCtorBridge([{
       name: [8, 0],
       XS: "Ctrl + +"
     }, {
@@ -6859,28 +6863,28 @@ var ZoomTool = class extends ToolBase {
       name: ["VAR0: 100%", [20, 2]],
       XS: "Ctrl + 1"
     }], [{
-      s: messageTypeCodes5.E.B,
+      s: AppMessages5.E.B,
       U: TransformTool.zoomToolId,
       M: {
         S: "zoom",
         lz: true
       }
     }, {
-      s: messageTypeCodes5.E.B,
+      s: AppMessages5.E.B,
       U: TransformTool.zoomToolId,
       M: {
         S: "zoom",
         lz: false
       }
     }, {
-      s: messageTypeCodes5.E.B,
+      s: AppMessages5.E.B,
       U: TransformTool.zoomToolId,
       M: {
         S: "adapt",
         n: "fitscr"
       }
     }, {
-      s: messageTypeCodes5.E.B,
+      s: AppMessages5.E.B,
       U: TransformTool.zoomToolId,
       M: {
         S: "adapt",
@@ -6893,9 +6897,9 @@ var ZoomTool = class extends ToolBase {
     toolContext.updateLabels();
     toolContext.parent = alpha;
     toolContext.update(updatePrimaryInput, updateSecondaryInput);
-    const data = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const data = new AppEvent5(AppMessages5.E.b, true);
     data.data = {
-      S: messageTypeCodes5.m.ag,
+      S: AppMessages5.m.ag,
       NX: toolContext,
       x: timeScale.Vt + 2,
       y: timeScale.QM + 1
@@ -6911,7 +6915,7 @@ var ZoomTool = class extends ToolBase {
     this.lastEnableTimestamp = Date.now();
   }
   beginToolGesture(appState, ignoredEvent, ignoredValue, ignoredInput, toolGesture) {
-    this.gestureStartPoint = new pointVector5(toolGesture.x, toolGesture.y);
+    this.gestureStartPoint = new Point5(toolGesture.x, toolGesture.y);
     this.initialZoomFactor = appState.A.viewportZoomScale;
     this.initialViewState = appState.A.e.Y();
   }
@@ -6929,7 +6933,7 @@ var ZoomTool = class extends ToolBase {
     }, gestureInput, appState, timeScale, actionContext);
   }
   finishToolGesture(timeScale, toolInput, actionContext, zoomDirection, gestureValue) {
-    if (pointVector5.euclideanDistance(this.gestureStartPoint, gestureValue) < 4) {
+    if (Point5.euclideanDistance(this.gestureStartPoint, gestureValue) < 4) {
       const zoomInDirection = this.resolveZoomInDirection(zoomDirection);
       this.handleToolAction({
         S: "zoom",
@@ -6968,17 +6972,17 @@ var ZoomTool = class extends ToolBase {
         zoomFactor = 0;
         const pixelToWorldRatio = zoomContext.A.iA.width;
         const dimensionPadding = zoomContext.A.iA.height;
-        const canvasSize = new layoutRect5(0, 0, zoomContext.docWidth, zoomContext.docHeight);
-        const rotateHandle = util5.R.createRectPath(canvasSize).p;
-        const deviceTransform = new matrixTransform3();
+        const canvasSize = new Rect5(0, 0, zoomContext.docWidth, zoomContext.docHeight);
+        const rotateHandle = util5.vectorPathOps.createRectPath(canvasSize).p;
+        const deviceTransform = new Matrix2D3();
         deviceTransform.rotate(zoomContext.A.viewRotationRadians);
-        util5.R.t(rotateHandle, deviceTransform, rotateHandle);
-        const anchorTransform = util5.R.computeBoundingBox(rotateHandle);
+        util5.vectorPathOps.t(rotateHandle, deviceTransform, rotateHandle);
+        const anchorTransform = util5.vectorPathOps.computeBoundingBox(rotateHandle);
         const pointDistance = options.kz ? util5.rulerUnits._t + 4 : 8;
         zoomFactor = Math.min((pixelToWorldRatio - pointDistance * 2) / anchorTransform.width, (dimensionPadding - pointDistance * 2) / anchorTransform.height);
         zoomContext.A.e.setCoords(0, 0);
       }
-      appliedZoomPoint = new pointVector5(Math.round(zoomContext.A.iA.width / 2), Math.round(zoomContext.A.iA.height / 2));
+      appliedZoomPoint = new Point5(Math.round(zoomContext.A.iA.width / 2), Math.round(zoomContext.A.iA.height / 2));
       zoomStepIndex = zoomFactor;
       TransformTool.ZoomTool.applyZoomAtPoint(zoomContext.A, appliedZoomPoint, angleRadians, zoomStepIndex);
       zoomContext.panelsRefreshNeeded = true;
@@ -6989,7 +6993,7 @@ var ZoomTool = class extends ToolBase {
         const deltaY = points[0].y - points[1].y;
         return Math.sqrt(deltaX * deltaX + deltaY * deltaY);
       }, computeTouchMidpoint = function(points) {
-        return new pointVector5((points[0].x + points[1].x) / 2, (points[0].y + points[1].y) / 2);
+        return new Point5((points[0].x + points[1].x) / 2, (points[0].y + points[1].y) / 2);
       }, computeTouchAngle = function(points) {
         const deltaX = points[0].x - points[1].x;
         const deltaY = points[0].y - points[1].y;
@@ -7030,7 +7034,7 @@ var ZoomTool = class extends ToolBase {
       let translatedOriginX = 1 + Math.abs(rotationDegrees) * 8e-4 * (toolAction.anE ? 10 : 1);
       if (rotationDegrees > 0) translatedOriginX = 1 / translatedOriginX;
       zoomStepIndex = zoomContext.A.viewportZoomScale * translatedOriginX;
-      if (event.q(keyCodeHelper5.fr)) zoomStepIndex = TransformTool.ZoomTool.stepZoomLevel(zoomContext.A.viewportZoomScale, translatedOriginX > 1);
+      if (event.q(KeyboardState5.SHIFT)) zoomStepIndex = TransformTool.ZoomTool.stepZoomLevel(zoomContext.A.viewportZoomScale, translatedOriginX > 1);
       TransformTool.ZoomTool.applyZoomAtPoint(zoomContext.A, appliedZoomPoint, angleRadians, Math.min(initialZoomLevel[0], Math.max(initialZoomLevel[initialZoomLevel.length - 1], zoomStepIndex)));
       zoomContext.panelsRefreshNeeded = true;
     }
@@ -7039,7 +7043,7 @@ var ZoomTool = class extends ToolBase {
       for (pointIndex = 0; pointIndex < zoomMinClamp.length; pointIndex++) {
         const zoomMaxClamp = zoomMinClamp[pointIndex];
         const scaleX = zoomMaxClamp.A;
-        appliedZoomPoint = toolAction.HI ? toolAction.HI : new pointVector5(Math.round(scaleX.iA.width / 2), Math.round(scaleX.iA.height / 2));
+        appliedZoomPoint = toolAction.HI ? toolAction.HI : new Point5(Math.round(scaleX.iA.width / 2), Math.round(scaleX.iA.height / 2));
         if (toolAction.viewportZoomScale != null) zoomStepIndex = toolAction.viewportZoomScale;
         else angleRadians = toolAction.lz;
         TransformTool.ZoomTool.applyZoomAtPoint(scaleX, appliedZoomPoint, angleRadians, zoomStepIndex);
@@ -7071,24 +7075,24 @@ var ZoomTool = class extends ToolBase {
     }
   }
   updateToolInputState(ignoredValue, toolInputState, ignoredInput, alpha) {
-    if (this.invertZoomDirection != alpha.q(keyCodeHelper5.gq)) {
-      this.invertZoomDirection = alpha.q(keyCodeHelper5.gq);
+    if (this.invertZoomDirection != alpha.q(KeyboardState5.ALT)) {
+      this.invertZoomDirection = alpha.q(KeyboardState5.ALT);
       const blend = {
-        S: messageTypeCodes5.m.U8,
+        S: AppMessages5.m.U8,
         U: this.id,
         isZoomDirectionInverted: this.invertZoomDirection
       };
-      const toolInputEvent = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      const toolInputEvent = new AppEvent5(AppMessages5.E.b, true);
       toolInputEvent.data = blend;
       toolInputState.dispatchEvent(toolInputEvent);
       this.publishZoomDirection(toolInputState, alpha);
     }
   }
   publishZoomDirection(zoomDirectionValue, timeScale) {
-    const eventPayload = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const eventPayload = new AppEvent5(AppMessages5.E.b, true);
     const zoomDirection = this.resolveZoomInDirection(timeScale);
     eventPayload.data = {
-      S: messageTypeCodes5.m.xq,
+      S: AppMessages5.m.xq,
       W2: zoomDirection ? "zoom-in" : "zoom-out"
     };
     zoomDirectionValue.dispatchEvent(eventPayload);
@@ -7100,7 +7104,7 @@ var ZoomTool = class extends ToolBase {
   }
   resolveZoomInDirection(timeScale) {
     let resolveZoomDirectionValueValue = this.zoomInMode;
-    if (timeScale.q(keyCodeHelper5.CO) && timeScale.q(keyCodeHelper5.eO)) resolveZoomDirectionValueValue = true;
+    if (timeScale.q(KeyboardState5.SPACE) && timeScale.q(KeyboardState5.CTRL)) resolveZoomDirectionValueValue = true;
     if (this.invertZoomDirection) resolveZoomDirectionValueValue = !resolveZoomDirectionValueValue;
     return resolveZoomDirectionValueValue;
   }
@@ -7117,22 +7121,22 @@ var MoveTool = class extends ToolBase {
       const layerIndexList = add.layers[selectedArtboardIndex].getArtboardRect();
       artd = add.extractLayersToSubdocument(transformEngine, layerIndexList, layerIndexList)[0];
     } else {
-      const canvasBounds = new layoutRect5(0, 0, add.docWidth, add.docHeight);
+      const canvasBounds = new Rect5(0, 0, add.docWidth, add.docHeight);
       artd = add.extractLayersToSubdocument(transformEngine, map[0] ? canvasBounds : null, map[1] ? null : canvasBounds)[0];
       delete artd.docExtraData.artd;
       if (map[1]) {
-        const layerExportData = util5.computeTrimBounds(artd.getCompositeBuffer(), new layoutRect5(0, 0, artd.docWidth, artd.docHeight), 2);
+        const layerExportData = util5.computeTrimBounds(artd.getCompositeBuffer(), new Rect5(0, 0, artd.docWidth, artd.docHeight), 2);
         TransformTool.CropTransformToolBase.applyCanvasBounds(artd, layerExportData);
       }
     }
     if (gain != 1) {
-      const scaledLayerExportData = new layoutRect5(0, 0, Math.round(artd.docWidth * gain), Math.round(artd.docHeight * gain));
+      const scaledLayerExportData = new Rect5(0, 0, Math.round(artd.docWidth * gain), Math.round(artd.docHeight * gain));
       TransformTool.CropTransformToolBase.applyCanvasBounds(artd, scaledLayerExportData);
       const push = [];
       for (item = 0; item < artd.layers.length; item++) push.push(item);
       const layerExportDataValue = TransformTool.TransformTool.snapshotTransformState(artd, push, true);
-      TransformTool.CropTransformToolBase.applyArtboardTransform(artd, new matrixTransform3(gain, 0, 0, gain, 0, 0));
-      TransformTool.TransformTool.applyTransformToLayers(artd, inputCanvasLayers, push, layerExportDataValue, 1, util5.w.convertMatrixToTransformArray(new matrixTransform3(gain, 0, 0, gain, 0, 0)), null, true);
+      TransformTool.CropTransformToolBase.applyArtboardTransform(artd, new Matrix2D3(gain, 0, 0, gain, 0, 0));
+      TransformTool.TransformTool.applyTransformToLayers(artd, inputCanvasLayers, push, layerExportDataValue, 1, util5.imageWarp.convertMatrixToTransformArray(new Matrix2D3(gain, 0, 0, gain, 0, 0)), null, true);
       artd.renderDirtyLayers();
     }
     const result = [];
@@ -7180,7 +7184,7 @@ var MoveTool = class extends ToolBase {
       const record = appState.layers[item];
       if (!record.isLayerVisible() || record.layerExtraData.artb == null) continue;
       const artboardPoint = record.getArtboardRect();
-      const contextData = new layoutRect5(artboardPoint.x, artboardPoint.y - 1.7 * bias, bias * record.getName().length * 0.5, bias);
+      const contextData = new Rect5(artboardPoint.x, artboardPoint.y - 1.7 * bias, bias * record.getName().length * 0.5, bias);
       if (contextData.containsPoint(point)) return item;
     }
     return -1;
@@ -7195,7 +7199,7 @@ var MoveTool = class extends ToolBase {
     if (annotationList == null || annotationList.length == 0) return -1;
     const rate = 30 / appState.A.viewportZoomScale;
     for (let item = 0; item < annotationList.length; item++)
-      if (new layoutRect5(annotationList[item][0], annotationList[item][1], rate, rate).containsPoint(timeScale)) return item;
+      if (new Rect5(annotationList[item][0], annotationList[item][1], rate, rate).containsPoint(timeScale)) return item;
     return -1;
   }
   static applyPixelLayerOffset(moveTool, pixelLayerOffsetValue, timeScale, offsetAmount) {
@@ -7222,8 +7226,8 @@ var MoveTool = class extends ToolBase {
         offsetPushByLayer.push(alpha.layers[entries[layerIndex]].getEditableChannelIndices(alpha, true));
       }
     }
-    let affectedBounds = new layoutRect5();
-    const layerOffsetsValue = new layoutRect5(0, 0, alpha.docWidth, alpha.docHeight);
+    let affectedBounds = new Rect5();
+    const layerOffsetsValue = new Rect5(0, 0, alpha.docWidth, alpha.docHeight);
     for (layerIndex = 0; layerIndex < entries.length; layerIndex++) {
       let offsetDisplacement = blend[2 * layerIndex];
       let yOffset = blend[2 * layerIndex + 1];
@@ -7257,12 +7261,12 @@ var MoveTool = class extends ToolBase {
             }
           }
           if (layerTransformComponents.layerExtraData.SoLd) {
-            const layerTransform = new matrixTransform3(1, 0, 0, 1, offsetDisplacement, yOffset);
+            const layerTransform = new Matrix2D3(1, 0, 0, 1, offsetDisplacement, yOffset);
             const layerData = layerTransformComponents.layerExtraData.SoLd;
             const transformMatrix = TransformTool.TransformTool.readTransformMatrix(layerData.Trnf);
             const nonAffineTransformMatrix = TransformTool.TransformTool.readTransformMatrix(layerData.nonAffineTransform);
-            util5.R.t(transformMatrix, layerTransform, transformMatrix);
-            util5.R.t(nonAffineTransformMatrix, layerTransform, nonAffineTransformMatrix);
+            util5.vectorPathOps.t(transformMatrix, layerTransform, transformMatrix);
+            util5.vectorPathOps.t(nonAffineTransformMatrix, layerTransform, nonAffineTransformMatrix);
             layerData.Trnf = TransformTool.TransformTool.writeTransformMatrix(transformMatrix);
             layerData.nonAffineTransform = TransformTool.TransformTool.writeTransformMatrix(nonAffineTransformMatrix);
             TransformTool.TransformTool.transformFilterData(layerData, layerTransform);
@@ -7271,10 +7275,10 @@ var MoveTool = class extends ToolBase {
         if (componentType == 1) layerTransformComponents.getActiveMask().V.offset(offsetDisplacement, yOffset);
         if (componentType == 2) {
           layerTransformComponents.layerExtraData.vmsk.offset(offsetDisplacement, yOffset);
-          if (layerTransformComponents.layerExtraData.vogk) util5.Lq.t(layerTransformComponents.layerExtraData.vogk, [1, 0, offsetDisplacement, 0, 1, yOffset, 0, 0], []);
+          if (layerTransformComponents.layerExtraData.vogk) util5.liveShapeOps.t(layerTransformComponents.layerExtraData.vogk, [1, 0, offsetDisplacement, 0, 1, yOffset, 0, 0], []);
           if (layerTransformComponents.layerRenderCacheState.aB) {
             const layerMatrix = layerTransformComponents.layerRenderCacheState.aB.uN.p;
-            util5.R.t(layerMatrix, new matrixTransform3(1, 0, 0, 1, offsetDisplacement, yOffset), layerMatrix);
+            util5.vectorPathOps.t(layerMatrix, new Matrix2D3(1, 0, 0, 1, offsetDisplacement, yOffset), layerMatrix);
           }
         }
         if (componentType == 3) {
@@ -7285,7 +7289,7 @@ var MoveTool = class extends ToolBase {
       if (componentIndex.length > 0) {
         let algnValue = layerTransformComponents.layerExtraData.GdFl;
         if (algnValue == null) algnValue = layerTransformComponents.layerExtraData.PtFl;
-        if (layerTransformComponents.isVectorFillLayer() && (!layerTransformComponents.hasActiveLayerMask() || layerTransformComponents.getActiveMask().isLinkedToLayer) && layerTransformComponents.layerExtraData.vmsk != null && util5.l.isPathFillInitiallyEmptyOrIntersecting(layerTransformComponents.layerExtraData.vmsk.h) && layerTransformComponents.layerExtraData.vmsk.maskDensity == 255 && (algnValue == null || algnValue.Algn && algnValue.Algn.v)) {
+        if (layerTransformComponents.isVectorFillLayer() && (!layerTransformComponents.hasActiveLayerMask() || layerTransformComponents.getActiveMask().isLinkedToLayer) && layerTransformComponents.layerExtraData.vmsk != null && util5.vectorPathOperations.isPathFillInitiallyEmptyOrIntersecting(layerTransformComponents.layerExtraData.vmsk.h) && layerTransformComponents.layerExtraData.vmsk.maskDensity == 255 && (algnValue == null || algnValue.Algn && algnValue.Algn.v)) {
           layerTransformComponents.boundsRect.offset(offsetDisplacement, yOffset);
         } else layerTransformComponents.updateLayerMasksAndVectorFill(alpha);
         let transformedLayerBounds = alpha.root.expandRectWithAncestorEffects(layerTransformComponents.getBoundsRect(alpha), alpha, entries[layerIndex]);
@@ -7297,7 +7301,7 @@ var MoveTool = class extends ToolBase {
         layerTransformComponents.invalidateUnalignedFillEffects();
       }
     }
-    alpha.invalidateRenderRegion(util5.R.roundRectToIntegerBounds(affectedBounds));
+    alpha.invalidateRenderRegion(util5.vectorPathOps.roundRectToIntegerBounds(affectedBounds));
   }
   static captureLayerStates(alpha, entries) {
     const results = [];
@@ -7336,7 +7340,7 @@ var MoveTool = class extends ToolBase {
       [point.x],
       [point.y]
     ], value, snapTolerance);
-    return new pointVector5(point.x + snapPointGuides[0], point.y + snapPointGuides[1]);
+    return new Point5(point.x + snapPointGuides[0], point.y + snapPointGuides[1]);
   }
   static computeSnapOffsets(sourcePoint, targetBounds, localResult, snapOffsets, alpha) {
     const bias = alpha == true ? 1 : 0.5;
@@ -7350,7 +7354,7 @@ var MoveTool = class extends ToolBase {
     if (guideSnapOffsets3Config == null) guideSnapOffsets3Config = [true, null, true];
     const item = [0, 0, 1e9, 1e9, null, null];
     if (!transform._w) return item;
-    const items = util5.C(entries);
+    const items = util5.deepClone(entries);
     for (let snapSideIndex = 0; snapSideIndex < 2; snapSideIndex++) {
       let bestDelta = 1e9;
       const record = entries[snapSideIndex];
@@ -7465,7 +7469,7 @@ var MoveTool = class extends ToolBase {
           if (Math.abs(snapCandidateItems[xPosition + flag] - bits) < Math.abs(alpha - bits)) alpha = snapCandidateItems[xPosition + flag];
       }
     if (items[4]) {
-      ratio = new layoutRect5(0, 0, appState.docWidth, appState.docHeight);
+      ratio = new Rect5(0, 0, appState.docWidth, appState.docHeight);
       snapStepY = appState.getActiveArtboardLayerIndex();
       if (snapStepY != -1) ratio = appState.layers[snapStepY].getArtboardRect();
       guideSnapCandidate = ratio.width;
@@ -7487,11 +7491,11 @@ var MoveTool = class extends ToolBase {
   }
   constructor() {
     super([10, 11], TransformTool.moveToolId, "tools/move");
-    this.gestureStartPoint = new pointVector5(0, 0);
-    this.moveStartPoint = new pointVector5(0, 0);
+    this.gestureStartPoint = new Point5(0, 0);
+    this.moveStartPoint = new Point5(0, 0);
     this.currentPointerPoint = null;
     this.moveGestureTransform = null;
-    this.moveOffset = new pointVector5(0, 0);
+    this.moveOffset = new Point5(0, 0);
     this.applicationState = null;
     this.moveToolOptions = null;
     this.toolState = this.toolState = null;
@@ -7536,9 +7540,9 @@ var MoveTool = class extends ToolBase {
           BK: source.kz
         };
       },
-      XS: [keyCodeHelper5.eO, keyCodeHelper5.J_]
+      XS: [KeyboardState5.CTRL, KeyboardState5.J_]
     });
-    this.moveOptionMenu = new contextMenuPanel(entries);
+    this.moveOptionMenu = new contextMenuCtorBridge(entries);
     this.moveOptionMenu.bindEventListener("select", this.applyMoveOption, this);
   }
   canDuplicateDocument() {
@@ -7561,9 +7565,9 @@ var MoveTool = class extends ToolBase {
     if (entries && entries[1] != null) toolStateFlags.gj = entries[1] == 1;
     if (entries && entries[2] != null) toolStateFlags.np = entries[2] == 1;
     if (productVariant2 == 1) toolStateFlags.gj = true;
-    const toolStateValue = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const toolStateValue = new AppEvent5(AppMessages5.E.b, true);
     toolStateValue.data = {
-      S: messageTypeCodes5.m.U8,
+      S: AppMessages5.m.U8,
       U: this.id,
       Cz: toolStateFlags,
       apU: toolStateContext
@@ -7578,11 +7582,11 @@ var MoveTool = class extends ToolBase {
       return;
     }
     const layerData = exportSelectedLayer[0];
-    const exportRequest = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const exportRequest = new AppEvent5(AppMessages5.E.b, true);
     let record = alpha.layers[alpha.selectedLayerIndices[0]].getName().trim();
     if (record == ".") record = "x";
     exportRequest.data = {
-      S: messageTypeCodes5.m.K9,
+      S: AppMessages5.m.K9,
       data: layerData,
       name: record + (mode == 1 ? "" : "@" + mode + "x") + "." + kind
     };
@@ -7681,7 +7685,7 @@ var MoveTool = class extends ToolBase {
       }
       const selectedMode = targetModel.activeSelection;
       targetModel.activeSelection = null;
-      layerBoundsList = startIndexOffset == 1 ? new layoutRect5(0, 0, targetModel.docWidth, targetModel.docHeight) : selectedMode ? selectedMode.V : TransformTool.TransformTool.calculateTransformBounds(targetModel);
+      layerBoundsList = startIndexOffset == 1 ? new Rect5(0, 0, targetModel.docWidth, targetModel.docHeight) : selectedMode ? selectedMode.V : TransformTool.TransformTool.calculateTransformBounds(targetModel);
       this.beginMoveSelection(targetModel, sourceSelection, sourceHistory, currentToolState, false);
       if (!this.gestureActive) return;
       const layerBoundsX = this.moveSelectionIndices;
@@ -7708,7 +7712,7 @@ var MoveTool = class extends ToolBase {
       const guideOffsetsLeft = [];
       const deltaIndex = [];
       const layerBoundsEntry = [];
-      let guideOffsetX = new layoutRect5();
+      let guideOffsetX = new Rect5();
       for (layerGroupIndex = 0; layerGroupIndex < layerBoundsTop.length; layerGroupIndex++) {
         transformBoundsList = TransformTool.TransformTool.calculateTransformBounds(targetModel, targetModel.collectExpandedLayerIndices(true, layerBoundsTop[layerGroupIndex]));
         layerBoundsEntry.push(transformBoundsList);
@@ -7834,17 +7838,17 @@ var MoveTool = class extends ToolBase {
       let localState;
       if (dYConfig.gj || dYConfig.np) {
         localState = TransformTool.TransformTool.calculateTransformBounds(appState);
-        if (productVariant2 == 0) localState = util5.R.roundRectToIntegerBounds(localState);
+        if (productVariant2 == 0) localState = util5.vectorPathOps.roundRectToIntegerBounds(localState);
       }
       if (dYConfig.gj && !localState.isEmpty()) {
         const record = appState.layers[appState.selectedLayerIndices[0]];
-        let toolTransformBoundsValue = util5.R.createRectPath(localState).p;
+        let toolTransformBoundsValue = util5.vectorPathOps.createRectPath(localState).p;
         if (productVariant2 == 1 && appState.selectedLayerIndices.length == 1) {
           if (record.layerExtraData.vmsk) toolTransformBoundsValue = record.layerExtraData.vmsk.getOrientedBoundsQuad();
           if (record.layerExtraData.SoLd) toolTransformBoundsValue = TransformTool.TransformTool.readTransformMatrix(record.layerExtraData.SoLd.nonAffineTransform);
           if (record.layerExtraData.TySh) {
-            toolTransformBoundsValue = util5.R.createRectPath(record.layerRenderCacheState.BL).p;
-            util5.R.t(toolTransformBoundsValue, record.layerExtraData.TySh.t, toolTransformBoundsValue);
+            toolTransformBoundsValue = util5.vectorPathOps.createRectPath(record.layerRenderCacheState.BL).p;
+            util5.vectorPathOps.t(toolTransformBoundsValue, record.layerExtraData.TySh.t, toolTransformBoundsValue);
           }
         }
         this.moveTransformOverlay = new TransformBoxController(toolTransformBoundsValue, true);
@@ -7855,7 +7859,7 @@ var MoveTool = class extends ToolBase {
         let localStateAlt = null;
         let localStateNext = false;
         if (appState.getActiveArtboardLayerIndex() != -1) moveOverlayValue = appState.layers[appState.getActiveArtboardLayerIndex()].getArtboardRect();
-        else moveOverlayValue = new layoutRect5(0, 0, appState.docWidth, appState.docHeight);
+        else moveOverlayValue = new Rect5(0, 0, appState.docWidth, appState.docHeight);
         appState.docOverlayState.np = {
           l7: [localState],
           mB: []
@@ -7866,9 +7870,9 @@ var MoveTool = class extends ToolBase {
         const moveOverlayCenterX = localState.x + Math.floor(localState.width / 2);
         const moveOverlayCenterY = localState.y + Math.floor(localState.height / 2);
         if (yPosition) {
-          const resultState = appState.root.hitTestAtPoint(new pointVector5(Math.floor(yPosition.x), Math.floor(yPosition.y)));
+          const resultState = appState.root.hitTestAtPoint(new Point5(Math.floor(yPosition.x), Math.floor(yPosition.y)));
           if (resultState) {
-            localStateAlt = util5.R.roundRectToIntegerBounds(resultState.z.getBoundsRect(appState));
+            localStateAlt = util5.vectorPathOps.roundRectToIntegerBounds(resultState.z.getBoundsRect(appState));
             if (localStateAlt.intersectsRect(localState)) {
               localStateNext = (localStateAlt.containsRect(localState) || localState.containsRect(localStateAlt)) && !localState.equals(localStateAlt);
               if (!localStateNext) localStateAlt = null;
@@ -7916,7 +7920,7 @@ var MoveTool = class extends ToolBase {
       }
     }
     if (this.interactionMode == 2 && this.gestureActive) {
-      let currentState = new layoutRect5(appState.A.viewportPanOffset.x, appState.A.viewportPanOffset.y, appState.docWidth, appState.docHeight);
+      let currentState = new Rect5(appState.A.viewportPanOffset.x, appState.A.viewportPanOffset.y, appState.docWidth, appState.docHeight);
       const alpha = appState.getActiveArtboardLayerIndex();
       if (alpha != -1) {
         const entries = appState.getArtboardGuideLayerMap();
@@ -7942,7 +7946,7 @@ var MoveTool = class extends ToolBase {
       appState.viewportRepaintNeeded = true;
     }
     if (this.interactionMode == 3 && this.gestureActive) {
-      pathCommandSet = util5.R.createRectPath(this.selectionMoveTransform);
+      pathCommandSet = util5.vectorPathOps.createRectPath(this.selectionMoveTransform);
       appState.docOverlayState.lb[this.id] = {
         rV: pathCommandSet
       };
@@ -7959,10 +7963,10 @@ var MoveTool = class extends ToolBase {
   }
   publishToolCursor(cursorState, cursorPublisher) {
     const cursorPayload = {
-      S: messageTypeCodes5.m.xq,
+      S: AppMessages5.m.xq,
       W2: cursorState
     };
-    const toolCursor = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const toolCursor = new AppEvent5(AppMessages5.E.b, true);
     toolCursor.data = cursorPayload;
     cursorPublisher.dispatchEvent(toolCursor);
   }
@@ -7977,15 +7981,15 @@ var MoveTool = class extends ToolBase {
   }
   applyMoveOption(ignoredInput) {
     const item = this.moveOptionMenu.getSelectedMenuPath()[0];
-    const moveOptionState = util5.C(this.moveToolOptions.ra);
+    const moveOptionState = util5.deepClone(this.moveToolOptions.ra);
     moveOptionState.rulerUnitMode = item;
-    const moveOptionValue = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const moveOptionValue = new AppEvent5(AppMessages5.E.b, true);
     if (item == 5) moveOptionValue.data = {
-      S: messageTypeCodes5.m.Am,
+      S: AppMessages5.m.Am,
       GJ: toolIdentifiers3.vP
     };
     else moveOptionValue.data = {
-      S: messageTypeCodes5.m.Am,
+      S: AppMessages5.m.Am,
       GJ: toolIdentifiers3.Jv,
       nR: moveOptionState
     };
@@ -8007,7 +8011,7 @@ var MoveTool = class extends ToolBase {
       const entries = [];
       appState.root.hitTestAtPoint(toolContextActionValueValue, entries);
       if (entries.length == 0) return;
-      if (alpha.q(keyCodeHelper5.gq)) {
+      if (alpha.q(KeyboardState5.ALT)) {
         this.setMoveSelection(appState, entries[0]);
         return;
       }
@@ -8016,15 +8020,15 @@ var MoveTool = class extends ToolBase {
       for (let toolContextAction = 0; toolContextAction < entries.length; toolContextAction++) push.push({
         name: appState.layers[entries[toolContextAction]].getName()
       });
-      layerContextMenu = this.layerContextMenu = new contextMenuPanel(push);
+      layerContextMenu = this.layerContextMenu = new contextMenuCtorBridge(push);
       layerContextMenu.bindEventListener("select", this.dispatchLayerContextSelection, this);
     }
     layerContextMenu.parent = blend;
     layerContextMenu.updateLabels();
     layerContextMenu.update(appState, ratio);
-    const timeScale = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const timeScale = new AppEvent5(AppMessages5.E.b, true);
     timeScale.data = {
-      S: messageTypeCodes5.m.ag,
+      S: AppMessages5.m.ag,
       NX: layerContextMenu,
       x: pointerEvent.Vt + 2,
       y: pointerEvent.QM + 1
@@ -8042,9 +8046,9 @@ var MoveTool = class extends ToolBase {
     if (itemData != -1) {
       appState.selectedLayerIndices = [itemData];
       if (toolContext.activeToolCode == TransformTool.moveToolId) {
-        toolEvent = new stateEventPayload5(messageTypeCodes5.E.b);
+        toolEvent = new AppEvent5(AppMessages5.E.b);
         toolEvent.data = {
-          S: messageTypeCodes5.m.hF,
+          S: AppMessages5.m.hF,
           U: TransformTool.artboardToolId
         };
         timeScale.dispatchEvent(toolEvent);
@@ -8054,10 +8058,10 @@ var MoveTool = class extends ToolBase {
     if (blend != -1) {
       appState.A.activeAnnotationIndex = blend;
       appState.panelsRefreshNeeded = true;
-      toolEvent = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      toolEvent = new AppEvent5(AppMessages5.E.b, true);
       toolEvent.data = {
-        S: messageTypeCodes5.m.Q3,
-        dm: draggablePanelItem2.J_.a19
+        S: AppMessages5.m.Q3,
+        dm: PANEL_IDS2.a19
       };
       timeScale.dispatchEvent(toolEvent);
       return;
@@ -8095,17 +8099,17 @@ var MoveTool = class extends ToolBase {
         selectionCandidates[1].push(depth.getActiveArtboardLayerIndex(true));
         depth.setArtboardGuideLayerMap(selectionCandidates);
         if (!needsUpdate) {
-          timeScale = new stateEventPayload5(messageTypeCodes5.E.b);
+          timeScale = new AppEvent5(AppMessages5.E.b);
           if (!bits.ra.documentGuidesList) {
             timeScale.data = {
-              S: messageTypeCodes5.m.Am,
+              S: AppMessages5.m.Am,
               GJ: toolIdentifiers3.k0
             };
             moveParams.dispatchEvent(timeScale);
           }
           if (!bits.j2) {
             timeScale.data = {
-              S: messageTypeCodes5.m.Am,
+              S: AppMessages5.m.Am,
               GJ: toolIdentifiers3.m1
             };
             moveParams.dispatchEvent(timeScale);
@@ -8129,9 +8133,9 @@ var MoveTool = class extends ToolBase {
         return;
       }
       if (this.moveTransformOverlay && this.moveTransformOverlay.getCursorForPointer(viewOrigin, depth.A.viewportZoomScale, true, this.currentPointerPoint) != null) {
-        timeScale = new stateEventPayload5(messageTypeCodes5.E.b);
+        timeScale = new AppEvent5(AppMessages5.E.b);
         timeScale.data = {
-          S: messageTypeCodes5.m.hF,
+          S: AppMessages5.m.hF,
           U: TransformTool.Rz,
           aG9: true
         };
@@ -8145,23 +8149,23 @@ var MoveTool = class extends ToolBase {
         mask = depth.activeSelection.G[(roundedY - bias.y) * bias.width + roundValue - bias.x] > util5.maxChannelValueForBitDepth(depth.depth) / 2;
       }
       const canMoveSelection = this.moveToolState.gs || productVariant2 == 1;
-      if (!mask && (!this.suppressMoveOverlay && canMoveSelection || this.suppressMoveOverlay && canMoveSelection && (blend.q(keyCodeHelper5.fr) || depth.selectedLayerIndices.length < 2))) {
+      if (!mask && (!this.suppressMoveOverlay && canMoveSelection || this.suppressMoveOverlay && canMoveSelection && (blend.q(KeyboardState5.SHIFT) || depth.selectedLayerIndices.length < 2))) {
         const layerIndex = this.updateLayerSelection(depth, viewOrigin, blend);
-        if (!layerIndex && !blend.q(keyCodeHelper5.fr)) {
+        if (!layerIndex && !blend.q(KeyboardState5.SHIFT)) {
           depth.selectedLayerIndices = [];
           depth.selectedLayerPathIndices = null;
           depth.layerTreeDirty = depth.forcePanelUpdateDuringDrag = true;
           this.interactionMode = this.interactionMode = 3;
-          this.selectionMoveTransform = new layoutRect5();
+          this.selectionMoveTransform = new Rect5();
           this.gestureActive = this.gestureActive = true;
           return;
         }
       }
-      if (blend.q(keyCodeHelper5.gq) && !mask) {
-        const data = new stateEventPayload5(messageTypeCodes5.E.B);
+      if (blend.q(KeyboardState5.ALT) && !mask) {
+        const data = new AppEvent5(AppMessages5.E.B);
         data.U = TransformTool.layersPanelId;
         data.data = {
-          S: paintState2.kL,
+          S: Layer2.kL,
           aLJ: true
         };
         moveParams.dispatchEvent(data);
@@ -8202,7 +8206,7 @@ var MoveTool = class extends ToolBase {
         return;
       }
       const record = depth.layers[depth.selectedLayerIndices[0]];
-      const shouldUseTransformPreview = blend.q(keyCodeHelper5.gq);
+      const shouldUseTransformPreview = blend.q(KeyboardState5.ALT);
       this.interactionMode = this.interactionMode = 1;
       const layerHandle = depth.history[depth.docHistoryIndex];
       if (layerHandle.__osphotoHistoryOwner_U_sae2 == this && layerHandle.data.S == 1 && layerHandle.data.z == depth.selectedLayerIndices[0] && record.layerEditTargetMode == record.layerMaskChannel.layerEditTargetMode && !shouldUseTransformPreview) {
@@ -8232,7 +8236,7 @@ var MoveTool = class extends ToolBase {
           M2: guideFlagProperty,
           Vx: depth.activeSelection,
           Ug: selectionPanelId,
-          moveOffsetVector: new pointVector5(0, 0)
+          moveOffsetVector: new Point5(0, 0)
         };
         depth.pushHistory(this.activeMoveHistoryEntry);
         depth.activeSelection = selectionPanelId;
@@ -8242,22 +8246,22 @@ var MoveTool = class extends ToolBase {
     this.gestureActive = this.gestureActive = true;
     this.activeTransformBounds = TransformTool.TransformTool.calculateTransformBounds(depth);
   }
-  updateLayerSelection(editorState2, yPosition, selectionInput) {
-    const add = editorState2.root.hitTestAtPoint(new pointVector5(Math.floor(yPosition.x), Math.floor(yPosition.y)));
+  updateLayerSelection(editorState, yPosition, selectionInput) {
+    const add = editorState.root.hitTestAtPoint(new Point5(Math.floor(yPosition.x), Math.floor(yPosition.y)));
     if (add) {
-      if (add.z.layerExtraData.vmsk) editorState2.viewportRepaintNeeded = true;
-      let layerSelectionValue = editorState2.layers.indexOf(add.z);
+      if (add.z.layerExtraData.vmsk) editorState.viewportRepaintNeeded = true;
+      let layerSelectionValue = editorState.layers.indexOf(add.z);
       if (this.moveToolState.a5X == 0) {
-        let layerSelectionIndexNode = editorState2.root.getNodeByLayerIndex(layerSelectionValue);
+        let layerSelectionIndexNode = editorState.root.getNodeByLayerIndex(layerSelectionValue);
         while (layerSelectionIndexNode.parent && layerSelectionIndexNode.parent.depth != 0 && layerSelectionIndexNode.parent.z.layerExtraData.artb == null) layerSelectionIndexNode = layerSelectionIndexNode.parent;
         layerSelectionValue = layerSelectionIndexNode.index;
       }
-      if (selectionInput.q(keyCodeHelper5.fr)) {
-        const selectionListIndex = editorState2.selectedLayerIndices.indexOf(layerSelectionValue);
-        if (selectionListIndex == -1) editorState2.selectedLayerIndices.push(layerSelectionValue);
-        else if (editorState2.selectedLayerIndices.length > 1) editorState2.selectedLayerIndices.splice(selectionListIndex, 1);
-      } else if (editorState2.selectedLayerIndices.indexOf(layerSelectionValue) == -1) {
-        this.setMoveSelection(editorState2, layerSelectionValue);
+      if (selectionInput.q(KeyboardState5.SHIFT)) {
+        const selectionListIndex = editorState.selectedLayerIndices.indexOf(layerSelectionValue);
+        if (selectionListIndex == -1) editorState.selectedLayerIndices.push(layerSelectionValue);
+        else if (editorState.selectedLayerIndices.length > 1) editorState.selectedLayerIndices.splice(selectionListIndex, 1);
+      } else if (editorState.selectedLayerIndices.indexOf(layerSelectionValue) == -1) {
+        this.setMoveSelection(editorState, layerSelectionValue);
       }
     }
     return add != null;
@@ -8265,7 +8269,7 @@ var MoveTool = class extends ToolBase {
   setMoveSelection(slice, itemId, bits) {
     slice.layers[itemId].layerEditTargetMode = 0;
     let selectedItemIds = [itemId];
-    if (bits && this.selectionModifiers && this.selectionModifiers.q(keyCodeHelper5.fr)) {
+    if (bits && this.selectionModifiers && this.selectionModifiers.q(KeyboardState5.SHIFT)) {
       const selectedItemPosition = slice.selectedLayerIndices.indexOf(itemId);
       selectedItemIds = slice.selectedLayerIndices.slice(0);
       if (selectedItemPosition != -1) selectedItemIds.splice(selectedItemPosition, 1);
@@ -8336,7 +8340,7 @@ var MoveTool = class extends ToolBase {
       moveToolState.selectedLayerIndices = flag[2].slice(0);
       flag[3] = -1;
     }
-    this.applyMoveDelta(moveToolState, snapDeltaX, roundValue, toolGesture, null, pointerInput.q(keyCodeHelper5.fr));
+    this.applyMoveDelta(moveToolState, snapDeltaX, roundValue, toolGesture, null, pointerInput.q(KeyboardState5.SHIFT));
     if (flag && moveToolState == flag[0]) {
       const layerIndex = this.activeTransformBounds.clone();
       layerIndex.offset(this.moveOffset.x, this.moveOffset.y);
@@ -8392,7 +8396,7 @@ var MoveTool = class extends ToolBase {
       appState.A.viewportPanOffset = alpha.Y();
     } else if (this.interactionMode == 3) {
       const moveDeltaValue = this.moveStartPoint;
-      const item = util5.R.computeRoundedBoundsFromCoordinates([moveDeltaValue.x, moveDeltaValue.y, alpha.x, alpha.y]);
+      const item = util5.vectorPathOps.computeRoundedBoundsFromCoordinates([moveDeltaValue.x, moveDeltaValue.y, alpha.x, alpha.y]);
       this.selectionMoveTransform = item;
       const blend = [];
       appState.root.collectLayersIntersectingRect(item, blend);
@@ -8411,14 +8415,14 @@ var MoveTool = class extends ToolBase {
     if (Date.now() - this.lastGestureTimestamp < 300 && !skipFollowUpAction) {
       const textLayerIndex = TransformTool.TypeTool.findTextLayerAtPoint(appState, appState.A.canvasToDocumentPoint(gesturePoint.x, gesturePoint.y));
       if (TransformTool.MoveTool.isGuideBoundaryHit(timeScale, gesturePoint, appState.A, true)) {
-        const toolAction = new stateEventPayload5(messageTypeCodes5.E.b);
+        const toolAction = new AppEvent5(AppMessages5.E.b);
         if (gesturePoint.y > appState.A.iA.height - 20) {
           toolAction.data = {
-            S: messageTypeCodes5.m._a,
+            S: AppMessages5.m._a,
             dm: "doczoom",
             bE: appState.A.viewportZoomScale * 100,
             JX: {
-              s: messageTypeCodes5.E.B,
+              s: AppMessages5.E.B,
               U: TransformTool.zoomToolId,
               M: {
                 S: "pzoom"
@@ -8427,13 +8431,13 @@ var MoveTool = class extends ToolBase {
           };
         } else {
           toolAction.data = {
-            S: messageTypeCodes5.m._a,
+            S: AppMessages5.m._a,
             dm: "preferences"
           };
         }
         toolController.dispatchEvent(toolAction);
       } else if (textLayerIndex >= 0) {
-        const data = new stateEventPayload5(messageTypeCodes5.E.B, true);
+        const data = new AppEvent5(AppMessages5.E.B, true);
         data.U = TransformTool.typeCreateOrEditToolId;
         data.data = {
           S: "editCurr",
@@ -8485,7 +8489,7 @@ var MoveTool = class extends ToolBase {
       };
       appState.pushHistory(data);
     } else if (this.interactionMode == 2.5) {
-      if (bits.x < util5.rulerUnits._t && bits.y < util5.rulerUnits._t) appState.A.viewportPanOffset = new pointVector5(0, 0);
+      if (bits.x < util5.rulerUnits._t && bits.y < util5.rulerUnits._t) appState.A.viewportPanOffset = new Point5(0, 0);
     } else if (this.interactionMode == 4) {
       data = new HistoryRecord3([12, 54], this);
       data.data = {
@@ -8500,11 +8504,11 @@ var MoveTool = class extends ToolBase {
   updateToolInputState(appState, toolInputQueue, moveHistoryContext, alpha) {
     const moveDelta = alpha.e5(appState ? appState.A.viewRotationRadians : 0);
     if (appState != null && (moveDelta.x != 0 || moveDelta.y != 0)) {
-      if (alpha.q(keyCodeHelper5.gq) && appState.activeSelection == null) {
-        const layersPanelInput = new stateEventPayload5(messageTypeCodes5.E.B);
+      if (alpha.q(KeyboardState5.ALT) && appState.activeSelection == null) {
+        const layersPanelInput = new AppEvent5(AppMessages5.E.B);
         layersPanelInput.U = TransformTool.layersPanelId;
         layersPanelInput.data = {
-          S: paintState2.kL,
+          S: Layer2.kL,
           aLJ: true
         };
         toolInputQueue.dispatchEvent(layersPanelInput);
@@ -8516,7 +8520,7 @@ var MoveTool = class extends ToolBase {
       this.finishMoveHistory(appState, null, moveHistoryContext);
       this.updateMoveOverlay(appState);
     }
-    const blend = alpha.q(keyCodeHelper5.eO);
+    const blend = alpha.q(KeyboardState5.CTRL);
     if (!this.suppressMoveOverlay && this.isBoundaryOptionActive != blend) {
       if (blend) {
         this.previousOverlayEnabled = this.moveToolState.gs;
@@ -8525,9 +8529,9 @@ var MoveTool = class extends ToolBase {
         this.moveToolState.gs = this.previousOverlayEnabled;
       }
       this.isBoundaryOptionActive = blend;
-      const moveOverlayInput = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      const moveOverlayInput = new AppEvent5(AppMessages5.E.b, true);
       moveOverlayInput.data = {
-        S: messageTypeCodes5.m.U8,
+        S: AppMessages5.m.U8,
         U: this.id,
         Cz: this.moveToolState
       };
@@ -8628,7 +8632,7 @@ var MoveTool = class extends ToolBase {
         recordMoveAction[xPosition + 1] += alpha.y;
       }
     } else {
-      if (alpha == null) alpha = new pointVector5(entries[0], entries[1]);
+      if (alpha == null) alpha = new Point5(entries[0], entries[1]);
       const options = {
         v3: this.interactionMode == 0 ? "move" : "cut",
         Kg: {
@@ -8697,7 +8701,7 @@ var MoveTool = class extends ToolBase {
 };
 var TypeTool = class extends ToolBase {
   static findTextLayerAtPoint(bits, point) {
-    const searchPoint = new pointVector5(point.x, point.y);
+    const searchPoint = new Point5(point.x, point.y);
     for (let textLayerIndexValue = bits.layers.length - 1; textLayerIndexValue >= 0; textLayerIndexValue--) {
       const textLayerPointValue = bits.layers[textLayerIndexValue];
       const flag = textLayerPointValue.layerExtraData.TySh;
@@ -8823,7 +8827,7 @@ var TypeTool = class extends ToolBase {
       const selectionStart = activeTextInput.selectionStart;
       const selectionEnd = activeTextInput.selectionEnd;
       if (isCopyTextMode) {
-        fileInputPanel.writeClipboardItem(new Blob([textInputSelectionStart.slice(selectionStart, selectionEnd)], {
+        clipboardWriteBridge(new Blob([textInputSelectionStart.slice(selectionStart, selectionEnd)], {
           type: "text/plain"
         }));
       } else if (isSelectAllMode) {
@@ -8886,9 +8890,9 @@ var TypeTool = class extends ToolBase {
     if (toolAction.S == "editCurr") {
       if (currentEditorState.activeToolCode != TransformTool.typeCreateOrEditToolId) {
         this.previousToolId = currentEditorState.activeToolCode;
-        const toolLayerRef = new stateEventPayload5(messageTypeCodes5.E.b, true);
+        const toolLayerRef = new AppEvent5(AppMessages5.E.b, true);
         toolLayerRef.data = {
-          S: messageTypeCodes5.m.hF,
+          S: AppMessages5.m.hF,
           U: TransformTool.typeCreateOrEditToolId
         };
         callerContext.dispatchEvent(toolLayerRef);
@@ -8910,7 +8914,7 @@ var TypeTool = class extends ToolBase {
       selectionRangeLength = currentTextLayer.layerExtraData.TySh;
       const justificationValue = selectionRangeLength.t.getScaleFactor();
       const textRenderOptions = currentTextLayer.getBoundsRect();
-      const fontFamily = util5.C(selectionRangeLength.d6);
+      const fontFamily = util5.deepClone(selectionRangeLength.d6);
       const cornerRadiusLikeValue = textLayoutEngine2.determineTextShapeType(fontFamily);
       const fontStyleOrVariant = cornerRadiusLikeValue == 1 ? textLayoutEngine2.getTextBoxBounds(fontFamily) : [0, 0, Math.round(textRenderOptions.width * 1.05 / justificationValue), Math.round(textRenderOptions.height * 1.25 / justificationValue)];
       const scaledTextVector = textLayoutEngine2.getCommonTextStyleForRange(fontFamily, 0, 0);
@@ -8924,7 +8928,7 @@ var TypeTool = class extends ToolBase {
         scaledTextHeight = -scaledTextHeight;
         textLayoutEngine2.setTextLayoutBoxBounds(fontFamily, [0, 0, fontStyleOrVariant[2], fontStyleOrVariant[3]]);
       }
-      const textTransformSource = new matrixTransform3(1, 0, 0, 1, toolTransformMatrix, scaledTextHeight);
+      const textTransformSource = new Matrix2D3(1, 0, 0, 1, toolTransformMatrix, scaledTextHeight);
       textTransformSource.concat(selectionRangeLength.t);
       this.handleToolAction({
         FF: textLayers.selectedLayerIndices[0],
@@ -9017,7 +9021,7 @@ var TypeTool = class extends ToolBase {
         alert(localizationTable2.get([6, 57, 0]));
         return;
       }
-      if (queryError >= 0 && !inputPoint.q(keyCodeHelper5.fr)) {
+      if (queryError >= 0 && !inputPoint.q(KeyboardState5.SHIFT)) {
         if (!pathRasterizer.hasRequiredGlyphsForText(appState.layers[queryError].layerExtraData.TySh, blend.jC, alpha)) {
           alert("Fonts not loaded yet");
           return;
@@ -9032,7 +9036,7 @@ var TypeTool = class extends ToolBase {
     const toolGestureKind = bits ? -1 : textLayoutEngine2.determineTextShapeType(this.activeTextLayerRecord.layerExtraData.TySh.d6);
     const fallbackTextLayer = this.activeTextTransform ? this.activeTextTransform : this.textInteractionBounds;
     const cursorActive = fallbackTextLayer && fallbackTextLayer.onGestureStart(appState, blend, inputPoint, timeScale, null, null, ratio) && util5.warpMeshEngine.isWarpIdentity(this.activeTextLayerRecord.layerExtraData.TySh.At);
-    const textEditState = !bits && util5.R.computePointToRectDistance(timeScale, this.activeTextLayerRecord.getBoundsRect()) > 20 / appState.A.viewportZoomScale && (toolGestureKind == 0 || toolGestureKind == 1);
+    const textEditState = !bits && util5.vectorPathOps.computePointToRectDistance(timeScale, this.activeTextLayerRecord.getBoundsRect()) > 20 / appState.A.viewportZoomScale && (toolGestureKind == 0 || toolGestureKind == 1);
     const flag = TransformTool.PathComponentSelectTool.findPathComponentAtPoint(appState, timeScale);
     if (this.activeTextTransform && flag) {
       alert("moving curve range");
@@ -9065,8 +9069,8 @@ var TypeTool = class extends ToolBase {
   beginTextEdit(timeScale, textToolEventSource, textLayerUpdateContext, entries) {
     const textEdit = timeScale.layers[entries[0]];
     this.activeTextLayerRecord = textEdit;
-    this.sendTextToolEvent(textToolEventSource, messageTypeCodes5.E.b, {
-      S: messageTypeCodes5.m.U8,
+    this.sendTextToolEvent(textToolEventSource, AppMessages5.E.b, {
+      S: AppMessages5.m.U8,
       U: this.id,
       oC: "showactive"
     });
@@ -9081,9 +9085,9 @@ var TypeTool = class extends ToolBase {
   updateTextBounds(timeScale) {
     if (textLayoutEngine2.determineTextShapeType(timeScale.d6) != 1) return;
     const textBoundsRaw = textLayoutEngine2.getTextBoxBounds(timeScale.d6);
-    const textBoundsValue = new layoutRect5(0, 0, textBoundsRaw[2] - textBoundsRaw[0], textBoundsRaw[3] - textBoundsRaw[1]);
+    const textBoundsValue = new Rect5(0, 0, textBoundsRaw[2] - textBoundsRaw[0], textBoundsRaw[3] - textBoundsRaw[1]);
     const boundsVertices = [textBoundsValue.x, textBoundsValue.y, textBoundsValue.x + textBoundsValue.width, textBoundsValue.y, textBoundsValue.x + textBoundsValue.width, textBoundsValue.y + textBoundsValue.height, textBoundsValue.x, textBoundsValue.y + textBoundsValue.height];
-    util5.R.t(boundsVertices, timeScale.t, boundsVertices);
+    util5.vectorPathOps.t(boundsVertices, timeScale.t, boundsVertices);
     this.textInteractionBounds = new TransformBoxController(boundsVertices, false, false, false, true);
     this.textInteractionBounds.setSwatchValue(0);
   }
@@ -9121,9 +9125,9 @@ var TypeTool = class extends ToolBase {
     this.textSelectionEndIndex = selectLineAroundCursor[1];
   }
   publishTextCursor(timeScale) {
-    const textCursorValue = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const textCursorValue = new AppEvent5(AppMessages5.E.b, true);
     textCursorValue.data = {
-      S: messageTypeCodes5.m.xq,
+      S: AppMessages5.m.xq,
       W2: this.textCursorMode
     };
     timeScale.dispatchEvent(textCursorValue);
@@ -9144,7 +9148,7 @@ var TypeTool = class extends ToolBase {
         else if (activeEntries == entries && entries.isPointInsideOverlay(toolGesturePoint)) selectionToolType = "text";
         const pathComponent = TransformTool.PathComponentSelectTool.findPathComponentAtPoint(appState, toolGesturePoint);
         if (pathComponent) selectionToolType = "default";
-      } else if (bits && util5.R.computePointToRectDistance(toolGesturePoint, bits.getBoundsRect()) > 20 / appState.A.viewportZoomScale) selectionToolType = "move";
+      } else if (bits && util5.vectorPathOps.computePointToRectDistance(toolGesturePoint, bits.getBoundsRect()) > 20 / appState.A.viewportZoomScale) selectionToolType = "move";
       else if (TransformTool.TypeTool.findTextLayerAtPoint(appState, toolGesturePoint) >= 0) selectionToolType = "text";
       if (selectionToolType != this.textCursorMode) {
         this.textCursorMode = selectionToolType;
@@ -9179,7 +9183,7 @@ var TypeTool = class extends ToolBase {
       curve = bits.layerExtraData.TySh;
       if (this.activeTextTransform) {
         this.activeTextTransform.onGestureMove(appState, styleScale, startPoint, toolGesturePoint);
-        rotate = util5.w.convertTransformArrayToMatrix(util5.w.rectToQuadTransform(this.activeTextTransform.getTransformQuadPoints(), this.initialTextBounds));
+        rotate = util5.imageWarp.convertTransformArrayToMatrix(util5.imageWarp.rectToQuadTransform(this.activeTextTransform.getTransformQuadPoints(), this.initialTextBounds));
         curve.t = rotate;
         this.updateTextLayer(appState, styleScale);
         textLayoutEngine2.buildVectorMaskPath(curve);
@@ -9188,22 +9192,22 @@ var TypeTool = class extends ToolBase {
         const curveRotateValue = curve.t.Y();
         const rotationAngle = Math.atan2(curveRotateValue.c, curveRotateValue._);
         curveRotateValue.rotate(rotationAngle);
-        rotate = util5.w.convertTransformArrayToMatrix(util5.w.rectToQuadTransform(this.textInteractionBounds.getTransformQuadPoints()));
+        rotate = util5.imageWarp.convertTransformArrayToMatrix(util5.imageWarp.rectToQuadTransform(this.textInteractionBounds.getTransformQuadPoints()));
         const rotationAngleTarget = Math.atan2(rotate.c, rotate._);
         rotate.rotate(rotationAngleTarget);
         if (!isNaN(rotate._) && rotate._ * rotate.matrixScaleY - rotate.c * rotate.matrixSkewX != 0) {
-          const ratioPointB = new layoutRect5(0, 0, rotate._ / curveRotateValue._, rotate.matrixScaleY / curveRotateValue.matrixScaleY);
+          const ratioPointB = new Rect5(0, 0, rotate._ / curveRotateValue._, rotate.matrixScaleY / curveRotateValue.matrixScaleY);
           const ratioX = ratioPointB.width;
           const ratioY = ratioPointB.height;
           const pointsValue = curve.d6.Curve;
           if (pointsValue) {
             const items = textLayoutEngine2.getTextBoxBounds(curve.d6);
-            const record = new matrixTransform3(ratioX / items[2], 0, 0, ratioY / items[3], 0, 0);
-            util5.R.t(pointsValue.Points, record, pointsValue.Points);
+            const record = new Matrix2D3(ratioX / items[2], 0, 0, ratioY / items[3], 0, 0);
+            util5.vectorPathOps.t(pointsValue.Points, record, pointsValue.Points);
             textLayoutEngine2.buildVectorMaskPath(curve);
           }
           textLayoutEngine2.setTextLayoutBoxBounds(curve.d6, [0, 0, ratioX, ratioY]);
-          curve.t = util5.w.convertTransformArrayToMatrix(util5.w.rectToQuadTransform(this.textInteractionBounds.getTransformQuadPoints(), ratioPointB));
+          curve.t = util5.imageWarp.convertTransformArrayToMatrix(util5.imageWarp.rectToQuadTransform(this.textInteractionBounds.getTransformQuadPoints(), ratioPointB));
           this.updateTextLayer(appState, styleScale);
           textLayoutEngine2.buildVectorMaskPath(curve);
         }
@@ -9211,7 +9215,7 @@ var TypeTool = class extends ToolBase {
         const deltaX = toolGesturePoint.x - this.gestureAnchorPoint.x;
         const deltaY = toolGesturePoint.y - this.gestureAnchorPoint.y;
         curve.t = this.gestureStartTransform.Y();
-        let alpha = new pointVector5(curve.t.matrixTx + deltaX, curve.t.matrixTy + deltaY);
+        let alpha = new Point5(curve.t.matrixTx + deltaX, curve.t.matrixTy + deltaY);
         alpha = TransformTool.MoveTool.snapPointToGuides(appState, alpha, styleScale);
         curve.t.matrixTx = alpha.x;
         curve.t.matrixTy = alpha.y;
@@ -9243,8 +9247,8 @@ var TypeTool = class extends ToolBase {
     slice.fy(layerCounter);
     this.textEditSnapshot.fA = layerCounter.slice(0);
     this.textEditSnapshot.Ug = slice.selectedLayerIndices.slice(0);
-    this.sendTextToolEvent(sourceIndex, messageTypeCodes5.E.b, {
-      S: messageTypeCodes5.m.U8,
+    this.sendTextToolEvent(sourceIndex, AppMessages5.E.b, {
+      S: AppMessages5.m.U8,
       U: this.id,
       oC: "showactive"
     });
@@ -9252,7 +9256,7 @@ var TypeTool = class extends ToolBase {
     let baselineDirection = justification.textEditorStyleSpec;
     console.log(baselineDirection);
     if (this.id == TransformTool.typeVerticalCreateOrEditToolId) {
-      baselineDirection = util5.C(baselineDirection);
+      baselineDirection = util5.deepClone(baselineDirection);
       baselineDirection.textCharStyleData.BaselineDirection = 1;
     }
     textLayerAdd.layerExtraData.TySh = textLayoutEngine2.createTextLayerData(textLayer3AnchorPoint.x, textLayer3AnchorPoint.y, baselineDirection, slice.A.viewRotationRadians);
@@ -9267,7 +9271,7 @@ var TypeTool = class extends ToolBase {
       const textLayerModel = textLayerIndex[record.pop()];
       let textModel = textLayerModel ? textLayerModel.add.vmsk : null;
       if (suppressEntries) textModel = null;
-      if (textModel && !positionInput.q(keyCodeHelper5.fr)) {
+      if (textModel && !positionInput.q(KeyboardState5.SHIFT)) {
         textModel = textModel.Y();
         let entries = textModel.h;
         let textSegment;
@@ -9275,24 +9279,24 @@ var TypeTool = class extends ToolBase {
         for (let textLayerValue = 0; textLayerValue < entries.length; textLayerValue++)
           if (entries[textLayerValue].RM != null) entries[textLayerValue].RM = 0;
         const relativeRecordIndex = 5 / slice.A.viewportZoomScale;
-        textSegment = util5.l.hitTestAtPoint(textModel.h, textLayer3AnchorPoint, true, relativeRecordIndex);
-        if (textSegment.P8 == -1) textSegment = util5.l.hitTestAtPoint(textModel.h, textLayer3AnchorPoint);
+        textSegment = util5.vectorPathOperations.hitTestAtPoint(textModel.h, textLayer3AnchorPoint, true, relativeRecordIndex);
+        if (textSegment.P8 == -1) textSegment = util5.vectorPathOperations.hitTestAtPoint(textModel.h, textLayer3AnchorPoint);
         if (textSegment.P8 != -1) {
           textLayoutEngine2.setTextShapeType(curve, 1);
-          const newTextLayerIndex = util5.l.findSubpathHeaderIndex(entries, textSegment.P8);
-          const trimmedEntryCount = util5.l.countSubpathEntries(entries, textSegment.P8) - 1;
+          const newTextLayerIndex = util5.vectorPathOperations.findSubpathHeaderIndex(entries, textSegment.P8);
+          const trimmedEntryCount = util5.vectorPathOperations.countSubpathEntries(entries, textSegment.P8) - 1;
           entries = textModel.h = entries.slice(0, 2).concat(entries.slice(newTextLayerIndex, newTextLayerIndex + trimmedEntryCount + 1));
           textModel.j = [];
           timeScale.add = {
             vmsk: textModel,
-            vogk: paintState2.buildVectorKeyOrigins(entries)
+            vogk: Layer2.buildVectorKeyOrigins(entries)
           };
           curve.Curve = {};
           textLayoutEngine2.syncTextOnPathCurveFromVectorMask(timeScale);
           if (textSegment.ur != null) {
             const alpha = TextLayout2.buildTextOnPathCurveSamples(curve.Curve);
-            util5.R.t(alpha[0], timeScale.t, alpha[0]);
-            let computedPixelOffset = util5.R.findClosestPolylineVertexIndex(alpha[0], textLayer3AnchorPoint.x, textLayer3AnchorPoint.y);
+            util5.vectorPathOps.t(alpha[0], timeScale.t, alpha[0]);
+            let computedPixelOffset = util5.vectorPathOps.findClosestPolylineVertexIndex(alpha[0], textLayer3AnchorPoint.x, textLayer3AnchorPoint.y);
             const justificationMode = justification.textEditorStyleSpec.textParaStyleData.Justification;
             if (justificationMode == 2 || justificationMode == 5) {
               const item = (alpha[2][computedPixelOffset] + alpha[3] * 0.5) % alpha[3];
@@ -9350,15 +9354,15 @@ var TypeTool = class extends ToolBase {
     this.publishTextSelection(this.caller, selectedText, textItem);
   }
   publishTextSelection(textSelection, selectionMetadata, valign) {
-    this.sendTextToolEvent(textSelection, messageTypeCodes5.E.b, {
-      S: messageTypeCodes5.m.Am,
+    this.sendTextToolEvent(textSelection, AppMessages5.E.b, {
+      S: AppMessages5.m.Am,
       GJ: toolIdentifiers3.kV,
       textEditorStyleSpec: selectionMetadata
     });
     const verticalAlignmentCode = this.verticalAlignmentCode = textLayoutEngine2.getTextAntiAliasModeIndex(valign);
     const verticalAlignmentSetting = this.textVerticalAlignment = valign.rg.VAlign.v;
-    this.sendTextToolEvent(this.caller, messageTypeCodes5.E.b, {
-      S: messageTypeCodes5.m.U8,
+    this.sendTextToolEvent(this.caller, AppMessages5.E.b, {
+      S: AppMessages5.m.U8,
       U: this.id,
       oC: "changeOther",
       exportFormatCheckbox: verticalAlignmentCode,
@@ -9370,9 +9374,9 @@ var TypeTool = class extends ToolBase {
     const toolContextActionValue = appState.A.canvasToDocumentPoint(pointerPosition.x, pointerPosition.y);
     const textLayerId = TransformTool.TypeTool.findTextLayerAtPoint(appState, toolContextActionValue);
     if (textLayerId == -1) return;
-    const data = new stateEventPayload5(messageTypeCodes5.E.b, true);
+    const data = new AppEvent5(AppMessages5.E.b, true);
     data.data = {
-      S: messageTypeCodes5.m.U8,
+      S: AppMessages5.m.U8,
       U: this.id,
       oC: "showpan",
       au9: this.activeTextLayerRecord != null,
@@ -9419,9 +9423,9 @@ var TypeTool = class extends ToolBase {
         this.textEditingActive = true;
       }
       this.savedTextWarp = this.activeTextLayerRecord.layerExtraData.TySh.At;
-      const event = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      const event = new AppEvent5(AppMessages5.E.b, true);
       event.data = {
-        S: messageTypeCodes5.m._a,
+        S: AppMessages5.m._a,
         dm: "textwarp"
       };
       tool.dispatchEvent(event);
@@ -9443,7 +9447,7 @@ var TypeTool = class extends ToolBase {
     if (this.activeTextLayerRecord) this.applyTextSelectionStyle(toolModeValueValue);
   }
   normalizeTextMatrix(normalizeTextMatrix, textScaleSource) {
-    const normalizedMatrix = util5.C(normalizeTextMatrix.textEditorStyleSpec);
+    const normalizedMatrix = util5.deepClone(normalizeTextMatrix.textEditorStyleSpec);
     textLayoutEngine2.scaleTextStyleMetrics(normalizedMatrix, 1 / textScaleSource.t.getScaleFactor());
     return normalizedMatrix;
   }
@@ -9469,7 +9473,7 @@ var TypeTool = class extends ToolBase {
       textLayerDescriptor.At = serializedLayer.warpDescriptorState;
       textLayerDescriptor.iy = serializedLayer.iy.clone();
       textLayerDescriptor.t = serializedLayer.t.Y();
-      textLayerDescriptor.d6 = util5.C(serializedLayer.d6);
+      textLayerDescriptor.d6 = util5.deepClone(serializedLayer.d6);
       if (textLayerDescriptor.add) textLayoutEngine2.buildVectorMaskPath(textLayerDescriptor);
       textLayerState.syncTextLayerNameFromContent();
     }
@@ -9484,9 +9488,9 @@ var TypeTool = class extends ToolBase {
       snapshots.push({
         FF: textLayerId,
         t: snapshotTextLayersValue.t.Y(),
-        warpDescriptorState: util5.C(snapshotTextLayersValue.At),
+        warpDescriptorState: util5.deepClone(snapshotTextLayersValue.At),
         iy: snapshotTextLayersValue.iy.clone(),
-        d6: util5.C(snapshotTextLayersValue.d6),
+        d6: util5.deepClone(snapshotTextLayersValue.d6),
         sV: record.buffer.slice(0),
         contentRectBounds: record.boundsRect.clone()
       });
@@ -9511,12 +9515,12 @@ var TypeTool = class extends ToolBase {
     const blend = pathRasterizer.rasterizeTextLayer(this.activeTextLayerRecord, textLayerInput.jC, index);
     this.textLayoutState = blend[1];
     const textLayerBounds = this.textLayoutState.computeVisibleTextBounds();
-    if (util5.warpMeshEngine.isWarpIdentity(textLayerData.At)) textLayerData.iy = new layoutRect5();
+    if (util5.warpMeshEngine.isWarpIdentity(textLayerData.At)) textLayerData.iy = new Rect5();
     else {
       if (textLayoutEngine2.determineTextShapeType(textLayerData.d6) == 1) {
         const textLayerMetrics = textLayoutEngine2.getTextBoxBounds(textLayerData.d6);
         const textLayer3 = textLayerBounds.y;
-        textLayerData.iy = new layoutRect5(0, textLayer3, textLayerMetrics[2] - textLayerMetrics[0], textLayerMetrics[3] - textLayerMetrics[1] - textLayer3);
+        textLayerData.iy = new Rect5(0, textLayer3, textLayerMetrics[2] - textLayerMetrics[0], textLayerMetrics[3] - textLayerMetrics[1] - textLayer3);
       } else textLayerData.iy = textLayerBounds;
     }
     index.Ji();
@@ -9570,7 +9574,7 @@ var TypeTool = class extends ToolBase {
     if (didUpdateTextSelection) this.previewTextSelection();
   }
   handleTextKeyup(key) {
-    const ignoredValue = keyCodeHelper5;
+    const ignoredValue = KeyboardState5;
     if (!key.ctrlKey) this.finishTextTransform();
     key.stopPropagation();
   }
@@ -9582,7 +9586,7 @@ var TypeTool = class extends ToolBase {
     let lineScanIndex;
     stopPropagation.stopPropagation();
     const flag = stopPropagation.ctrlKey || stopPropagation.metaKey;
-    const ctrlOrMetaKey = keyCodeHelper5;
+    const ctrlOrMetaKey = KeyboardState5;
     let mask = 0;
     let cursorDirection = 0;
     let bias = 0;
@@ -9597,39 +9601,39 @@ var TypeTool = class extends ToolBase {
       let entries = null;
       if (regionWidth == 1) {
         const boxBounds = textLayoutEngine2.getTextBoxBounds(textSelectionStartIndex.d6);
-        entries = new layoutRect5(0, 0, boxBounds[2] - boxBounds[0], boxBounds[3] - boxBounds[1]);
+        entries = new Rect5(0, 0, boxBounds[2] - boxBounds[0], boxBounds[3] - boxBounds[1]);
       } else if (this.textLayoutState != null) {
         entries = this.textLayoutState.computeVisibleTextBounds();
       }
       if (entries != null) {
         const textOverlayPoints = [entries.x, entries.y, entries.x + entries.width, entries.y, entries.x + entries.width, entries.y + entries.height, entries.x, entries.y + entries.height];
-        util5.R.t(textOverlayPoints, textSelectionStartIndex.t, textOverlayPoints);
+        util5.vectorPathOps.t(textOverlayPoints, textSelectionStartIndex.t, textOverlayPoints);
         this.activeTextTransform = new TransformBoxController(textOverlayPoints, true, true, false, false);
         this.activeTextTransform.setSwatchValue(0);
         this.initialTextBounds = entries;
         this.renderTextOverlay(textKeydownValue);
       }
     }
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.vV)) mask = 1;
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.HA)) mask = -1;
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.If)) cursorDirection = -1;
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.Dv)) cursorDirection = 1;
-    const isEndLineCondition = ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.ve);
-    const isStartLineCondition = ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.aIr);
-    if (ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.eF) && flag) {
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.ARROW_RIGHT)) mask = 1;
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.ARROW_LEFT)) mask = -1;
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.ARROW_UP)) cursorDirection = -1;
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.ARROW_DOWN)) cursorDirection = 1;
+    const isEndLineCondition = ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.HOME);
+    const isStartLineCondition = ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.END);
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.ENTER) && flag) {
       this.commitTextEdit(textKeydownValue, this.caller);
       return;
     }
-    if (ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.a3s)) {
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.NUMPAD_ENTER)) {
       this.commitTextEdit(textKeydownValue, this.caller);
       return;
     }
-    if (ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.LP)) {
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.ESCAPE)) {
       this.cancelTextEdit(textKeydownValue, this.caller);
       return;
     }
-    if (ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.Xr) && flag) stopPropagation.preventDefault();
-    if (ctrlOrMetaKey.NC(stopPropagation.code, keyCodeHelper5.pR)) {
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.Xr) && flag) stopPropagation.preventDefault();
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, KeyboardState5.TAB)) {
       stopPropagation.preventDefault();
       alpha = this.typeOverlayPalette;
       codePoint = alpha.value;
@@ -9640,11 +9644,11 @@ var TypeTool = class extends ToolBase {
       this.handleTextInput(null);
       return;
     }
-    const toolModeFlag = ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.$s);
-    const hasZoomOrToolShortcut = ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.RK);
+    const toolModeFlag = ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.$s);
+    const hasZoomOrToolShortcut = ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.RK);
     if (flag && (toolModeFlag || hasZoomOrToolShortcut)) {
       stopPropagation.preventDefault();
-      toolCreationParam = new stateEventPayload5(messageTypeCodes5.E.B, true);
+      toolCreationParam = new AppEvent5(AppMessages5.E.B, true);
       toolCreationParam.U = TransformTool.zoomToolId;
       toolCreationParam.data = {
         S: "zoom",
@@ -9652,12 +9656,12 @@ var TypeTool = class extends ToolBase {
       };
       this.caller.dispatchEvent(toolCreationParam);
     }
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.kT)) bias = 1;
-    if (ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.y1)) bias = -1;
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.kT)) bias = 1;
+    if (ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.y1)) bias = -1;
     const negateCursorMovement = this.textSelectionStartIndex == this.textSelectionEndIndex;
     const shouldMoveTextSelectionBackward = flag && stopPropagation.shiftKey && bias != 0 && !negateCursorMovement;
     if (shouldMoveTextSelectionBackward || stopPropagation.altKey && mask != 0) {
-      const shouldUpdateByMask = util5.C(this.activeTextEditorState.textEditorStyleSpec);
+      const shouldUpdateByMask = util5.deepClone(this.activeTextEditorState.textEditorStyleSpec);
       if (shouldMoveTextSelectionBackward) {
         let fontSize = shouldUpdateByMask.textCharStyleData.FontSize;
         if (fontSize == null) fontSize = 16;
@@ -9669,14 +9673,14 @@ var TypeTool = class extends ToolBase {
         } else shouldUpdateByMask.textCharStyleData.Tracking += 20 * mask;
       }
       stopPropagation.preventDefault();
-      const data = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      const data = new AppEvent5(AppMessages5.E.b, true);
       data.data = {
-        S: messageTypeCodes5.m.Am,
+        S: AppMessages5.m.Am,
         GJ: toolIdentifiers3.kV,
         textEditorStyleSpec: shouldUpdateByMask
       };
       this.caller.dispatchEvent(data);
-      toolCreationParam = new stateEventPayload5(messageTypeCodes5.E.B, true);
+      toolCreationParam = new AppEvent5(AppMessages5.E.B, true);
       toolCreationParam.U = TransformTool.typeCreateOrEditToolId;
       toolCreationParam.data = {
         S: "updateStyles"
@@ -9684,7 +9688,7 @@ var TypeTool = class extends ToolBase {
       this.caller.dispatchEvent(toolCreationParam);
       return;
     }
-    if ((ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.ia) || ctrlOrMetaKey.NC(stopPropagation.code, ctrlOrMetaKey.wH)) && flag) {
+    if ((ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.ia) || ctrlOrMetaKey.matchesCode(stopPropagation.code, ctrlOrMetaKey.wH)) && flag) {
       let ratio = this.textSelectionStartIndex;
       let lineEndIndex = this.textSelectionEndIndex;
       if (ratio > lineEndIndex) {
@@ -9716,7 +9720,7 @@ var TypeTool = class extends ToolBase {
         const bits = this.textLayoutState.getCharacterCursorMetrics(this.textSelectionStartIndex);
         if (cursorDirection == -1 && bits.j7 == 0) newCursorIndex = 0;
         else if (cursorDirection == 1 && bits.j7 == this.textLayoutState.getTotalLineCount() - 1) newCursorIndex = 99999999999;
-        else newCursorIndex = this.textLayoutState.hitTestCharacterIndex(new pointVector5(bits.contentRectBounds.x + bits.contentRectBounds.width / 2, 0), bits.j7 + cursorDirection);
+        else newCursorIndex = this.textLayoutState.hitTestCharacterIndex(new Point5(bits.contentRectBounds.x + bits.contentRectBounds.width / 2, 0), bits.j7 + cursorDirection);
       } else if (isEndLineCondition) {
         lineScanIndex = this.textSelectionStartIndex - 1;
         while (lineScanIndex > 0 && charCode.charCodeAt(lineScanIndex) != 10) lineScanIndex--;
@@ -9731,7 +9735,7 @@ var TypeTool = class extends ToolBase {
       else this.textSelectionStartIndex = this.textSelectionEndIndex = newCursorIndex;
       hasPendingKeydown = true;
     }
-    if (flag && ctrlOrMetaKey.ai_(stopPropagation, keyCodeHelper5.m)) {
+    if (flag && ctrlOrMetaKey.matchesEvent(stopPropagation, KeyboardState5.m)) {
       this.textSelectionStartIndex = 0;
       this.textSelectionEndIndex = charCode.length - 1;
       hasPendingKeydown = true;
@@ -9842,15 +9846,15 @@ var TypeTool = class extends ToolBase {
     this.textGestureActive = false;
     this.textSelectionActive = false;
     this.textSelectionStartIndex = this.textSelectionEndIndex = -1;
-    this.sendTextToolEvent(textEditTarget, messageTypeCodes5.E.b, {
-      S: messageTypeCodes5.m.U8,
+    this.sendTextToolEvent(textEditTarget, AppMessages5.E.b, {
+      S: AppMessages5.m.U8,
       U: this.id,
       oC: "hideactive"
     });
     if (this.previousToolId) {
-      const hideActiveEvent = new stateEventPayload5(messageTypeCodes5.E.b, true);
+      const hideActiveEvent = new AppEvent5(AppMessages5.E.b, true);
       hideActiveEvent.data = {
-        S: messageTypeCodes5.m.hF,
+        S: AppMessages5.m.hF,
         U: this.previousToolId
       };
       textEditTarget.dispatchEvent(hideActiveEvent);
@@ -9858,7 +9862,7 @@ var TypeTool = class extends ToolBase {
     }
   }
   sendTextToolEvent(toolEventValue, eventInput, blend, alpha) {
-    const sendTextToolEvent = new stateEventPayload5(eventInput, true);
+    const sendTextToolEvent = new AppEvent5(eventInput, true);
     sendTextToolEvent.data = blend;
     if (alpha) sendTextToolEvent.U = alpha;
     toolEventValue.dispatchEvent(sendTextToolEvent);
@@ -9873,7 +9877,7 @@ var TypeTool = class extends ToolBase {
     const textTransform = util5.warpMeshEngine.buildWarpMeshDescriptor(textLayerData.At, textCursorIndexValue);
     let textCursorOffset = util5.cR.findClosestWarpMeshUV(textTransform, transformedPoint);
     if (textCursorOffset == null) textCursorOffset = new Float64Array(2);
-    transformedPoint = new pointVector5(textCursorIndexValue.x + textCursorOffset[0] * textCursorIndexValue.width, textCursorIndexValue.y + textCursorOffset[1] * textCursorIndexValue.height);
+    transformedPoint = new Point5(textCursorIndexValue.x + textCursorOffset[0] * textCursorIndexValue.width, textCursorIndexValue.y + textCursorOffset[1] * textCursorIndexValue.height);
     if (textCursorState.textLineTransform) {
       const textCursorIndex = textCursorState.textLineTransform.Y();
       textCursorIndex.invertTransformOrBuffer();
@@ -9902,8 +9906,8 @@ var TypeTool = class extends ToolBase {
         overlayTextLines.invertTransformOrBuffer();
         renderLine.concat(overlayTextLines);
       }
-      util5.R.t(push.docOverlayState.OB, renderLine, push.docOverlayState.OB);
-      util5.R.t(push.docOverlayState.rV.p, renderLine, push.docOverlayState.rV.p);
+      util5.vectorPathOps.t(push.docOverlayState.OB, renderLine, push.docOverlayState.OB);
+      util5.vectorPathOps.t(push.docOverlayState.rV.p, renderLine, push.docOverlayState.rV.p);
       if (renderTextOverlayValueValue && renderTextOverlayValueValue.textLineTransform == null && renderTextOverlayValueValue.hasOverflowingTextLines()) {
         const aRange = alpha.width - 20;
         const iIndex = alpha.height + 8;
@@ -9925,13 +9929,13 @@ var TypeTool = class extends ToolBase {
       const functionValue = function(textOverlay, rotationAngle) {
         const renderTextOverlayValue2 = textOverlay.x;
         const renderTextOverlay = textOverlay.y + textOverlay.height;
-        const translate = new matrixTransform3();
+        const translate = new Matrix2D3();
         translate.translate(-renderTextOverlayValue2, -renderTextOverlay);
         translate.rotate(-rotationAngle);
         translate.translate(renderTextOverlayValue2, renderTextOverlay);
         textOverlay.y += textOverlay.height * 0.27;
-        const result = util5.R.createRectPath(textOverlay);
-        util5.R.t(result.p, translate, result.p);
+        const result = util5.vectorPathOps.createRectPath(textOverlay);
+        util5.vectorPathOps.t(result.p, translate, result.p);
         return result;
       };
       if (yPosition == maxValue) {
@@ -9959,7 +9963,7 @@ var TypeTool = class extends ToolBase {
         for (let textOverlayIndex = yPosition; textOverlayIndex < maxValue; textOverlayIndex++) {
           renderTextOverlayValue = renderTextOverlayValueValue.getCharacterCursorMetrics(textOverlayIndex);
           const functionKeyValue = functionValue(renderTextOverlayValue.contentRectBounds, renderTextOverlayValue.viewRotationRadians);
-          util5.R.concat(push.docOverlayState.vc, functionKeyValue);
+          util5.vectorPathOps.concat(push.docOverlayState.vc, functionKeyValue);
         }
       }
     }
@@ -9998,16 +10002,16 @@ var VerticalTypeTool = class extends TypeTool {
 
 // src/tools/path-and-shape-tools.ts
 import { productVariant as productVariant3 } from "./core.js";
-import { keyCodeHelper as keyCodeHelper6 } from "./core.js";
-import { layoutRect as layoutRect6 } from "./core.js";
+import { KeyboardState as KeyboardState6 } from "./core.js";
+import { Rect as Rect6 } from "./core.js";
 import { localizationTable as localizationTable3 } from "./core.js";
-import { matrixTransform as matrixTransform4 } from "./core.js";
-import { pointVector as pointVector6 } from "./core.js";
+import { Matrix2D as Matrix2D4 } from "./core.js";
+import { Point as Point6 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory3 } from "./engine.js";
 import { Transform as Transform3 } from "./engine.js";
 import { HistoryRecord as HistoryRecord4 } from "./engine.js";
-import { paintState as paintState3 } from "./engine.js";
-import { parsedDoc as parsedDoc3 } from "./engine.js";
+import { Layer as Layer3 } from "./engine.js";
+import { EditorDocument as EditorDocument3 } from "./engine.js";
 import { pathRasterizer as pathRasterizer2 } from "./engine.js";
 import { sourceData as sourceData2 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine3 } from "./engine.js";
@@ -10015,7 +10019,7 @@ import { TextLayout as TextLayout3 } from "./engine.js";
 import { toolIdentifiers as toolIdentifiers4 } from "./engine.js";
 import { util as util6 } from "./engine.js";
 import { binaryResourceCodec, regionProcessor } from "./filters.js";
-import { messageTypeCodes as messageTypeCodes6, stateEventPayload as stateEventPayload6 } from "./ui.js";
+import { AppMessages as AppMessages6, AppEvent as AppEvent6 } from "./core.js";
 var PathToolBase = class extends ToolBase {
   handleSimplifyPath(..._args) {
   }
@@ -10112,26 +10116,26 @@ var PathToolBase = class extends ToolBase {
     util6.convertColorDepth(selectionMask, slice.V, convertedSelectionPath, selectionPath);
     const convertSelectionPath = regionProcessor.traceAndFitRegionContours(convertedSelectionPath, selectionPath.width, selectionPath.height, Math.round(selectionPath.getArea() * 2e-5));
     const convertSelectionPathValue = regionProcessor.collectLayerEntries(convertSelectionPath);
-    const transformMatrix = new matrixTransform4(1, 0, 0, 1, -1 + slice.V.x, -1 + slice.V.y);
-    for (item = 0; item < convertSelectionPathValue.length; item++) util6.R.t(convertSelectionPathValue[item].path.p, transformMatrix, convertSelectionPathValue[item].path.p);
+    const transformMatrix = new Matrix2D4(1, 0, 0, 1, -1 + slice.V.x, -1 + slice.V.y);
+    for (item = 0; item < convertSelectionPathValue.length; item++) util6.vectorPathOps.t(convertSelectionPathValue[item].path.p, transformMatrix, convertSelectionPathValue[item].path.p);
     for (item = 0; item < convertSelectionPathValue.length; item++) {
       const record = convertSelectionPathValue[item];
       if (record.color == 1 && record.parent == -1) continue;
-      const pathResult = util6.R.buildBezierSubpathEntries(convertSelectionPathValue[item].path, false);
+      const pathResult = util6.vectorPathOps.buildBezierSubpathEntries(convertSelectionPathValue[item].path, false);
       pathResult[2].RM = 0;
       add.add.vmsk.h = add.add.vmsk.h.concat(pathResult.slice(2));
     }
-    add.add.vogk = paintState3.buildVectorKeyOrigins(add.add.vmsk.h);
+    add.add.vogk = Layer3.buildVectorKeyOrigins(add.add.vmsk.h);
   }
   static renderPathStroke(pathData, renderPathStrokeValue, bits, destination) {
-    const localState = new paintState3.vectorMaskState();
+    const localState = new Layer3.vectorMaskState();
     localState.h = localState.h.concat(pathData.slice(2));
     const strokeGeometry = localState.getActiveMask();
     if (!renderPathStrokeValue) util6.round(strokeGeometry.G);
     const strokeVertexBuffer = util6.allocatePixelBuffer(strokeGeometry.V.getArea() * 4);
     util6.fillBufferUint32(strokeVertexBuffer, (bits & 255) << 16 | (bits >> 8 & 255) << 8 | (bits >> 16 & 255) << 0);
     util6.copyChannelToRgbaBuffer(strokeGeometry.G, strokeVertexBuffer, 3);
-    const drawCommand = new stateEventPayload6(messageTypeCodes6.E.B, true);
+    const drawCommand = new AppEvent6(AppMessages6.E.B, true);
     drawCommand.U = TransformTool.paintbrushToolId;
     drawCommand.data = {
       S: "draw",
@@ -10144,19 +10148,19 @@ var PathToolBase = class extends ToolBase {
     destination.dispatchEvent(drawCommand);
   }
   static extractPathSelection(pathSelection, entries) {
-    const selectionKey = util6.l.extractSelectedPathEntries(pathSelection.h, pathSelection.j);
+    const selectionKey = util6.vectorPathOperations.extractSelectedPathEntries(pathSelection.h, pathSelection.j);
     const selectedEntries = [];
-    for (let item = 0; item < pathSelection.j.length; item++) selectedEntries.push(util6.C(entries[pathSelection.j[item]]));
+    for (let item = 0; item < pathSelection.j.length; item++) selectedEntries.push(util6.deepClone(entries[pathSelection.j[item]]));
     return [selectionKey, selectedEntries];
   }
   static appendPathData(entries, push, pathDataOutput) {
     let item;
-    const pathKeyPrefix = util6.l.countPathSubpaths(push.h);
-    const record = util6.l.countPathSubpaths(entries[0]);
+    const pathKeyPrefix = util6.vectorPathOperations.countPathSubpaths(push.h);
+    const record = util6.vectorPathOperations.countPathSubpaths(entries[0]);
     push.h = push.h.concat(entries[0].slice(2));
     push.j = [];
     for (item = 0; item < record; item++) push.j.push(pathKeyPrefix + item);
-    for (item = 0; item < record; item++) pathDataOutput.push(util6.C(entries[1][item]));
+    for (item = 0; item < record; item++) pathDataOutput.push(util6.deepClone(entries[1][item]));
   }
   constructor(pathToolConfig, pathToolOptions, value) {
     super(pathToolConfig, pathToolOptions, value);
@@ -10171,9 +10175,9 @@ var PathToolBase = class extends ToolBase {
   }
   enable(ignoredEvent, enableTarget, timeScale, ignoredInput, ignoredValue) {
     this.timeScale = timeScale;
-    const enableState = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const enableState = new AppEvent6(AppMessages6.E.b, true);
     enableState.data = {
-      S: messageTypeCodes6.m.xq,
+      S: AppMessages6.m.xq,
       W2: "default"
     };
     enableTarget.dispatchEvent(enableState);
@@ -10187,20 +10191,20 @@ var PathToolBase = class extends ToolBase {
     const vectorMask = record.add.vmsk;
     const canvasPoint = appState.A.canvasToDocumentPoint(timeScale.x, timeScale.y);
     const selectionRadius = 4 * TransformTool.getDevicePixelRatio() / appState.A.viewportZoomScale;
-    const details = new layoutRect6(canvasPoint.x - selectionRadius, canvasPoint.y - selectionRadius, selectionRadius * 2, selectionRadius * 2);
-    const item = util6.l.collectPathPointsInRect(vectorMask.h, details)[0];
+    const details = new Rect6(canvasPoint.x - selectionRadius, canvasPoint.y - selectionRadius, selectionRadius * 2, selectionRadius * 2);
+    const item = util6.vectorPathOperations.collectPathPointsInRect(vectorMask.h, details)[0];
     if (item.length != 0) {
       vectorMask.selectedAnchorIndices = item;
       appState.viewportRepaintNeeded = true;
     }
-    const selectPathPoint = util6.l.hitTestAtPoint(vectorMask.h, canvasPoint).P8;
+    const selectPathPoint = util6.vectorPathOperations.hitTestAtPoint(vectorMask.h, canvasPoint).P8;
     if (selectPathPoint != -1) {
       vectorMask.j = [selectPathPoint];
       appState.viewportRepaintNeeded = true;
     }
-    const data = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const data = new AppEvent6(AppMessages6.E.b, true);
     data.data = {
-      S: messageTypeCodes6.m.U8,
+      S: AppMessages6.m.U8,
       U: this.id,
       mo: timeScale,
       historyToolNamespace: appState,
@@ -10209,14 +10213,14 @@ var PathToolBase = class extends ToolBase {
     eventDispatcherValue.dispatchEvent(data);
   }
   updatePathToolOptions(timeScale, pathTool) {
-    const pathToolOption = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const pathToolOption = new AppEvent6(AppMessages6.E.b, true);
     pathToolOption.data = {
-      S: messageTypeCodes6.m.Am,
+      S: AppMessages6.m.Am,
       GJ: toolIdentifiers4.m1
     };
     if (!pathTool.j2) timeScale.dispatchEvent(pathToolOption);
     pathToolOption.data = {
-      S: messageTypeCodes6.m.Am,
+      S: AppMessages6.m.Am,
       GJ: toolIdentifiers4.lM
     };
     if (!pathTool.ra.vectorPaths) timeScale.dispatchEvent(pathToolOption);
@@ -10241,15 +10245,15 @@ var PathToolBase = class extends ToolBase {
       this.pathActionDispatcher = this.toolState = this.toolState = blend;
       if (pathLayer.isVectorFillLayer() && flag != null && (JSON.stringify(newPathState) != JSON.stringify(pathToolState.zL) || JSON.stringify(previousPathState) != JSON.stringify(pathToolState.wo))) {
         this.lastPathUpdateTime = Date.now();
-        pathUpdatePayload = new stateEventPayload6(messageTypeCodes6.E.b, true);
+        pathUpdatePayload = new AppEvent6(AppMessages6.E.b, true);
         pathUpdatePayload.data = {
-          S: messageTypeCodes6.m.Am,
+          S: AppMessages6.m.Am,
           GJ: toolIdentifiers4.Rh,
           n: previousPathState
         };
         blend.dispatchEvent(pathUpdatePayload);
         pathUpdatePayload.data = {
-          S: messageTypeCodes6.m.Am,
+          S: AppMessages6.m.Am,
           GJ: toolIdentifiers4.aG,
           n: newPathState
         };
@@ -10261,7 +10265,7 @@ var PathToolBase = class extends ToolBase {
         pathLayer = alpha.layers[alpha.selectedLayerIndices[pathConfigurationValueValue]];
         const pathItem = pathLayer.layerExtraData.vstl;
         if (pathItem == null) continue;
-        if (pathConfiguration == null) pathConfiguration = util6.C(pathItem);
+        if (pathConfiguration == null) pathConfiguration = util6.deepClone(pathItem);
         else {
           for (const pathConfigurationKey in pathItem) {
             if (pathConfiguration[pathConfigurationKey] == null) continue;
@@ -10276,9 +10280,9 @@ var PathToolBase = class extends ToolBase {
       if (pathConfiguration == null) return;
       const serializedData = JSON.stringify(pathConfiguration);
       if (serializedData != JSON.stringify(pathToolState.gd)) {
-        pathUpdatePayload = new stateEventPayload6(messageTypeCodes6.E.b, true);
+        pathUpdatePayload = new AppEvent6(AppMessages6.E.b, true);
         pathUpdatePayload.data = {
-          S: messageTypeCodes6.m.Am,
+          S: AppMessages6.m.Am,
           GJ: toolIdentifiers4.aY,
           n: pathConfiguration
         };
@@ -10302,10 +10306,10 @@ var PathToolBase = class extends ToolBase {
         if (!record.isVectorFillLayer() || record.layerExtraData.vmsk == null) continue;
         layerIds.push(toolModeId);
       }
-      const eventFactor = new stateEventPayload6(messageTypeCodes6.E.B, true);
+      const eventFactor = new AppEvent6(AppMessages6.E.B, true);
       eventFactor.U = TransformTool.layersPanelId;
       eventFactor.data = {
-        S: paintState3.so,
+        S: Layer3.so,
         uV: layerIds,
         $X: isRhMode,
         n: selectedToolModeValue
@@ -10315,9 +10319,9 @@ var PathToolBase = class extends ToolBase {
   }
   applyPathColor(pathColorARGB) {
     if (typeof pathColorARGB == "number") {
-      const pathColor = new stateEventPayload6(messageTypeCodes6.E.FB, true);
+      const pathColor = new AppEvent6(AppMessages6.E.FB, true);
       pathColor.data = TransformTool.ShapeToolBase.buildShapeLayerAction(0);
-      pathColor.data.Kg.Usng.v.Type.v.Clr.v = util6.Iw.dG({
+      pathColor.data.Kg.Usng.v.Type.v.Clr.v = util6.gradientRenderer.dG({
         o: pathColorARGB >>> 16 & 255,
         f: pathColorARGB >>> 8 & 255,
         c: pathColorARGB >>> 0 & 255
@@ -10347,9 +10351,9 @@ var PathToolBase = class extends ToolBase {
     this.pathActionDispatcher = this.toolState = this.toolState = alphaPathColor;
     if (name.S == "newfill") {
       if (name.EX == 0) {
-        data = new stateEventPayload6(messageTypeCodes6.E.b, true);
+        data = new AppEvent6(AppMessages6.E.b, true);
         data.data = {
-          S: messageTypeCodes6.m._a,
+          S: AppMessages6.m._a,
           dm: "colorpicker",
           layerHighlightColor: inputColor.strokeStepSpacing,
           iu: this.applyPathColor.bind(this)
@@ -10376,9 +10380,9 @@ var PathToolBase = class extends ToolBase {
         this.activePathRecord = this.activePathRecordAlias = this.activePathRecordReference = this.activePathRecord = workPath;
         this.pathEditAppState = this.pathEditAppStateAlias = this.pathEditAppState = slice;
       }
-      data = new stateEventPayload6(messageTypeCodes6.E.b, true);
+      data = new AppEvent6(AppMessages6.E.b, true);
       data.data = {
-        S: messageTypeCodes6.m._a,
+        S: AppMessages6.m._a,
         dm: "simplifypath",
         bE: 100,
         dialogCallbackFn: this.handleSimplifyPath.bind(this)
@@ -10396,12 +10400,12 @@ var PathToolBase = class extends ToolBase {
       if (entryIndex == "rnm") {
         const pathId = -1 - name.P8;
         const add = workBounds[pathId];
-        pathEntry = parsedDoc3.createPathEntry(name.name, add.add);
+        pathEntry = EditorDocument3.createPathEntry(name.name, add.add);
         if (pathId != 0) pathList[pathId] = pathEntry;
         else {
           pathState = [pathList.length];
           pathList.push(pathEntry);
-          pathList[0] = parsedDoc3.createPathEntry("Work Path");
+          pathList[0] = EditorDocument3.createPathEntry("Work Path");
         }
         rangeStart = "Rename";
       } else if (entryIndex == "sspath") {
@@ -10418,7 +10422,7 @@ var PathToolBase = class extends ToolBase {
         } else return;
         rangeStart = "Symmetry";
       } else if (entryIndex == "new") {
-        pathEntry = parsedDoc3.createPathEntry("Path " + workBounds.length);
+        pathEntry = EditorDocument3.createPathEntry("Path " + workBounds.length);
         if (name.uN) pathEntry = name.uN;
         if (name.adK) {
           entries = slice.collectLayerEntries();
@@ -10426,9 +10430,9 @@ var PathToolBase = class extends ToolBase {
           record = entries[1];
           const pathEntrySource = pathEntries[record[0]];
           pathEntry.add.vmsk = pathEntrySource.add.vmsk.Y();
-          pathEntry.add.vogk = util6.C(pathEntrySource.add.vogk);
+          pathEntry.add.vogk = util6.deepClone(pathEntrySource.add.vogk);
           if (pathEntrySource.P8 == -1) {
-            const item = pathList[pathState[0]] = parsedDoc3.createPathEntry("Path " + workBounds.length);
+            const item = pathList[pathState[0]] = EditorDocument3.createPathEntry("Path " + workBounds.length);
             item.name = pathEntrySource.name;
             item.P8 = pathEntrySource.P8;
           }
@@ -10448,15 +10452,15 @@ var PathToolBase = class extends ToolBase {
           const minSymmetryCount = Math.min(slice.docWidth, slice.docHeight);
           const rate = (slice.docWidth - minSymmetryCount) / 2;
           const pathOperation = (slice.docHeight - minSymmetryCount) / 2;
-          util6.R.t(pathIndexListValue.p, new matrixTransform4(minSymmetryCount, 0, 0, minSymmetryCount, rate, pathOperation), pathIndexListValue.p);
-          pathEntry.add.vmsk.h = util6.R.buildBezierSubpathEntries(pathIndexListValue);
+          util6.vectorPathOps.t(pathIndexListValue.p, new Matrix2D4(minSymmetryCount, 0, 0, minSymmetryCount, rate, pathOperation), pathIndexListValue.p);
+          pathEntry.add.vmsk.h = util6.vectorPathOps.buildBezierSubpathEntries(pathIndexListValue);
           pathEntry.DF = [util6.hE.list[pixel][1], entry];
           pathMask = pathState[0];
           rangeStart = "New Symmetry";
         }
       } else if (entryIndex == "del") {
         if (slice.selectedLayerPathIndices && slice.selectedLayerPathIndices.length != 0) {
-          data = new stateEventPayload6(messageTypeCodes6.E.FB, true);
+          data = new AppEvent6(AppMessages6.E.FB, true);
           data.data = TransformTool.PathToolBase.buildPathMaskAction(3);
           alphaPathColor.dispatchEvent(data);
         }
@@ -10465,7 +10469,7 @@ var PathToolBase = class extends ToolBase {
           return minuend - kJ;
         });
         if (pathState[0] == 0) {
-          pathList[0] = parsedDoc3.createPathEntry(workBounds[0].name);
+          pathList[0] = EditorDocument3.createPathEntry(workBounds[0].name);
           pathState = pathState.slice(1);
         }
         count = 0;
@@ -10476,7 +10480,7 @@ var PathToolBase = class extends ToolBase {
         }
         rangeStart = "Delete";
       } else if (entryIndex == "fromsel") {
-        workPath = pathList[0] = parsedDoc3.createPathEntry("Work Path");
+        workPath = pathList[0] = EditorDocument3.createPathEntry("Work Path");
         pathState = [0];
         TransformTool.PathToolBase.convertSelectionToPath(slice.activeSelection, workPath);
         rangeStart = "Selection to";
@@ -10498,9 +10502,9 @@ var PathToolBase = class extends ToolBase {
       slice.pushHistory(pathData);
       this.restorePathState(pathData.data, slice);
       if (entryIndex == "new" && name.DF || entryIndex == "sspath" && name.n != -1) {
-        data = new stateEventPayload6(messageTypeCodes6.E.b, true);
+        data = new AppEvent6(AppMessages6.E.b, true);
         data.data = {
-          S: messageTypeCodes6.m.hF,
+          S: AppMessages6.m.hF,
           U: TransformTool.Rz
         };
         alphaPathColor.dispatchEvent(data);
@@ -10523,31 +10527,31 @@ var PathToolBase = class extends ToolBase {
         const flag = ant.T;
         if (pathSplitRatio == "set") {
           if (flag) {
-            pathStrokeArray = [util6.Lq.buildKeyOriginFromShapeDescriptor(flag, slice.docWidth, slice.docHeight)];
-            if (pathStrokeArray[0] == null) pathStrokeArray[0] = util6.Lq.createInvalidatedKeyOrigin();
+            pathStrokeArray = [util6.liveShapeOps.buildKeyOriginFromShapeDescriptor(flag, slice.docWidth, slice.docHeight)];
+            if (pathStrokeArray[0] == null) pathStrokeArray[0] = util6.liveShapeOps.createInvalidatedKeyOrigin();
             splice.h.push({
               J: 0,
               RM: 1,
               length: 0
             });
-            util6.Lq.rebuildLiveShapePathSubpaths(pathStrokeArray, splice);
+            util6.liveShapeOps.rebuildLiveShapePathSubpaths(pathStrokeArray, splice);
             pathOperationResult = [12, 76, 0];
           } else throw ant;
         } else if (pathSplitRatio == "draw") {
-          pathStrokeArray = [util6.Lq.buildKeyOriginFromShapeDescriptor(ant.Shp, slice.docWidth, slice.docHeight)];
+          pathStrokeArray = [util6.liveShapeOps.buildKeyOriginFromShapeDescriptor(ant.Shp, slice.docWidth, slice.docHeight)];
           splice.h.push({
             J: 0,
             RM: 1,
             length: 0
           });
-          util6.Lq.rebuildLiveShapePathSubpaths(pathStrokeArray, splice);
+          util6.liveShapeOps.rebuildLiveShapePathSubpaths(pathStrokeArray, splice);
           TransformTool.PathToolBase.renderPathStroke(splice.h, ant.AntA.v, inputColor.strokeStepSpacing, alphaPathColor);
           return;
         } else throw pathSplitRatio;
       } else if (name.S == "remove") {
         if (name.$O && splice.selectedAnchorIndices.length != 0) {
-          splice.h = util6.l.deletePathAnchors(splice.h, splice.selectedAnchorIndices, pathStrokeArray, name.aIp);
-          ratio = util6.l.countPathSubpaths(splice.h);
+          splice.h = util6.vectorPathOperations.deletePathAnchors(splice.h, splice.selectedAnchorIndices, pathStrokeArray, name.aIp);
+          ratio = util6.vectorPathOperations.countPathSubpaths(splice.h);
           for (pathOperationIndexValue = 0; pathOperationIndexValue < splice.j.length; pathOperationIndexValue++)
             if (splice.j[pathOperationIndexValue] >= ratio) {
               splice.j.splice(pathOperationIndexValue, 1);
@@ -10562,7 +10566,7 @@ var PathToolBase = class extends ToolBase {
             pathStrokeArray.splice(splice.j[pathOperationIndexValue] + count, 1);
             count--;
           }
-          splice.h = util6.l.removeSubpathsByIndices(splice.h, splice.j);
+          splice.h = util6.vectorPathOperations.removeSubpathsByIndices(splice.h, splice.j);
           splice.j = [];
           splice.selectedAnchorIndices = [];
           if (pathOperationResult == null) pathOperationResult = "Delete Paths";
@@ -10570,31 +10574,31 @@ var PathToolBase = class extends ToolBase {
       } else if (name.S == "setboolop") {
         join = splice.j;
         items = splice.h;
-        ratio = util6.l.countPathSubpaths(items);
+        ratio = util6.vectorPathOperations.countPathSubpaths(items);
         join.sort(function(minuend, kJ) {
           return minuend - kJ;
         });
         if (name.n < 4)
-          for (pathOperationIndexValue = 0; pathOperationIndexValue < join.length; pathOperationIndexValue++) items[util6.l.findSubpathHeaderIndex(items, join[pathOperationIndexValue])].RM = name.n;
+          for (pathOperationIndexValue = 0; pathOperationIndexValue < join.length; pathOperationIndexValue++) items[util6.vectorPathOperations.findSubpathHeaderIndex(items, join[pathOperationIndexValue])].RM = name.n;
         else {
           if (ratio <= 1) return;
-          splice.h = util6.l.mergeBooleanPathEntries(items);
+          splice.h = util6.vectorPathOperations.mergeBooleanPathEntries(items);
           splice.j = splice.h.length == 2 ? [] : [0];
           splice.selectedAnchorIndices = [];
-          pathStrokeArray = [util6.Lq.createInvalidatedKeyOrigin()];
+          pathStrokeArray = [util6.liveShapeOps.createInvalidatedKeyOrigin()];
         }
         pathOperationResult = name.n == 4 ? [18, 5] : "Set Operation";
       } else if (name.S == "pathorder") {
         join = splice.j;
         items = splice.h;
-        ratio = util6.l.countPathSubpaths(items);
+        ratio = util6.vectorPathOperations.countPathSubpaths(items);
         join.sort(function(minuend, kJ) {
           return minuend - kJ;
         });
         const anchorIndex = [];
         const pathOffsetValue = name.n;
         for (pathOperationIndexValue = 0; pathOperationIndexValue < ratio; pathOperationIndexValue++) {
-          pathInsertionIndex = util6.l.findSubpathHeaderIndex(items, pathOperationIndexValue);
+          pathInsertionIndex = util6.vectorPathOperations.findSubpathHeaderIndex(items, pathOperationIndexValue);
           word = pathInsertionIndex + 1 + items[pathInsertionIndex].length;
           anchorIndex.push(items.slice(pathInsertionIndex, word));
         }
@@ -10637,7 +10641,7 @@ var PathToolBase = class extends ToolBase {
         selectedPointIndex /= ratio;
         for (pathOperationIndexValue = 0; pathOperationIndexValue < splice.selectedAnchorIndices.length; pathOperationIndexValue++) {
           anchorAdditionValues = splice.h[splice.selectedAnchorIndices[pathOperationIndexValue]];
-          const pathOrderChangeIndex = new pointVector6(index - anchorAdditionValues.P.x, selectedPointIndex - anchorAdditionValues.P.y);
+          const pathOrderChangeIndex = new Point6(index - anchorAdditionValues.P.x, selectedPointIndex - anchorAdditionValues.P.y);
           anchorAdditionValues.Oc = anchorAdditionValues.Oc.add(pathOrderChangeIndex);
           anchorAdditionValues.P = anchorAdditionValues.P.add(pathOrderChangeIndex);
           anchorAdditionValues.r7 = anchorAdditionValues.r7.add(pathOrderChangeIndex);
@@ -10649,10 +10653,10 @@ var PathToolBase = class extends ToolBase {
           return;
         }
         let map = splice.h;
-        part = util6.l.getSubpathIndexForEntry(map, splice.selectedAnchorIndices[0], true);
-        const joinSelection = util6.l.findSubpathHeaderIndex(map, part, true);
-        slot = util6.l.getSubpathIndexForEntry(map, splice.selectedAnchorIndices[1], true);
-        const pathEndIndex = util6.l.findSubpathHeaderIndex(map, slot, true);
+        part = util6.vectorPathOperations.getSubpathIndexForEntry(map, splice.selectedAnchorIndices[0], true);
+        const joinSelection = util6.vectorPathOperations.findSubpathHeaderIndex(map, part, true);
+        slot = util6.vectorPathOperations.getSubpathIndexForEntry(map, splice.selectedAnchorIndices[1], true);
+        const pathEndIndex = util6.vectorPathOperations.findSubpathHeaderIndex(map, slot, true);
         text = map[joinSelection];
         unit = map[pathEndIndex];
         if (text.J == 0 || unit.J == 0) {
@@ -10667,13 +10671,13 @@ var PathToolBase = class extends ToolBase {
           word = Math.max(joinSelection, pathEndIndex);
           part = map[pathInsertionIndex];
           slot = map[word];
-          if (text == pathInsertionIndex + 1) util6.l.reverseSubpath(map, pathInsertionIndex);
-          if (unit == word + slot.length) util6.l.reverseSubpath(map, word);
+          if (text == pathInsertionIndex + 1) util6.vectorPathOperations.reverseSubpath(map, pathInsertionIndex);
+          if (unit == word + slot.length) util6.vectorPathOperations.reverseSubpath(map, word);
           const pathOrderList = pathInsertionIndex + part.length + 1;
           const pathOperationValue = word + slot.length + 1;
           splice.h = map = map.slice(0, pathOrderList).concat(map.slice(word + 1, pathOperationValue)).concat(map.slice(pathOperationValue, word)).concat(map.slice(pathOperationValue));
           part.length += slot.length;
-          if (pointVector6.euclideanDistance(map[pathOrderList - 1].P, map[pathOrderList].P) < 0.1) {
+          if (Point6.euclideanDistance(map[pathOrderList - 1].P, map[pathOrderList].P) < 0.1) {
             map[pathOrderList - 1].r7 = map[pathOrderList].r7;
             map.splice(pathOrderList, 1);
             part.length--;
@@ -10698,7 +10702,7 @@ var PathToolBase = class extends ToolBase {
     if (supportsPathInteraction.length == 0) return false;
     const vmskValueValue = entries[supportsPathInteraction[0]];
     const vmskValue = vmskValueValue.add.vmsk;
-    if (vmskValue && vmskValue.j.length + vmskValue.selectedAnchorIndices.length != 0) return [keyCodeHelper6.t1, keyCodeHelper6.lH].indexOf(targetIndex) != -1;
+    if (vmskValue && vmskValue.j.length + vmskValue.selectedAnchorIndices.length != 0) return [KeyboardState6.DELETE, KeyboardState6.BACKSPACE].indexOf(targetIndex) != -1;
   }
   updatePathInteraction(appState, pathOperationInput, pathOperationContext, bits) {
     if (appState == null) return;
@@ -10708,7 +10712,7 @@ var PathToolBase = class extends ToolBase {
     if (pathInteraction.length == 0) return;
     const record = pathInteractionRecord[pathInteraction[0]];
     const vectorMask = record.add.vmsk;
-    if (bits.q(keyCodeHelper6.LP) || bits.q(keyCodeHelper6.eF) || this.id == TransformTool.penToolId && bits.q(keyCodeHelper6.Jx) && vectorMask.selectedAnchorIndices.length == 1) {
+    if (bits.q(KeyboardState6.ESCAPE) || bits.q(KeyboardState6.ENTER) || this.id == TransformTool.penToolId && bits.q(KeyboardState6.Jx) && vectorMask.selectedAnchorIndices.length == 1) {
       vectorMask.selectedAnchorIndices = [];
       appState.viewportRepaintNeeded = true;
     }
@@ -10717,19 +10721,19 @@ var PathToolBase = class extends ToolBase {
       if (translationOffset.x != 0 || translationOffset.y != 0) {
         const pathInteractionValue = vectorMask.Y();
         const selectionPath = vectorMask.Y();
-        const pathTranslationMatrix = new matrixTransform4(1, 0, 0, 1, translationOffset.x, translationOffset.y);
+        const pathTranslationMatrix = new Matrix2D4(1, 0, 0, 1, translationOffset.x, translationOffset.y);
         const selectedPathData = record.add.vogk;
         const serializedData = JSON.stringify(selectedPathData);
-        if (bits.q(keyCodeHelper6.gq)) {
+        if (bits.q(KeyboardState6.ALT)) {
           const extractedSelection = TransformTool.PathToolBase.extractPathSelection(selectionPath, selectedPathData);
           TransformTool.PathToolBase.appendPathData(extractedSelection, selectionPath, selectedPathData);
         }
-        util6.l.transformPathPointsByMatrix(selectionPath.h, pathTranslationMatrix, selectionPath.j);
-        util6.Lq.t(selectedPathData, util6.w.convertMatrixToTransformArray(pathTranslationMatrix), selectionPath.j);
+        util6.vectorPathOperations.transformPathPointsByMatrix(selectionPath.h, pathTranslationMatrix, selectionPath.j);
+        util6.liveShapeOps.t(selectedPathData, util6.imageWarp.convertMatrixToTransformArray(pathTranslationMatrix), selectionPath.j);
         this.replacePathGeometry(appState, record.P8, selectionPath, selectedPathData);
         this.recordPathHistory(appState, "Move Paths", record.P8, pathInteractionValue, selectionPath.Y(), true, serializedData, JSON.stringify(selectedPathData));
       }
-      if (bits.q(keyCodeHelper6.t1) || bits.q(keyCodeHelper6.lH)) this.applyPathOperation({
+      if (bits.q(KeyboardState6.DELETE) || bits.q(KeyboardState6.BACKSPACE)) this.applyPathOperation({
         S: "remove",
         $O: this.id == TransformTool.penToolId
       }, pathOperationInput, appState, bits, pathOperationContext);
@@ -10806,7 +10810,7 @@ var PathToolBase = class extends ToolBase {
     const record = livePathPreviewValue[1];
     for (let item = 0; item < record.length; item++) {
       const entry = entries[record[item]];
-      const blend = util6.Lq.getLiveShapeHandleGeometry(entry.add.vogk, entry.add.vmsk.j, appState.A);
+      const blend = util6.liveShapeOps.getLiveShapeHandleGeometry(entry.add.vogk, entry.add.vmsk.j, appState.A);
       if (blend == null) continue;
       appState.viewportRepaintNeeded = true;
       if (blend[1]) appState.docOverlayState.an = blend[1];
@@ -10841,29 +10845,29 @@ var PathToolBase = class extends ToolBase {
       const parsedData = JSON.parse(this.pathDataSnapshot);
       if (bias == 10) {
         entries[1].onGestureMove(appState, blend, originPosition, hitPoint);
-        const item = util6.w.rectToQuadTransform(entries[1].getTransformQuadPoints());
-        const livePathHandle = util6.w.combineTransformOrMask(item, util6.w.invertTransformOrBuffer(this.selectedPathHandle));
-        util6.Lq.t(parsedData, livePathHandle, thicknessHandle.j);
-        util6.Lq.rebuildLiveShapePathSubpaths(parsedData, thicknessHandle);
+        const item = util6.imageWarp.rectToQuadTransform(entries[1].getTransformQuadPoints());
+        const livePathHandle = util6.imageWarp.combineTransformOrMask(item, util6.imageWarp.invertTransformOrBuffer(this.selectedPathHandle));
+        util6.liveShapeOps.t(parsedData, livePathHandle, thicknessHandle.j);
+        util6.liveShapeOps.rebuildLiveShapePathSubpaths(parsedData, thicknessHandle);
         this.replacePathGeometry(appState, pathIndex.P8, thicknessHandle, parsedData);
       } else {
         const toolParams = JSON.parse(this.livePathToolParameters);
-        const timeScale = new pointVector6(record[2][bias * 2], record[2][bias * 2 + 1]);
-        const pixel = new pointVector6(record[4][0], record[4][1]);
-        let offsetPx = Math.round(pointVector6.euclideanDistance(timeScale, hitPoint) / Math.sqrt(2));
-        if (pointVector6.euclideanDistance(hitPoint, pixel) > pointVector6.euclideanDistance(timeScale, pixel)) offsetPx = 0;
+        const timeScale = new Point6(record[2][bias * 2], record[2][bias * 2 + 1]);
+        const pixel = new Point6(record[4][0], record[4][1]);
+        let offsetPx = Math.round(Point6.euclideanDistance(timeScale, hitPoint) / Math.sqrt(2));
+        if (Point6.euclideanDistance(hitPoint, pixel) > Point6.euclideanDistance(timeScale, pixel)) offsetPx = 0;
         TransformTool.ToolBase.renderToolInfoOverlay(cursorPosition.x + 20, cursorPosition.y, [localizationTable3.get([12, 56]) + ": " + offsetPx + " px"], appState);
         if (toolParams[0] == 8) toolParams[3] = offsetPx;
         else {
           const livePath = offsetPx - toolParams[3][bias];
-          if (originPosition.q(keyCodeHelper6.gq)) toolParams[3][bias] = offsetPx;
+          if (originPosition.q(KeyboardState6.ALT)) toolParams[3][bias] = offsetPx;
           else
             for (let itemIndex = 0; itemIndex < 4; itemIndex++) toolParams[3][itemIndex] = Math.max(toolParams[3][itemIndex] + livePath, 0);
         }
-        pathGeometry = new stateEventPayload6(messageTypeCodes6.E.B, true);
+        pathGeometry = new AppEvent6(AppMessages6.E.B, true);
         pathGeometry.U = TransformTool.layersPanelId;
         pathGeometry.data = {
-          S: paintState3.Ps,
+          S: Layer3.Ps,
           n: toolParams
         };
         pointerPosition.dispatchEvent(pathGeometry);
@@ -10873,12 +10877,12 @@ var PathToolBase = class extends ToolBase {
     } else {
       let livePathValue = entries[1].getCursorForPointer(hitPoint, appState.A.viewportZoomScale, true);
       if (livePathValue == null && entries[0][1]) {
-        const entry = util6.R.findClosestPolylineVertexIndex(entries[0][1], hitPoint.x, hitPoint.y, 7 / appState.A.viewportZoomScale);
+        const entry = util6.vectorPathOps.findClosestPolylineVertexIndex(entries[0][1], hitPoint.x, hitPoint.y, 7 / appState.A.viewportZoomScale);
         if (entry != -1) livePathValue = "default";
       }
-      pathGeometry = new stateEventPayload6(messageTypeCodes6.E.b, true);
+      pathGeometry = new AppEvent6(AppMessages6.E.b, true);
       pathGeometry.data = {
-        S: messageTypeCodes6.m.xq,
+        S: AppMessages6.m.xq,
         W2: livePathValue ? livePathValue : TransformTool.buildDevicePixelRatioTransformCursorStyle()
       };
       pointerPosition.dispatchEvent(pathGeometry);
@@ -10891,7 +10895,7 @@ var PathToolBase = class extends ToolBase {
     let selectedHandleIndex = -1;
     if (livePathHandleEditState[1].getCursorForPointer(itemData, appState.A.viewportZoomScale, true) && livePathHandleEditState[1].onGestureStart(appState, interactionMode, timeScale, itemData)) selectedHandleIndex = 10;
     else if (livePathHandleEditState[0][1]) {
-      const record = util6.R.findClosestPolylineVertexIndex(livePathHandleEditState[0][1], itemData.x, itemData.y, 7 / appState.A.viewportZoomScale);
+      const record = util6.vectorPathOps.findClosestPolylineVertexIndex(livePathHandleEditState[0][1], itemData.x, itemData.y, 7 / appState.A.viewportZoomScale);
       if (record != -1) selectedHandleIndex = record;
     }
     if (selectedHandleIndex != -1) {
@@ -10899,8 +10903,8 @@ var PathToolBase = class extends ToolBase {
       this.pathSelectionGeometry = this.pathSelectionGeometryAlias = this.pathSelectionGeometryReference = this.pathSelectionGeometry = editTarget.add.vmsk.Y();
       this.pathDataSnapshot = this.pathDataSnapshot = JSON.stringify(editTarget.add.vogk);
       this.livePathHandleIndex = selectedHandleIndex;
-      this.livePathToolParameters = JSON.stringify(util6.Lq.aggregateLiveShapeParameters(appState));
-      this.selectedPathHandle = util6.w.rectToQuadTransform(livePathHandleEditState[1].getTransformQuadPoints());
+      this.livePathToolParameters = JSON.stringify(util6.liveShapeOps.aggregateLiveShapeParameters(appState));
+      this.selectedPathHandle = util6.imageWarp.rectToQuadTransform(livePathHandleEditState[1].getTransformQuadPoints());
       return true;
     }
   }
@@ -10934,7 +10938,7 @@ var ShapeToolBase = class extends PathToolBase {
     } else {
       let slopeRatio = 0;
       if (bits && bits.f3 == 1) slopeRatio = bits.y / bits.x;
-      else if (flag && flag.q(keyCodeHelper6.fr)) slopeRatio = 1;
+      else if (flag && flag.q(KeyboardState6.SHIFT)) slopeRatio = 1;
       if (slopeRatio != 0) {
         if (shouldNormalizeBounds) {
           if (yPosition < alphaX) yPosition = Math.floor(yPosition);
@@ -10949,13 +10953,13 @@ var ShapeToolBase = class extends PathToolBase {
         alphaX = alphaX > yPosition ? yPosition + constrainShapePointsValue : yPosition - constrainShapePointsValue;
         ratio = ratio > constrainShapePoints ? constrainShapePoints + constrainShapePointsValue * slopeRatio : constrainShapePoints - constrainShapePointsValue * slopeRatio;
       }
-      if (flag && flag.q(keyCodeHelper6.gq)) {
+      if (flag && flag.q(KeyboardState6.ALT)) {
         yPosition -= alphaX - yPosition;
         constrainShapePoints -= ratio - constrainShapePoints;
       }
     }
-    blend = new pointVector6(yPosition, constrainShapePoints);
-    alpha = new pointVector6(alphaX, ratio);
+    blend = new Point6(yPosition, constrainShapePoints);
+    alpha = new Point6(alphaX, ratio);
     if (shouldNormalizeBounds) TransformTool.ShapeToolBase.normalizeShapeBounds(blend, alpha);
     return [blend, alpha];
   }
@@ -11004,7 +11008,7 @@ var ShapeToolBase = class extends PathToolBase {
     const shapeLayerDescriptor = TransformTool.ShapeToolBase.buildShapeLayerDescriptor();
     const type = shapeLayerDescriptor.Usng.v.Type;
     if (layerOptions == null) {
-      type.v = util6.C(sourceData2.TV[layerTypeIndex]);
+      type.v = util6.deepClone(sourceData2.TV[layerTypeIndex]);
       type.v.classID = ["solidColorLayer", "gradientLayer", "patternLayer"][layerTypeIndex];
     } else TransformTool.LayersPanel.copyFillLayerPropertiesToDescriptor(layerOptions, type.v, layerTypeIndex);
     return {
@@ -11014,7 +11018,7 @@ var ShapeToolBase = class extends PathToolBase {
   }
   static buildShapeFillAction(blend, alpha) {
     const shapeFillAction = alpha.wo;
-    const shapeConfig = util6.C(alpha.zL);
+    const shapeConfig = util6.deepClone(alpha.zL);
     shapeConfig.fillEnabled.v = shapeFillAction.linkedResourceType != 0;
     const strokeStyle = TransformTool.ShapeToolBase.buildShapeLayerAction(Math.max(0, shapeFillAction.linkedResourceType - 1), shapeFillAction.k8);
     strokeStyle.Kg.Usng.v.Shp = blend;
@@ -11054,9 +11058,9 @@ var ShapeToolBase = class extends PathToolBase {
   }
   enable(path, eventTarget, alpha, ignoredValue, ignoredInput) {
     this.activeShapeState = alpha;
-    const previewState = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const previewState = new AppEvent6(AppMessages6.E.b, true);
     previewState.data = {
-      S: messageTypeCodes6.m.xq,
+      S: AppMessages6.m.xq,
       W2: TransformTool.buildDevicePixelRatioTransformCursorStyle()
     };
     eventTarget.dispatchEvent(previewState);
@@ -11071,9 +11075,9 @@ var ShapeToolBase = class extends PathToolBase {
     this.publishShapeOperation(shapeOperation, alpha);
   }
   publishShapeOperation(shapeOperation, shapeOperationInput) {
-    const operationMessage = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const operationMessage = new AppEvent6(AppMessages6.E.b, true);
     operationMessage.data = {
-      S: messageTypeCodes6.m.U8,
+      S: AppMessages6.m.U8,
       U: this.id,
       Z8: this.getShapeOperation(shapeOperationInput)
     };
@@ -11098,22 +11102,22 @@ var ShapeToolBase = class extends PathToolBase {
     blend = TransformTool.MoveTool.snapPointToGuides(appState, blend, alpha);
     this.shapeGesturePoints = [blend.x, blend.y];
     this.shapeGestureStartPoint = blend;
-    this.gestureOffset = new pointVector6(0, 0);
+    this.gestureOffset = new Point6(0, 0);
     this.shapeGestureState.onGestureStart(gestureInput);
   }
   buildShapePreview(appState, secondPoint, bits, previewState) {
     let entries = [this.shapeGestureStartPoint.Y(), secondPoint.Y()];
-    bits = this.shapeGestureState.isModifierKeyActive(1) || bits.q(keyCodeHelper6.fr) || this.shapeGestureState.getSelectionModifierFlag(1) ? bits : null;
+    bits = this.shapeGestureState.isModifierKeyActive(1) || bits.q(KeyboardState6.SHIFT) || this.shapeGestureState.getSelectionModifierFlag(1) ? bits : null;
     if (this.lockShapeProportions) entries = TransformTool.ShapeToolBase.constrainShapePoints(entries[0], entries[1], bits, true, this.shapeStyleOptions.cstr);
-    if (appState) appState.A.selectionPreviewRect = new layoutRect6(entries[0].x, entries[0].y, entries[1].x - entries[0].x, entries[1].y - entries[0].y);
-    return this.buildShapeGeometry(entries[0], entries[1], this.shapeGestureState.isModifierKeyActive(1) && bits.q(keyCodeHelper6.fr), this.shapeGesturePoints, appState.A, previewState);
+    if (appState) appState.A.selectionPreviewRect = new Rect6(entries[0].x, entries[0].y, entries[1].x - entries[0].x, entries[1].y - entries[0].y);
+    return this.buildShapeGeometry(entries[0], entries[1], this.shapeGestureState.isModifierKeyActive(1) && bits.q(KeyboardState6.SHIFT), this.shapeGesturePoints, appState.A, previewState);
   }
   resolveShapePoint(appState, point, snapContext) {
     let resolveShapePointValueValue = appState.A.canvasToDocumentPoint(point.x, point.y);
     if (this.id == TransformTool.freeformPenToolId) return resolveShapePointValueValue;
     const shapePoint = this.shapeStyleOptions.cstr;
     if (shapePoint.f3 == 2) {
-      const snapOffset = new layoutRect6(resolveShapePointValueValue.x - shapePoint.x, resolveShapePointValueValue.y - shapePoint.y, shapePoint.x, shapePoint.y);
+      const snapOffset = new Rect6(resolveShapePointValueValue.x - shapePoint.x, resolveShapePointValueValue.y - shapePoint.y, shapePoint.x, shapePoint.y);
       const entries = TransformTool.MoveTool.computeSnapOffsets(appState, snapOffset, snapContext);
       resolveShapePointValueValue.x += entries[0];
       resolveShapePointValueValue.y += entries[1];
@@ -11126,13 +11130,13 @@ var ShapeToolBase = class extends PathToolBase {
     if (this.shapeGestureStartPoint == null) return;
     const entries = this.shapeGesturePoints;
     const coordinateCount = entries.length;
-    const shapePoint = blend ? this.resolveShapePoint(appState, blend, alpha) : new pointVector6(entries[coordinateCount - 2], entries[coordinateCount - 1]);
-    if (modifierState.q(keyCodeHelper6.CO)) this.shapeGestureStartPoint = shapePoint.subtractPoint(this.gestureOffset);
+    const shapePoint = blend ? this.resolveShapePoint(appState, blend, alpha) : new Point6(entries[coordinateCount - 2], entries[coordinateCount - 1]);
+    if (modifierState.q(KeyboardState6.SPACE)) this.shapeGestureStartPoint = shapePoint.subtractPoint(this.gestureOffset);
     else this.gestureOffset = shapePoint.subtractPoint(this.shapeGestureStartPoint);
     entries.push(shapePoint.x, shapePoint.y);
     if (this.shapeStyleOptions.shape == null) this.shapeStyleOptions.shape = alpha.sq[0];
     const buildShapePreviewValue = this.buildShapePreview(appState, shapePoint, modifierState, true)[0];
-    const shapePreview = util6.R.Vw(buildShapePreviewValue);
+    const shapePreview = util6.vectorPathOps.Vw(buildShapePreviewValue);
     appState.docOverlayState.rV = shapePreview;
     if (this.id != TransformTool.freeformPenToolId && this.id != TransformTool.polygonToolId && this.id != TransformTool.lineToolId) TransformTool.ToolBase.renderDimensionFeedback(blend, appState.A.selectionPreviewRect, appState, alpha);
     appState.viewportRepaintNeeded = true;
@@ -11152,7 +11156,7 @@ var ShapeToolBase = class extends PathToolBase {
       blend = -blend;
       alpha = 0;
     }
-    const shapePreview = this.buildShapeGeometry(shapePreviewValue, new pointVector6(shapePreviewValue.x + alpha, shapePreviewValue.y + blend), false, this.shapeGesturePoints);
+    const shapePreview = this.buildShapeGeometry(shapePreviewValue, new Point6(shapePreviewValue.x + alpha, shapePreviewValue.y + blend), false, this.shapeGesturePoints);
     this.applyShapeResult(entries[0], entries[1], entries[2], shapePreview);
   }
   applyShapeResult(alpha, toolActionSink, blend, entries) {
@@ -11163,7 +11167,7 @@ var ShapeToolBase = class extends PathToolBase {
     let shapePiece;
     let geometryMask;
     const shapeActionType = this.id == TransformTool.freeformPenToolId ? blend.RN : blend.jO;
-    const data = new stateEventPayload6(messageTypeCodes6.E.FB, true);
+    const data = new AppEvent6(AppMessages6.E.FB, true);
     if (shapeActionType == 0) data.data = TransformTool.ShapeToolBase.buildShapeFillAction(entries[1], blend);
     else if (shapeActionType == 1) {
       setCommand = {
@@ -11208,7 +11212,7 @@ var ShapeToolBase = class extends PathToolBase {
       shapePiece = shapeResultValue[pathGeometry.pop()];
       geometryMask = shapePiece.add.vmsk;
       const vogk = shapePiece.add.vogk;
-      util6.Lq.invalidateAllKeyShapes(vogk);
+      util6.liveShapeOps.invalidateAllKeyShapes(vogk);
       const shapeResult = geometryMask.Y();
       shapeResult.h = entries[0];
       this.replacePathGeometry(alpha, shapePiece.P8, shapeResult, vogk);
@@ -11235,9 +11239,9 @@ var ShapeToolBase = class extends PathToolBase {
     } else if (pointCount <= 4) {
       resolveShapePointValue.x = Math.round(resolveShapePointValue.x);
       resolveShapePointValue.y = Math.round(resolveShapePointValue.y);
-      const generator = new stateEventPayload6(messageTypeCodes6.E.b);
+      const generator = new AppEvent6(AppMessages6.E.b);
       generator.data = {
-        S: messageTypeCodes6.m._a,
+        S: AppMessages6.m._a,
         dm: "createshape",
         aDy: this.commitShapePreview.bind(this),
         awo: this.name,
@@ -11260,9 +11264,9 @@ var ShapeToolBase = class extends PathToolBase {
         const concat = blend.Y();
         const serializedData = JSON.stringify(angleValue);
         concat.h = concat.h.concat(entries.slice(2));
-        concat.j = [util6.l.countPathSubpaths(concat.h) - 1];
-        const item = util6.Lq.buildKeyOriginFromShapeDescriptor(buildShapePreviewValueValue[1]);
-        angleValue.push(item ? item : util6.Lq.createInvalidatedKeyOrigin());
+        concat.j = [util6.vectorPathOperations.countPathSubpaths(concat.h) - 1];
+        const item = util6.liveShapeOps.buildKeyOriginFromShapeDescriptor(buildShapePreviewValueValue[1]);
+        angleValue.push(item ? item : util6.liveShapeOps.createInvalidatedKeyOrigin());
         this.replacePathGeometry(appState, recordIndex.P8, concat, angleValue);
         this.recordPathHistory(appState, this.name, recordIndex.P8, strokeToolType, concat, null, serializedData, JSON.stringify(angleValue));
       } else if (gestureKind == 0) {
@@ -11295,7 +11299,7 @@ var PenTool = class extends PathToolBase {
     let halfWidth = 5;
     let height = 35;
     if (record) return record;
-    const penCanvas = new layoutRect6(0, 0, canvasSize, canvasSize);
+    const penCanvas = new Rect6(0, 0, canvasSize, canvasSize);
     const penCursorValue = -0.38;
     const getImageData = util6.getPooledCanvas2dContext(canvasSize, canvasSize);
     getImageData.clearRect(0, 0, canvasSize, canvasSize);
@@ -11383,11 +11387,11 @@ var PenTool = class extends PathToolBase {
     const timeScale = pixelSource.slice(0);
     pixelSource.fill(255);
     util6.copyChannelToRgbaBuffer(items, pixelSource, 3);
-    util6.v.blendLayersWithMode("norm", timeScale, penCanvas, pixelSource, penCanvas, penCanvas, 1);
+    util6.pixelCompositor.blendLayersWithMode("norm", timeScale, penCanvas, pixelSource, penCanvas, penCanvas, 1);
     TransformTool.PenTool.penCursorCache[toolId] = record = {
       rE: pixelSource,
       contentRectBounds: penCanvas,
-      AC: new pointVector6(4, 4)
+      AC: new Point6(4, 4)
     };
     return record;
   }
@@ -11418,8 +11422,8 @@ var PenTool = class extends PathToolBase {
     return this.pathSelectionGeometry != null;
   }
   updatePathInteraction(interactionTarget, interactionPoint, interactionMode, interactionEvent) {
-    if (!interactionEvent.q(keyCodeHelper6.gq)) this.isConvertingPathAnchor = false;
-    if (this.penToolMode == 1 && (interactionEvent.q(keyCodeHelper6.t1) || interactionEvent.q(keyCodeHelper6.lH)) && this.supportsPathInteraction(keyCodeHelper6.t1, interactionTarget)) {
+    if (!interactionEvent.q(KeyboardState6.ALT)) this.isConvertingPathAnchor = false;
+    if (this.penToolMode == 1 && (interactionEvent.q(KeyboardState6.DELETE) || interactionEvent.q(KeyboardState6.BACKSPACE)) && this.supportsPathInteraction(KeyboardState6.DELETE, interactionTarget)) {
       this.applyPathOperation({
         S: "remove",
         $O: true
@@ -11444,24 +11448,24 @@ var PenTool = class extends PathToolBase {
     const flag = add ? add.add.vmsk : null;
     if (bits == 0 && ain != 0 && add && add.P8 >= 0) bits = 1;
     const penInteractionAction = TransformTool.getPointerHitThreshold(appState, pointerCoordinates);
-    if (interactionMode <= 1 && bits == 0 && (flag == null || flag.selectedAnchorIndices.length == 0 && util6.l.hitTestAtPoint(flag.h, snappedPenPoint, true, penInteractionAction).P8 == -1)) return ["new", true];
+    if (interactionMode <= 1 && bits == 0 && (flag == null || flag.selectedAnchorIndices.length == 0 && util6.vectorPathOperations.hitTestAtPoint(flag.h, snappedPenPoint, true, penInteractionAction).P8 == -1)) return ["new", true];
     if (interactionMode <= 1 && bits == 1 && flag == null) return ["new"];
     if (flag == null) return [null];
     const mask = flag.h;
-    const blend = util6.l.collectPathPointsInRect(mask, new layoutRect6(snappedPenPoint.x - penInteractionAction, snappedPenPoint.y - penInteractionAction, penInteractionAction * 2, penInteractionAction * 2), flag.selectedAnchorIndices, true);
-    const targetPenPosition = util6.l.hitTestAtPoint(mask, snappedPenPoint, true, penInteractionAction);
+    const blend = util6.vectorPathOperations.collectPathPointsInRect(mask, new Rect6(snappedPenPoint.x - penInteractionAction, snappedPenPoint.y - penInteractionAction, penInteractionAction * 2, penInteractionAction * 2), flag.selectedAnchorIndices, true);
+    const targetPenPosition = util6.vectorPathOperations.hitTestAtPoint(mask, snappedPenPoint, true, penInteractionAction);
     if (interactionMode < 3 && targetPenPosition.P8 != -1 && blend[0].length == 0) return ["add"];
-    if ((blend[3] != 0 || targetPenPosition.P8 != -1) && (pointerPosition.q(keyCodeHelper6.gq) || interactionMode == 4)) return ["cnv"];
+    if ((blend[3] != 0 || targetPenPosition.P8 != -1) && (pointerPosition.q(KeyboardState6.ALT) || interactionMode == 4)) return ["cnv"];
     const item = blend[0].length == 1 && mask[blend[0][0] - 1] && (mask[blend[0][0] - 1].P != null || mask[blend[0][0] - 1].J == 0 || mask[blend[0][0] - 1].length == 1);
     if (item) {
       if (interactionMode == 3) return ["del"];
-      pixel = util6.l.findSubpathHeaderIndex(mask, util6.l.getSubpathIndexForEntry(mask, blend[0][0], true), true);
+      pixel = util6.vectorPathOperations.findSubpathHeaderIndex(mask, util6.vectorPathOperations.getSubpathIndexForEntry(mask, blend[0][0], true), true);
       if (blend[0][0] == pixel + mask[pixel].length && mask[pixel].J == 3) return ["mon"];
       return [interactionMode == 0 || interactionMode == 3 ? "del" : interactionMode == 2 ? "mva" : "mov"];
     }
     if (interactionMode < 2) {
-      pixel = util6.l.findSubpathHeaderIndex(mask, util6.l.getSubpathIndexForEntry(mask, flag.selectedAnchorIndices[0], true), true);
-      if (pixel != -1 && pointVector6.euclideanDistance(snappedPenPoint, mask[pixel + 1].P) < penInteractionAction) return [flag.selectedAnchorIndices.length == 0 && mask[pixel].J == 3 ? "mon" : "fin"];
+      pixel = util6.vectorPathOperations.findSubpathHeaderIndex(mask, util6.vectorPathOperations.getSubpathIndexForEntry(mask, flag.selectedAnchorIndices[0], true), true);
+      if (pixel != -1 && Point6.euclideanDistance(snappedPenPoint, mask[pixel + 1].P) < penInteractionAction) return [flag.selectedAnchorIndices.length == 0 && mask[pixel].J == 3 ? "mon" : "fin"];
       if (flag.selectedAnchorIndices.length != 1) return ["new"];
       return ["nrm"];
     }
@@ -11492,8 +11496,8 @@ var PenTool = class extends PathToolBase {
     const getPenInteractionActionValueValue = this.getPenInteractionAction(index, alpha, flag, pointerInput);
     if (getPenInteractionActionValueValue[0] == null) return;
     if (getPenInteractionActionValueValue[1]) {
-      const fillActionTool = new stateEventPayload6(messageTypeCodes6.E.FB, true);
-      entries = util6.Lq.buildShapeDescriptor("customShape", [0, 0, 1, 1], null, null, null, "--");
+      const fillActionTool = new AppEvent6(AppMessages6.E.FB, true);
+      entries = util6.liveShapeOps.buildShapeDescriptor("customShape", [0, 0, 1, 1], null, null, null, "--");
       fillActionTool.data = TransformTool.ShapeToolBase.buildShapeFillAction(entries, alpha);
       inputPoint.dispatchEvent(fillActionTool);
       this.historyAlreadyRecorded = true;
@@ -11514,10 +11518,10 @@ var PenTool = class extends PathToolBase {
     }
     this.gestureStartPoint = pointerInput;
     this.updatePathToolOptions(inputPoint, alpha);
-    const items = util6.l.collectPathPointsInRect(splice, new layoutRect6(snapEndpointSeedXy.x - gestureRadiusValue, snapEndpointSeedXy.y - gestureRadiusValue, gestureRadiusValue * 2, gestureRadiusValue * 2), slice.selectedAnchorIndices, true);
-    const segmentToolData = util6.l.hitTestAtPoint(splice, snapEndpointSeedXy, true, gestureRadiusValue, true);
+    const items = util6.vectorPathOperations.collectPathPointsInRect(splice, new Rect6(snapEndpointSeedXy.x - gestureRadiusValue, snapEndpointSeedXy.y - gestureRadiusValue, gestureRadiusValue * 2, gestureRadiusValue * 2), slice.selectedAnchorIndices, true);
+    const segmentToolData = util6.vectorPathOperations.hitTestAtPoint(splice, snapEndpointSeedXy, true, gestureRadiusValue, true);
     if (getPenInteractionActionValueValue[0] == "add") {
-      segmentHandleIndex = util6.l.findSubpathHeaderIndex(splice, segmentToolData.P8, true);
+      segmentHandleIndex = util6.vectorPathOperations.findSubpathHeaderIndex(splice, segmentToolData.P8, true);
       const item = splice[segmentHandleIndex].length;
       snapEndpoints = {
         J: 4,
@@ -11530,7 +11534,7 @@ var PenTool = class extends PathToolBase {
       const segmentStartHandle = splice[newSegmentIndex - 1];
       const segmentSecondControlHandle = splice[secondControlIndex];
       if (!segmentStartHandle.P.equals(segmentStartHandle.r7) || !segmentSecondControlHandle.Oc.equals(segmentSecondControlHandle.P)) {
-        const blend = util6.R.subdivideCubicBezierCurve(segmentStartHandle.P, segmentStartHandle.r7, segmentSecondControlHandle.Oc, segmentSecondControlHandle.P, segmentToolData.ZW);
+        const blend = util6.vectorPathOps.subdivideCubicBezierCurve(segmentStartHandle.P, segmentStartHandle.r7, segmentSecondControlHandle.Oc, segmentSecondControlHandle.P, segmentToolData.ZW);
         segmentStartHandle.r7 = blend[0];
         snapEndpoints.Oc = blend[1];
         snapEndpoints.P = blend[2];
@@ -11553,7 +11557,7 @@ var PenTool = class extends PathToolBase {
         controlPointIndex = pixel.J >= 3 ? 3 : 0;
         const isEndPointSegment = ratio == splice.length - 1;
         pixel.J = controlPointIndex + 1;
-        if (!(penMode == 4 && flag.q(keyCodeHelper6.gq)) && !(penMode == 0 && isEndPointSegment)) pixel.Oc = pixel.P.Y();
+        if (!(penMode == 4 && flag.q(KeyboardState6.ALT)) && !(penMode == 0 && isEndPointSegment)) pixel.Oc = pixel.P.Y();
         pixel.r7 = pixel.P.Y();
         this.hasAnchorEdit = true;
         if (penMode == 0 && !isEndPointSegment) this.isConvertingPathAnchor = true;
@@ -11566,7 +11570,7 @@ var PenTool = class extends PathToolBase {
         pixel = splice[ratio];
         controlPointIndex = pixel.J >= 3 ? 3 : 0;
         pixel.J = controlPointIndex + 2;
-      } else ratio = util6.l.findSubpathHeaderIndex(splice, segmentToolData.P8, true) + segmentToolData.ur + 1;
+      } else ratio = util6.vectorPathOperations.findSubpathHeaderIndex(splice, segmentToolData.P8, true) + segmentToolData.ur + 1;
       if (ratio != -1) slice.selectedAnchorIndices = [ratio];
     } else if (getPenInteractionActionValueValue[0] == "mva") {
       this.isMovingAnchor = true;
@@ -11575,7 +11579,7 @@ var PenTool = class extends PathToolBase {
       ratio = items[0][0];
       offset = splice[ratio];
       const distanceToPoint = offset.P;
-      const absValue = Math.abs(util6.R.interpolateCyclicAngle(offset.Oc.x, offset.Oc.y, distanceToPoint.x, distanceToPoint.y, offset.r7.x, offset.r7.y));
+      const absValue = Math.abs(util6.vectorPathOps.interpolateCyclicAngle(offset.Oc.x, offset.Oc.y, distanceToPoint.x, distanceToPoint.y, offset.r7.x, offset.r7.y));
       if (absValue > 0.01) {
         offset.Oc = distanceToPoint.Y();
         offset.r7 = distanceToPoint.Y();
@@ -11593,23 +11597,23 @@ var PenTool = class extends PathToolBase {
       this.updatePenCurveHandles(slice);
     } else if (getPenInteractionActionValueValue[0] == "mon") {
       ratio = items[0][0];
-      segmentHandleIndex = util6.l.findSubpathHeaderIndex(splice, util6.l.getSubpathIndexForEntry(splice, ratio, true), true);
+      segmentHandleIndex = util6.vectorPathOperations.findSubpathHeaderIndex(splice, util6.vectorPathOperations.getSubpathIndexForEntry(splice, ratio, true), true);
       if (ratio == segmentHandleIndex + 1) {
-        util6.l.reverseSubpath(splice, segmentHandleIndex);
+        util6.vectorPathOperations.reverseSubpath(splice, segmentHandleIndex);
         ratio = segmentHandleIndex + splice[segmentHandleIndex].length;
       }
       slice.selectedAnchorIndices = [ratio];
     } else if (getPenInteractionActionValueValue[0] == "del") {
       ratio = items[0][0];
-      const segmentDeleteOffset = util6.l.getSubpathIndexForEntry(splice, ratio, true);
-      segmentHandleIndex = util6.l.findSubpathHeaderIndex(splice, segmentDeleteOffset, true);
+      const segmentDeleteOffset = util6.vectorPathOperations.getSubpathIndexForEntry(splice, ratio, true);
+      segmentHandleIndex = util6.vectorPathOperations.findSubpathHeaderIndex(splice, segmentDeleteOffset, true);
       entries = splice[segmentHandleIndex];
       let actionCursor = segmentHandleIndex + entries.length;
       if (ratio != actionCursor || entries.J == 0) {
         splice[segmentHandleIndex].length--;
         splice.splice(ratio, 1);
         actionCursor--;
-        pathGeometryData[segmentDeleteOffset] = util6.Lq.createInvalidatedKeyOrigin();
+        pathGeometryData[segmentDeleteOffset] = util6.liveShapeOps.createInvalidatedKeyOrigin();
         if (entries.length == 0) {
           splice.splice(segmentHandleIndex, 1);
           actionCursor = -1;
@@ -11619,7 +11623,7 @@ var PenTool = class extends PathToolBase {
       if (actionCursor != -1) slice.selectedAnchorIndices = [actionCursor];
       else slice.selectedAnchorIndices = [];
     } else if (getPenInteractionActionValueValue[0] == "fin") {
-      segmentHandleIndex = util6.l.findSubpathHeaderIndex(splice, util6.l.getSubpathIndexForEntry(splice, slice.selectedAnchorIndices[0], true), true);
+      segmentHandleIndex = util6.vectorPathOperations.findSubpathHeaderIndex(splice, util6.vectorPathOperations.getSubpathIndexForEntry(splice, slice.selectedAnchorIndices[0], true), true);
       splice[segmentHandleIndex].J = 0;
       slice.selectedAnchorIndices = [segmentHandleIndex + 1];
       this.lastPenEndpoint = toolSnapPosition;
@@ -11629,13 +11633,13 @@ var PenTool = class extends PathToolBase {
       let newSegmentInsertIndex = 0;
       let actionKind = getPenInteractionActionValueValue[0];
       if (actionKind == "nrm") {
-        segmentHandleIndex = util6.l.findSubpathHeaderIndex(splice, util6.l.getSubpathIndexForEntry(splice, slice.selectedAnchorIndices[0]));
+        segmentHandleIndex = util6.vectorPathOperations.findSubpathHeaderIndex(splice, util6.vectorPathOperations.getSubpathIndexForEntry(splice, slice.selectedAnchorIndices[0]));
         if (segmentHandleIndex == null || segmentHandleIndex < 0 || !splice[segmentHandleIndex]) {
           actionKind = "new";
         }
       }
       if (actionKind == "new") {
-        slice.j = [util6.l.countPathSubpaths(splice)];
+        slice.j = [util6.vectorPathOperations.countPathSubpaths(splice)];
         splice.push({
           J: 3,
           length: 1,
@@ -11645,7 +11649,7 @@ var PenTool = class extends PathToolBase {
           bK: 0
         });
         newSegmentInsertIndex = splice.length;
-        pathGeometryData.push(util6.Lq.createInvalidatedKeyOrigin());
+        pathGeometryData.push(util6.liveShapeOps.createInvalidatedKeyOrigin());
       }
       if (actionKind == "nrm") {
         offset = segmentHandleIndex + splice[segmentHandleIndex].length;
@@ -11653,7 +11657,7 @@ var PenTool = class extends PathToolBase {
         newSegmentInsertIndex = offset + 1;
         if (offset == segmentHandleIndex + 1 && splice[segmentHandleIndex].length != 2) newSegmentInsertIndex = segmentHandleIndex + 1;
       }
-      if (flag.q(keyCodeHelper6.fr) && splice[newSegmentInsertIndex - 1] && splice[newSegmentInsertIndex - 1].P) toolSnapPosition = TransformTool.GradientTool.snapGradientEndpoint(splice[newSegmentInsertIndex - 1].P, toolSnapPosition);
+      if (flag.q(KeyboardState6.SHIFT) && splice[newSegmentInsertIndex - 1] && splice[newSegmentInsertIndex - 1].P) toolSnapPosition = TransformTool.GradientTool.snapGradientEndpoint(splice[newSegmentInsertIndex - 1].P, toolSnapPosition);
       snapEndpoints = {
         J: 4,
         Oc: toolSnapPosition.Y(),
@@ -11678,7 +11682,7 @@ var PenTool = class extends PathToolBase {
     let pixel;
     const entries = alpha.h;
     const selectedPointIndex = alpha.selectedAnchorIndices[0];
-    const penCurveHandlesValue = util6.l.findSubpathHeaderIndex(entries, util6.l.getSubpathIndexForEntry(entries, selectedPointIndex)) + 1;
+    const penCurveHandlesValue = util6.vectorPathOperations.findSubpathHeaderIndex(entries, util6.vectorPathOperations.getSubpathIndexForEntry(entries, selectedPointIndex)) + 1;
     const record = entries[penCurveHandlesValue - 1].length;
     if (record < 3) return;
     const push = [];
@@ -11689,7 +11693,7 @@ var PenTool = class extends PathToolBase {
       pixel = entries[entryIndex].P;
       push.push(pixel.x, pixel.y);
     }
-    const curveHandleCoordinates = util6.R.computeSmoothCurveHandleCoordinates(push);
+    const curveHandleCoordinates = util6.vectorPathOps.computeSmoothCurveHandleCoordinates(push);
     for (item = 1; item < 4; item++) {
       const coordinateOffset = item * 4;
       const handleRecord = entries[handleEntryIndices[item]];
@@ -11709,9 +11713,9 @@ var PenTool = class extends PathToolBase {
     let cursorStyle = null;
     if (toolCursorValue == null) cursorStyle = "default";
     else cursorStyle = TransformTool.PenTool.getPenCursor(toolCursorValue);
-    const cursorEvent = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const cursorEvent = new AppEvent6(AppMessages6.E.b, true);
     cursorEvent.data = {
-      S: messageTypeCodes6.m.xq,
+      S: AppMessages6.m.xq,
       W2: cursorStyle
     };
     cursorUpdateTarget.dispatchEvent(cursorEvent);
@@ -11724,7 +11728,7 @@ var PenTool = class extends PathToolBase {
       return;
     }
     const bits = this.gestureStartPoint;
-    if (bits && pointVector6.euclideanDistance(bits, alpha) < TransformTool.getPointerHitThreshold({
+    if (bits && Point6.euclideanDistance(bits, alpha) < TransformTool.getPointerHitThreshold({
       A: {
         viewportZoomScale: 1
       }
@@ -11746,8 +11750,8 @@ var PenTool = class extends PathToolBase {
       record.r7 = blend.Y();
       if (!hasPreExistingEndpoints) record.Oc.x += 2;
       this.updatePenCurveHandles(ratio);
-    } else if (inputState.q(keyCodeHelper6.CO)) {
-      if (inputState.q(keyCodeHelper6.fr)) endpoint = TransformTool.GradientTool.snapGradientEndpoint(this.lastPenEndpoint, endpoint);
+    } else if (inputState.q(KeyboardState6.SPACE)) {
+      if (inputState.q(KeyboardState6.SHIFT)) endpoint = TransformTool.GradientTool.snapGradientEndpoint(this.lastPenEndpoint, endpoint);
       const gradientTangent = record.P.subtractPoint(record.r7);
       const gradientOppositeTangent = record.Oc.subtractPoint(record.P);
       record.r7 = endpoint;
@@ -11760,20 +11764,20 @@ var PenTool = class extends PathToolBase {
       record.Oc = record.P.add(offset);
       record.r7 = record.P.add(toolGesture6Offset);
     } else {
-      if (inputState.q(keyCodeHelper6.fr)) endpoint = TransformTool.GradientTool.snapGradientEndpoint(record.P, endpoint);
+      if (inputState.q(KeyboardState6.SHIFT)) endpoint = TransformTool.GradientTool.snapGradientEndpoint(record.P, endpoint);
       if (this.isOppositeHandle) {
         computedBias = record.Oc;
         record.Oc = record.r7;
         record.r7 = computedBias;
       }
       if (this.isPathClosing) {
-        const distanceToEndpoint = pointVector6.euclideanDistance(record.P, endpoint);
-        const bias = distanceToEndpoint == 0 ? 0 : pointVector6.euclideanDistance(record.P, record.r7) / distanceToEndpoint;
+        const distanceToEndpoint = Point6.euclideanDistance(record.P, endpoint);
+        const bias = distanceToEndpoint == 0 ? 0 : Point6.euclideanDistance(record.P, record.r7) / distanceToEndpoint;
         record.r7.x = record.P.x + bias * (endpoint.x - record.P.x);
         record.r7.y = record.P.y + bias * (endpoint.y - record.P.y);
       } else record.r7 = endpoint;
       const toolGesture4Mode = record.J >= 3 ? 3 : 0;
-      if (this.hasAnchorEdit && !this.isConvertingPathAnchor) record.J = toolGesture4Mode + inputState.q(keyCodeHelper6.gq) ? 2 : 1;
+      if (this.hasAnchorEdit && !this.isConvertingPathAnchor) record.J = toolGesture4Mode + inputState.q(KeyboardState6.ALT) ? 2 : 1;
       if (record.J - toolGesture4Mode == 1) {
         record.Oc = record.P.add(record.P.subtractPoint(endpoint));
       }
@@ -11821,7 +11825,7 @@ var FreeformPenTool = class extends ShapeToolBase {
   buildShapeGeometry(ignoredValue, ignoredEvent, ignoredInput, entries, scaleFactor, shapeParams) {
     const details = entries.length - 1;
     const isClosed = Math.sqrt((entries[details - 1] - entries[0]) * (entries[details - 1] - entries[0]) + (entries[details] - entries[1]) * (entries[details] - entries[1])) < 6 / scaleFactor.viewportZoomScale;
-    return [util6.l.smoothAndSimplifyFreeformPath(entries, isClosed, shapeParams), util6.Lq.buildShapeDescriptor("customShape", [0, 0, 1, 1], null, null, null, "--")];
+    return [util6.vectorPathOperations.smoothAndSimplifyFreeformPath(entries, isClosed, shapeParams), util6.liveShapeOps.buildShapeDescriptor("customShape", [0, 0, 1, 1], null, null, null, "--")];
   }
 };
 var PathComponentSelectTool = class extends PathToolBase {
@@ -11834,9 +11838,9 @@ var PathComponentSelectTool = class extends PathToolBase {
       const record = pathComponentPoint[entries[item]];
       const contextData = record.add.vmsk;
       for (let contextEntryIndex = 0; contextEntryIndex < contextData.symmetryAxisPoints.length; contextEntryIndex++) {
-        const pixel = util6.l.evaluatePathPointAtParam(contextData.h, contextData.symmetryAxisPoints[contextEntryIndex]);
+        const pixel = util6.vectorPathOperations.evaluatePathPointAtParam(contextData.h, contextData.symmetryAxisPoints[contextEntryIndex]);
         if (pixel == null) continue;
-        const distanceToPathComponent = pointVector6.euclideanDistance(pixel, timeScale);
+        const distanceToPathComponent = Point6.euclideanDistance(pixel, timeScale);
         if (distanceToPathComponent < 5 * TransformTool.getDevicePixelRatio() / appState.A.viewportZoomScale) {
           const pathComponent = appState.layers[record.P8 - 1e6].layerExtraData.TySh;
           curve = pathComponent.d6.Curve;
@@ -11845,7 +11849,7 @@ var PathComponentSelectTool = class extends PathToolBase {
           curve.Reversed = false;
           curve = TextLayout3.buildTextOnPathCurveSamples(pathComponent.d6.Curve);
           curve.Reversed = reversedValue;
-          util6.R.t(curve[0], pathComponentPointValue, curve[0]);
+          util6.vectorPathOps.t(curve[0], pathComponentPointValue, curve[0]);
           return [curve, contextEntryIndex, pathComponentPointValue._ * pathComponentPointValue.matrixScaleY - pathComponentPointValue.c * pathComponentPointValue.matrixSkewX, record];
         }
       }
@@ -11853,7 +11857,7 @@ var PathComponentSelectTool = class extends PathToolBase {
   }
   static updatePathComponentSelection(entries, timeScale, alpha) {
     const record = entries[0][0];
-    const bias = util6.R.findClosestPolylineVertexIndex(record, alpha.x, alpha.y);
+    const bias = util6.vectorPathOps.findClosestPolylineVertexIndex(record, alpha.x, alpha.y);
     timeScale.symmetryAxisPoints[entries[1]] = entries[0][1][bias];
     const item = record[bias * 2];
     const pixel = record[bias * 2 + 1];
@@ -11891,7 +11895,7 @@ var PathComponentSelectTool = class extends PathToolBase {
     for (item = 0; item < record.length; item++) {
       componentValue = layerMap[record[item]];
       splice = componentValue.add.vmsk;
-      alpha = util6.l.hitTestAtPoint(splice.h, point).P8;
+      alpha = util6.vectorPathOperations.hitTestAtPoint(splice.h, point).P8;
       if (alpha != -1) {
         this.activePathRecord = this.activePathRecordAlias = this.activePathRecordReference = this.activePathRecord = component = componentValue;
         index = alpha;
@@ -11901,7 +11905,7 @@ var PathComponentSelectTool = class extends PathToolBase {
       for (item = 0; item < record.length; item++) {
         componentValue = layerMap[record[item]];
         splice = componentValue.add.vmsk;
-        alpha = util6.l.hitTestAtPoint(splice.h, point, true, TransformTool.getPointerHitThreshold(appState, pointerEvent)).P8;
+        alpha = util6.vectorPathOperations.hitTestAtPoint(splice.h, point, true, TransformTool.getPointerHitThreshold(appState, pointerEvent)).P8;
         if (alpha != -1) {
           this.activePathRecord = this.activePathRecordAlias = this.activePathRecordReference = this.activePathRecord = component = componentValue;
           index = alpha;
@@ -11917,7 +11921,7 @@ var PathComponentSelectTool = class extends PathToolBase {
       splice = component.add.vmsk;
       splice.selectedAnchorIndices = [];
       const selectionIndex = splice.j.indexOf(index);
-      if (timeScale.q(keyCodeHelper6.fr)) {
+      if (timeScale.q(KeyboardState6.SHIFT)) {
         if (selectionIndex == -1) {
           splice.j.push(index);
           this.isPathComponentMoveActive = true;
@@ -11926,7 +11930,7 @@ var PathComponentSelectTool = class extends PathToolBase {
         if (selectionIndex == -1) splice.j = [index];
         this.isPathComponentMoveActive = true;
       }
-      this.pathSelectionMatrix = util6.l.computePathBounds(splice.h, splice.j);
+      this.pathSelectionMatrix = util6.vectorPathOperations.computePathBounds(splice.h, splice.j);
     }
     this.pathComponentGestureStartPoint = point;
     this.gesturePointerState = new Transform3(point);
@@ -11944,7 +11948,7 @@ var PathComponentSelectTool = class extends PathToolBase {
       if (this.pathSelectionGeometry == null) {
         this.pathSelectionGeometry = this.pathSelectionGeometryAlias = this.pathSelectionGeometryReference = this.pathSelectionGeometry = this.pathSelectionHandle = vogk.add.vmsk.Y();
         this.pathDataSnapshot = this.pathDataSnapshot = this.pathSelectionData = JSON.stringify(vogk.add.vogk);
-        if (toolGestureInput.q(keyCodeHelper6.gq)) {
+        if (toolGestureInput.q(KeyboardState6.ALT)) {
           pathSelectionHandle = this.pathSelectionGeometry.Y();
           parsedData = JSON.parse(this.pathDataSnapshot);
           const pathSelection = TransformTool.PathToolBase.extractPathSelection(pathSelectionHandle, parsedData);
@@ -11965,15 +11969,15 @@ var PathComponentSelectTool = class extends PathToolBase {
         currentMatrix.x = Math.round(currentMatrix.x);
         currentMatrix.y = Math.round(currentMatrix.y);
         const entries = TransformTool.MoveTool.computeSnapOffsets(alpha, currentMatrix, snapOptions);
-        const record = new matrixTransform4(1, 0, 0, 1, currentMatrix.x - anchorX + entries[0], currentMatrix.y - anchorY + entries[1]);
-        util6.l.transformPathPointsByMatrix(pathSelectionHandle.h, record, pathSelectionHandle.j);
-        util6.Lq.t(parsedData, util6.w.convertMatrixToTransformArray(record), pathSelectionHandle.j);
+        const record = new Matrix2D4(1, 0, 0, 1, currentMatrix.x - anchorX + entries[0], currentMatrix.y - anchorY + entries[1]);
+        util6.vectorPathOperations.transformPathPointsByMatrix(pathSelectionHandle.h, record, pathSelectionHandle.j);
+        util6.liveShapeOps.t(parsedData, util6.imageWarp.convertMatrixToTransformArray(record), pathSelectionHandle.j);
         TransformTool.MoveTool.updateSnapGuides(alpha, currentMatrix, entries);
       }
       this.replacePathGeometry(alpha, vogk.P8, pathSelectionHandle, parsedData);
     } else {
       const originPoint = this.pathComponentGestureStartPoint;
-      alpha.docOverlayState.rV = util6.R.createRectPath(new layoutRect6(originPoint.x, originPoint.y, toolGesture.x - originPoint.x, toolGesture.y - originPoint.y));
+      alpha.docOverlayState.rV = util6.vectorPathOps.createRectPath(new Rect6(originPoint.x, originPoint.y, toolGesture.x - originPoint.x, toolGesture.y - originPoint.y));
       alpha.viewportRepaintNeeded = true;
     }
   }
@@ -11997,9 +12001,9 @@ var PathComponentSelectTool = class extends PathToolBase {
         const record = indexRangeStart[recordKeyList[0]];
         previousToolOffset = record.add.vmsk;
         const currentToolCoordinates = this.pathComponentGestureStartPoint;
-        const toolGestureDelta = new layoutRect6(currentToolCoordinates.x, currentToolCoordinates.y, toolGestureCoordinates.x - currentToolCoordinates.x, toolGestureCoordinates.y - currentToolCoordinates.y);
-        const entries = util6.l.buildPaperVectorPath(previousToolOffset.h, toolGestureDelta);
-        if (gestureCoordinates.q(keyCodeHelper6.fr)) {
+        const toolGestureDelta = new Rect6(currentToolCoordinates.x, currentToolCoordinates.y, toolGestureCoordinates.x - currentToolCoordinates.x, toolGestureCoordinates.y - currentToolCoordinates.y);
+        const entries = util6.vectorPathOperations.buildPaperVectorPath(previousToolOffset.h, toolGestureDelta);
+        if (gestureCoordinates.q(KeyboardState6.SHIFT)) {
           for (let item = 0; item < entries.length; item++)
             if (previousToolOffset.j.indexOf(entries[item]) == -1) previousToolOffset.j.push(entries[item]);
         } else previousToolOffset.j = entries;
@@ -12032,7 +12036,7 @@ var PathComponentSelectTool = class extends PathToolBase {
     } else {
       simplifyPathValue = this.pathSelectionGeometry.Y();
       entries = JSON.parse(this.pathDataSnapshot);
-      simplifyPathValue.h = util6.l.simplifySelectedSubpaths(simplifyPathValue.h, simplifyPathValue.j, pathAction);
+      simplifyPathValue.h = util6.vectorPathOperations.simplifySelectedSubpaths(simplifyPathValue.h, simplifyPathValue.j, pathAction);
       this.replacePathGeometry(this.pathEditAppState, this.activePathRecord.P8, simplifyPathValue, entries);
     }
   }
@@ -12055,9 +12059,9 @@ var PathComponentSelectTool = class extends PathToolBase {
     const pathConfigurationPayload = entry.add.vmsk;
     const ignoredValue = entry.add.vstk;
     const pathIndex = entry.add.vogk;
-    const effect = new stateEventPayload6(messageTypeCodes6.E.b, true);
+    const effect = new AppEvent6(AppMessages6.E.b, true);
     effect.data = {
-      S: messageTypeCodes6.m.U8,
+      S: AppMessages6.m.U8,
       U: this.id,
       oC: "main",
       ox: pathConfigurationPayload ? pathConfigurationPayload : null,
@@ -12076,8 +12080,8 @@ var DirectSelectTool = class extends PathToolBase {
     }
     activeHandle.setCoords(pointerPositionFactor.x, pointerPositionFactor.y);
     if (alpha.J == 1 || alpha.J == 4) {
-      const activeHandleDistance = pointVector6.euclideanDistance(activeHandle, alpha.P);
-      const oppositeHandleDistance = pointVector6.euclideanDistance(oppositeHandle, alpha.P);
+      const activeHandleDistance = Point6.euclideanDistance(activeHandle, alpha.P);
+      const oppositeHandleDistance = Point6.euclideanDistance(oppositeHandle, alpha.P);
       if (oppositeHandleDistance != 0) {
         oppositeHandle.x = alpha.P.x - (activeHandle.x - alpha.P.x) * (oppositeHandleDistance / activeHandleDistance);
         oppositeHandle.y = alpha.P.y - (activeHandle.y - alpha.P.y) * (oppositeHandleDistance / activeHandleDistance);
@@ -12135,9 +12139,9 @@ var DirectSelectTool = class extends PathToolBase {
         this.activePathRecord = this.activePathRecordAlias = this.activePathRecordReference = this.activePathRecord = record;
         this.pathEditAppState = this.pathEditAppStateAlias = this.pathEditAppState = alpha;
       }
-      const cornerNode = new stateEventPayload6(messageTypeCodes6.E.b, true);
+      const cornerNode = new AppEvent6(AppMessages6.E.b, true);
       cornerNode.data = {
-        S: messageTypeCodes6.m._a,
+        S: AppMessages6.m._a,
         dm: "cornerradius",
         bE: 5,
         dialogCallbackFn: this.handleCornerRadiusAction.bind(this)
@@ -12166,11 +12170,11 @@ var DirectSelectTool = class extends PathToolBase {
       const push = [];
       for (let item = 0; item < entries.length; item++) {
         const record = entries[item];
-        const pathId = util6.l.getSubpathIndexForEntry(index.h, record, true);
+        const pathId = util6.vectorPathOperations.getSubpathIndexForEntry(index.h, record, true);
         let count = 0;
         if (push.indexOf(pathId) != -1) continue;
         push.push(pathId);
-        const pathStartIndex = util6.l.findSubpathHeaderIndex(index.h, pathId, true);
+        const pathStartIndex = util6.vectorPathOperations.findSubpathHeaderIndex(index.h, pathId, true);
         const pixel = index.h[pathStartIndex].length;
         const items = [];
         for (cornerRadiusAction = 0; cornerRadiusAction < pixel; cornerRadiusAction++) {
@@ -12178,7 +12182,7 @@ var DirectSelectTool = class extends PathToolBase {
           items.push(cornerRadiusActionValue);
           if (cornerRadiusActionValue != 0) count++;
         }
-        util6.l.roundSubpathCorners(index.h, pathStartIndex, items);
+        util6.vectorPathOperations.roundSubpathCorners(index.h, pathStartIndex, items);
         for (cornerRadiusAction = 0; cornerRadiusAction < entries.length; cornerRadiusAction++)
           if (entries[cornerRadiusAction] > pathStartIndex + pixel) entries[cornerRadiusAction] += count;
       }
@@ -12203,11 +12207,11 @@ var DirectSelectTool = class extends PathToolBase {
     const record = blend[1];
     if (record.length == 0) return;
     const offsetRadius = TransformTool.getPointerHitThreshold(appState, pointerPositionValue);
-    const scaleSize = new layoutRect6(alpha.x - offsetRadius, alpha.y - offsetRadius, offsetRadius * 2, offsetRadius * 2);
+    const scaleSize = new Rect6(alpha.x - offsetRadius, alpha.y - offsetRadius, offsetRadius * 2, offsetRadius * 2);
     for (let item = 0; item < record.length; item++) {
       centerAlpha = this.activePathRecord = this.activePathRecordAlias = this.activePathRecordReference = this.activePathRecord = startColor[record[item]];
       splice = centerAlpha.add.vmsk;
-      entries = util6.l.collectPathPointsInRect(splice.h, scaleSize);
+      entries = util6.vectorPathOperations.collectPathPointsInRect(splice.h, scaleSize);
       if (entries[0].length + entries[1].length + entries[2].length != 0) break;
     }
     const bits = [false, false, false];
@@ -12225,7 +12229,7 @@ var DirectSelectTool = class extends PathToolBase {
     if (entries[0].length != 0 && (bits[0] || !bits[1] && !bits[2])) {
       const entry = entries[0][0];
       const entryIndex = splice.selectedAnchorIndices.indexOf(entry);
-      if (pointerPosition.q(keyCodeHelper6.fr)) {
+      if (pointerPosition.q(KeyboardState6.SHIFT)) {
         if (entryIndex == -1) splice.selectedAnchorIndices.push(entry);
         else {
           splice.selectedAnchorIndices.splice(entryIndex, 1);
@@ -12242,11 +12246,11 @@ var DirectSelectTool = class extends PathToolBase {
       this.selectedPathPointIndex = entries[2][0];
       this.selectedHandleType = 2;
     } else {
-      const ratio = util6.l.hitTestAtPoint(splice.h, alpha, true, offsetRadius);
+      const ratio = util6.vectorPathOperations.hitTestAtPoint(splice.h, alpha, true, offsetRadius);
       if (ratio.P8 == -1) this.pathSelectionStartPoint = alpha;
       else {
         this.pathCurveHit = ratio;
-        const toolGestureSelection = util6.l.findSubpathHeaderIndex(splice.h, ratio.P8);
+        const toolGestureSelection = util6.vectorPathOperations.findSubpathHeaderIndex(splice.h, ratio.P8);
         splice.j = [ratio.P8];
         splice.selectedAnchorIndices = [toolGestureSelection + 1 + ratio.ur];
       }
@@ -12270,7 +12274,7 @@ var DirectSelectTool = class extends PathToolBase {
       primaryHandle = add.add.vogk;
       let selectionEndpoint = handleFrame.h[this.selectedPathPointIndex];
       selectionEndpoint = [selectionEndpoint.P, selectionEndpoint.Oc, selectionEndpoint.r7][this.selectedHandleType];
-      if (pointerPosition.q(keyCodeHelper6.fr)) {
+      if (pointerPosition.q(KeyboardState6.SHIFT)) {
         if (this.selectedHandleType == 0) {
           dragEndpoint = this.pathPointDragHelper.applyTransformDrag(dragEndpoint, pointerPosition);
           dragEndpoint.x += selectionEndpoint.x - this.dragOriginPoint.x;
@@ -12284,25 +12288,25 @@ var DirectSelectTool = class extends PathToolBase {
         dragEndpoint = TransformTool.MoveTool.snapPointToGuides(push, dragEndpoint, guides);
       }
       if (this.selectedHandleType == 0) {
-        const transformMatrix = new matrixTransform4(1, 0, 0, 1, dragEndpoint.x - selectionEndpoint.x, dragEndpoint.y - selectionEndpoint.y);
-        util6.l.transformPathPointsByMatrix(handleFrame.h, transformMatrix, null, handleFrame.selectedAnchorIndices);
+        const transformMatrix = new Matrix2D4(1, 0, 0, 1, dragEndpoint.x - selectionEndpoint.x, dragEndpoint.y - selectionEndpoint.y);
+        util6.vectorPathOperations.transformPathPointsByMatrix(handleFrame.h, transformMatrix, null, handleFrame.selectedAnchorIndices);
       } else {
         const selectedElement = handleFrame.h[this.selectedPathPointIndex];
-        if (pointerPosition.q(keyCodeHelper6.gq) && (selectedElement.J == 1 || selectedElement.J == 4)) selectedElement.J++;
+        if (pointerPosition.q(KeyboardState6.ALT) && (selectedElement.J == 1 || selectedElement.J == 4)) selectedElement.J++;
         TransformTool.DirectSelectTool.updateDirectSelectHandle(selectedElement, dragEndpoint, this.selectedHandleType == 1);
       }
       this.updateDirectSelectPathSelection(handleFrame, primaryHandle);
       this.replacePathGeometry(push, add.P8, handleFrame, primaryHandle);
     } else if (this.pathSelectionStartPoint != null) {
       const toolDragOrigin = this.pathSelectionStartPoint;
-      push.docOverlayState.rV = util6.R.createRectPath(new layoutRect6(toolDragOrigin.x, toolDragOrigin.y, dragEndpoint.x - toolDragOrigin.x, dragEndpoint.y - toolDragOrigin.y));
+      push.docOverlayState.rV = util6.vectorPathOps.createRectPath(new Rect6(toolDragOrigin.x, toolDragOrigin.y, dragEndpoint.x - toolDragOrigin.x, dragEndpoint.y - toolDragOrigin.y));
       push.viewportRepaintNeeded = true;
     } else if (this.pathCurveHit != null) {
       handleFrame = this.pathSelectionGeometry.Y();
       primaryHandle = add.add.vogk;
       const directSelectEndpoint = this.pathCurveHit;
       const endPoint = this.dragOriginPoint;
-      const geometryOffset = util6.l.findSubpathHeaderIndex(handleFrame.h, directSelectEndpoint.P8);
+      const geometryOffset = util6.vectorPathOperations.findSubpathHeaderIndex(handleFrame.h, directSelectEndpoint.P8);
       const record = handleFrame.h[geometryOffset].length;
       let alpha;
       const indexOffset = directSelectEndpoint.ZW;
@@ -12329,11 +12333,11 @@ var DirectSelectTool = class extends PathToolBase {
       let overlaySourcePoint;
       if (item.length == 0) return;
       const deltaFromStartPoint = TransformTool.getPointerHitThreshold(push, startPoint);
-      const strokeBounds = new layoutRect6(dragEndpoint.x - deltaFromStartPoint, dragEndpoint.y - deltaFromStartPoint, deltaFromStartPoint * 2, deltaFromStartPoint * 2);
+      const strokeBounds = new Rect6(dragEndpoint.x - deltaFromStartPoint, dragEndpoint.y - deltaFromStartPoint, deltaFromStartPoint * 2, deltaFromStartPoint * 2);
       for (let vertexIndex = 0; vertexIndex < item.length; vertexIndex++) {
         add = deltaXorYFactor[item[vertexIndex]];
         handleFrame = add.add.vmsk;
-        overlaySourcePoint = util6.l.collectPathPointsInRect(handleFrame.h, strokeBounds);
+        overlaySourcePoint = util6.vectorPathOperations.collectPathPointsInRect(handleFrame.h, strokeBounds);
         if (overlaySourcePoint[0].length + overlaySourcePoint[1].length + overlaySourcePoint[2].length != 0) break;
       }
       this.clearDirectSelectOverlay(push);
@@ -12397,13 +12401,13 @@ var DirectSelectTool = class extends PathToolBase {
       this.lastGestureTimestamp = Date.now();
     } else if (this.pathSelectionStartPoint != null) {
       const dragStartPoint = this.pathSelectionStartPoint;
-      const alpha = new layoutRect6(dragStartPoint.x, dragStartPoint.y, gestureToWorldStart.x - dragStartPoint.x, gestureToWorldStart.y - dragStartPoint.y);
+      const alpha = new Rect6(dragStartPoint.x, dragStartPoint.y, gestureToWorldStart.x - dragStartPoint.x, gestureToWorldStart.y - dragStartPoint.y);
       if (alpha.width < 0) alpha.x += alpha.width;
       if (alpha.height < 0) alpha.y += alpha.height;
       alpha.width = Math.abs(alpha.width);
       alpha.height = Math.abs(alpha.height);
-      const entries = util6.l.collectPathPointsInRect(pathVertex.h, alpha);
-      pathVertex.selectedAnchorIndices = entries[0].concat(inputModifiers.q(keyCodeHelper6.fr) ? pathVertex.selectedAnchorIndices : []);
+      const entries = util6.vectorPathOperations.collectPathPointsInRect(pathVertex.h, alpha);
+      pathVertex.selectedAnchorIndices = entries[0].concat(inputModifiers.q(KeyboardState6.SHIFT) ? pathVertex.selectedAnchorIndices : []);
       appState.docOverlayState.rV = null;
     }
     this.resetDirectSelectState();
@@ -12418,8 +12422,8 @@ var DirectSelectTool = class extends PathToolBase {
   }
   updateDirectSelectPathSelection(directSelectPathInput, directSelectPathTarget) {
     for (let item = 0; item < directSelectPathInput.selectedAnchorIndices.length; item++) {
-      const selectedPath = util6.l.getSubpathIndexForEntry(directSelectPathInput.h, directSelectPathInput.selectedAnchorIndices[item]);
-      util6.Lq.markKeyShapeInvalidated(directSelectPathTarget, selectedPath);
+      const selectedPath = util6.vectorPathOperations.getSubpathIndexForEntry(directSelectPathInput.h, directSelectPathInput.selectedAnchorIndices[item]);
+      util6.liveShapeOps.markKeyShapeInvalidated(directSelectPathTarget, selectedPath);
     }
   }
   updatePathInteraction(appState, selectionUpdate, alphaState, alpha) {
@@ -12437,13 +12441,13 @@ var DirectSelectTool = class extends PathToolBase {
     if (offsetTransform.x != 0 || offsetTransform.y != 0) {
       const sourceHandle = blend.Y();
       const targetPathElement = blend.Y();
-      const anchorTransform = new matrixTransform4(1, 0, 0, 1, offsetTransform.x, offsetTransform.y);
-      util6.l.transformPathPointsByMatrix(targetPathElement.h, anchorTransform, null, targetPathElement.selectedAnchorIndices);
+      const anchorTransform = new Matrix2D4(1, 0, 0, 1, offsetTransform.x, offsetTransform.y);
+      util6.vectorPathOperations.transformPathPointsByMatrix(targetPathElement.h, anchorTransform, null, targetPathElement.selectedAnchorIndices);
       this.updateDirectSelectPathSelection(targetPathElement, pathInteractionValueValue);
       this.replacePathGeometry(appState, vogk.P8, targetPathElement, pathInteractionValueValue);
       this.recordPathHistory(appState, "Move Anchors", appState.selectedLayerIndices[0], sourceHandle, targetPathElement.Y(), true, serializedDataValue, JSON.stringify(pathInteractionValueValue));
     }
-    if (alpha.q(keyCodeHelper6.t1) || alpha.q(keyCodeHelper6.lH)) this.applyPathOperation({
+    if (alpha.q(KeyboardState6.DELETE) || alpha.q(KeyboardState6.BACKSPACE)) this.applyPathOperation({
       S: "remove",
       $O: true,
       aIp: true
@@ -12477,7 +12481,7 @@ var RectangleShapeTool = class extends ShapeToolBase {
     const cornerRadius = this.shapeStyleOptions.crad;
     const width = alpha.x - startPoint.x;
     const height = alpha.y - startPoint.y;
-    return [util6.l.buildSvgLayerPath.Rect(startPoint.x, startPoint.y, width, height, cornerRadius), util6.Lq.buildShapeDescriptor("Rctn", [startPoint.x, startPoint.y, alpha.x, alpha.y], [cornerRadius, cornerRadius, cornerRadius, cornerRadius])];
+    return [util6.vectorPathOperations.buildSvgLayerPath.Rect(startPoint.x, startPoint.y, width, height, cornerRadius), util6.liveShapeOps.buildShapeDescriptor("Rctn", [startPoint.x, startPoint.y, alpha.x, alpha.y], [cornerRadius, cornerRadius, cornerRadius, cornerRadius])];
   }
 };
 var EllipseShapeTool = class extends ShapeToolBase {
@@ -12487,7 +12491,7 @@ var EllipseShapeTool = class extends ShapeToolBase {
   buildShapeGeometry(startCoordinate, alpha, ignoredInput) {
     const width = alpha.x - startCoordinate.x;
     const height = alpha.y - startCoordinate.y;
-    return [util6.l.buildSvgLayerPath.buildEllipseVectorPath(startCoordinate.x, startCoordinate.y, width, height), util6.Lq.buildShapeDescriptor("Elps", [startCoordinate.x, startCoordinate.y, alpha.x, alpha.y])];
+    return [util6.vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath(startCoordinate.x, startCoordinate.y, width, height), util6.liveShapeOps.buildShapeDescriptor("Elps", [startCoordinate.x, startCoordinate.y, alpha.x, alpha.y])];
   }
 };
 var ParametricShapeTool = class extends ShapeToolBase {
@@ -12516,9 +12520,9 @@ var ParametricShapeTool = class extends ShapeToolBase {
     const addr = Math.sqrt((shapeGeometryValueValue - shapeGeometryMinX) * (shapeGeometryValueValue - shapeGeometryMinX) + (shapeGeometryMaxY - shapeGeometryMinY) * (shapeGeometryMaxY - shapeGeometryMinY));
     let angle = Math.atan2(-shapeGeometryMaxY + shapeGeometryMinY, shapeGeometryValueValue - shapeGeometryMinX);
     if (snapAngle) angle = Math.round(angle * 180 / Math.PI / 15) * 15 * Math.PI / 180;
-    if (shapeMode == 0) shapeVertices = util6.l.buildSvgLayerPath.buildRegularPolygonPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, sidesCount, shapeCrad);
-    if (shapeMode == 1) shapeVertices = util6.l.buildSvgLayerPath.buildStarPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, sidesCount, shapeCrad, rate);
-    if (shapeMode == 2) shapeVertices = util6.l.buildSvgLayerPath.buildArrowLinePath(alpha.x, alpha.y, blend.x, blend.y, width, cornerOptions);
+    if (shapeMode == 0) shapeVertices = util6.vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, sidesCount, shapeCrad);
+    if (shapeMode == 1) shapeVertices = util6.vectorPathOperations.buildSvgLayerPath.buildStarPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, sidesCount, shapeCrad, rate);
+    if (shapeMode == 2) shapeVertices = util6.vectorPathOperations.buildSvgLayerPath.buildArrowLinePath(alpha.x, alpha.y, blend.x, blend.y, width, cornerOptions);
     if (shapeMode == 3) {
       if (shapeGeometryMinX > shapeGeometryValueValue) {
         radius = shapeGeometryMinX;
@@ -12534,10 +12538,10 @@ var ParametricShapeTool = class extends ShapeToolBase {
         if (colCount > rowCount) shapeGeometryMaxY = shapeGeometryMinY + (shapeGeometryValueValue - shapeGeometryMinX - shapeBorderOffset) * rowCount / colCount + shapeBorderOffset;
         else shapeGeometryValueValue = shapeGeometryMinX + (shapeGeometryMaxY - shapeGeometryMinY - shapeBorderOffset) * colCount / rowCount + shapeBorderOffset;
       }
-      shapeVertices = util6.l.buildSvgLayerPath.buildGridPath(shapeGeometryMinX, shapeGeometryMinY, shapeGeometryValueValue, shapeGeometryMaxY, rowCount, colCount, shapeBorderOffset);
+      shapeVertices = util6.vectorPathOperations.buildSvgLayerPath.buildGridPath(shapeGeometryMinX, shapeGeometryMinY, shapeGeometryValueValue, shapeGeometryMaxY, rowCount, colCount, shapeBorderOffset);
     }
-    if (shapeMode == 4) shapeVertices = util6.l.buildSvgLayerPath.buildSpiralPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, length);
-    return [shapeVertices, util6.Lq.buildShapeDescriptor("customShape", [alpha.x, alpha.y, blend.x, blend.y], null, null, null, "--")];
+    if (shapeMode == 4) shapeVertices = util6.vectorPathOperations.buildSvgLayerPath.buildSpiralPath(shapeGeometryMinX, shapeGeometryMinY, addr, angle, length);
+    return [shapeVertices, util6.liveShapeOps.buildShapeDescriptor("customShape", [alpha.x, alpha.y, blend.x, blend.y], null, null, null, "--")];
   }
   updateToolInputState(localState, gestureState, toolContext, alpha) {
     TransformTool.ShapeToolBase.prototype.updateToolInputState.call(this, localState, gestureState, toolContext, alpha);
@@ -12564,12 +12568,12 @@ var ParametricShapeTool = class extends ShapeToolBase {
       dimensionValue = Math.max(0, Math.min(3, toolInputState.pshape + localStateAlt.x));
     }
     if (dimensionKey) {
-      const gesture = new stateEventPayload6(messageTypeCodes6.E.b, true);
+      const gesture = new AppEvent6(AppMessages6.E.b, true);
       const payload = {};
       payload[dimensionKey] = dimensionValue;
       toolInputState[dimensionKey] = dimensionValue;
       gesture.data = {
-        S: messageTypeCodes6.m.U8,
+        S: AppMessages6.m.U8,
         U: this.id,
         yR: "vals",
         ap9: payload
@@ -12591,7 +12595,7 @@ var LineShapeTool = class extends ShapeToolBase {
       alpha = TransformTool.GradientTool.snapGradientEndpoint(startPosition, alpha);
     }
     if (productVariant3 == 1) lineWidth = 0;
-    return [util6.l.buildSvgLayerPath.buildArrowLinePath(startPosition.x, startPosition.y, alpha.x, alpha.y, lineWidth, lineOptions), util6.Lq.buildShapeDescriptor("Ln", null, null, [startPosition.x, startPosition.y, alpha.x, alpha.y], lineWidth, null, lineOptions)];
+    return [util6.vectorPathOperations.buildSvgLayerPath.buildArrowLinePath(startPosition.x, startPosition.y, alpha.x, alpha.y, lineWidth, lineOptions), util6.liveShapeOps.buildShapeDescriptor("Ln", null, null, [startPosition.x, startPosition.y, alpha.x, alpha.y], lineWidth, null, lineOptions)];
   }
 };
 var CustomShapeTool = class extends ShapeToolBase {
@@ -12601,40 +12605,37 @@ var CustomShapeTool = class extends ShapeToolBase {
   buildShapeGeometry(alpha, blend, adjustBlendY) {
     const ratio = this.shapeStyleOptions.shape;
     const shapeGeometry4Ratio = ratio.zA.width / ratio.zA.height;
-    const shapeGeometry = paintState3.vectorMaskState.clonePathEntryRecords(ratio.h);
+    const shapeGeometry = Layer3.vectorMaskState.clonePathEntryRecords(ratio.h);
     blend = blend.Y();
     if (adjustBlendY) {
       blend.y = alpha.y + (blend.x - alpha.x) / shapeGeometry4Ratio;
     }
     const shapeGeometry6DeltaX = blend.x - alpha.x;
     const verticalDelta = blend.y - alpha.y;
-    util6.l.transformPathPointsByMatrix(shapeGeometry, new matrixTransform4(shapeGeometry6DeltaX, 0, 0, verticalDelta, alpha.x, alpha.y));
-    return [shapeGeometry, util6.Lq.buildShapeDescriptor("customShape", [alpha.x, alpha.y, blend.x, blend.y], null, null, null, ratio.bx)];
+    util6.vectorPathOperations.transformPathPointsByMatrix(shapeGeometry, new Matrix2D4(shapeGeometry6DeltaX, 0, 0, verticalDelta, alpha.x, alpha.y));
+    return [shapeGeometry, util6.liveShapeOps.buildShapeDescriptor("customShape", [alpha.x, alpha.y, blend.x, blend.y], null, null, null, ratio.bx)];
   }
 };
 
-// src/tools/transform-slice-and-artboard-tools.ts
+// src/tools/free-transform-tool.ts
 import { productVariant as productVariant4 } from "./core.js";
 import { encodeOptions as encodeOptions4 } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper7 } from "./core.js";
-import { layoutRect as layoutRect7 } from "./core.js";
+import { KeyboardState as KeyboardState7 } from "./core.js";
+import { writeTransformMatrix } from "./core.js";
+import { Rect as Rect7 } from "./core.js";
 import { localizationTable as localizationTable4 } from "./core.js";
-import { matrixTransform as matrixTransform5 } from "./core.js";
-import { pointVector as pointVector7 } from "./core.js";
+import { Matrix2D as Matrix2D5 } from "./core.js";
+import { Point as Point7 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory4 } from "./engine.js";
 import { HistoryRecord as HistoryRecord5 } from "./engine.js";
 import { layerEffectProcessor as layerEffectProcessor3 } from "./engine.js";
-import { layerStructureTypes as layerStructureTypes4 } from "./engine.js";
-import { paintState as paintState4 } from "./engine.js";
-import { parsedDoc as parsedDoc4 } from "./engine.js";
+import { EditorDocument as EditorDocument4 } from "./engine.js";
 import { pathRasterizer as pathRasterizer3 } from "./engine.js";
 import { sourceData as sourceData3 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine4 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers5 } from "./engine.js";
 import { util as util7 } from "./engine.js";
 import { webglState } from "./engine.js";
-import { filterCatalog as filterCatalog2 } from "./filters.js";
-import { contextMenuPanel as contextMenuPanel2, messageTypeCodes as messageTypeCodes7, stateEventPayload as stateEventPayload7 } from "./ui.js";
+import { AppMessages as AppMessages7, AppEvent as AppEvent7 } from "./core.js";
 var FreeTransformBase = class extends ToolBase {
   static buildTransformEvent(transformEvent, transformAmount, isLayerTransform) {
     const transformDescriptor = {
@@ -12660,7 +12661,7 @@ var FreeTransformBase = class extends ToolBase {
     };
   }
   static buildTransformDescriptor(entries, alpha, position, descriptor) {
-    const transformMatrix = util7.w.convertTransformArrayToMatrix(entries);
+    const transformMatrix = util7.imageWarp.convertTransformArrayToMatrix(entries);
     const transformDescriptorValue = transformMatrix.matrixTx;
     const transformDescriptor = transformMatrix.matrixTy;
     const rotationAngle = -Math.atan2(-transformMatrix.c, transformMatrix._);
@@ -12759,11 +12760,11 @@ var FreeTransformBase = class extends ToolBase {
       verticalOffset = offsetPoint.Vrtc.v.val;
     }
     if (val.Angl) rotationAngle = val.Angl.v.val;
-    const offsetScale = new matrixTransform5();
-    offsetScale.concat(new matrixTransform5(widthScale, widthScale * Math.tan(horizontalSkew * Math.PI / 180), heightScale * Math.tan(parseTransformDescriptorValue * Math.PI / 180), heightScale, 0, 0));
+    const offsetScale = new Matrix2D5();
+    offsetScale.concat(new Matrix2D5(widthScale, widthScale * Math.tan(horizontalSkew * Math.PI / 180), heightScale * Math.tan(parseTransformDescriptorValue * Math.PI / 180), heightScale, 0, 0));
     offsetScale.rotate(-rotationAngle * Math.PI / 180);
     offsetScale.translate(parseTransformDescriptor, verticalOffset);
-    const offsetValues = util7.w.convertMatrixToTransformArray(offsetScale);
+    const offsetValues = util7.imageWarp.convertMatrixToTransformArray(offsetScale);
     if (val.Usng) {
       offsetPoint = val.Usng.v;
       offsetValues[6] = offsetPoint.Hrzn.v.val / 100;
@@ -12772,7 +12773,7 @@ var FreeTransformBase = class extends ToolBase {
     const transformHandleSelector = val.FTcs.v.QCSt;
     if (transformHandleSelector == "Qcsi") {
       const valValueValue = val.Pstn.v;
-      positionWarp = new pointVector7(valValueValue.Hrzn.v.val, valValueValue.Vrtc.v.val);
+      positionWarp = new Point7(valValueValue.Hrzn.v.val, valValueValue.Vrtc.v.val);
       transformHandleId = 9;
     } else transformHandleId = TransformTool.TransformTool.transformHandleMap[transformHandleSelector];
     let warpTransform = val.warp;
@@ -12787,8 +12788,8 @@ var FreeTransformBase = class extends ToolBase {
   }
   static calculateTransformBounds(alpha, entries) {
     if (entries == null) entries = alpha.collectExpandedLayerIndices(true, null, null, true);
-    let combinedBounds = new layoutRect7();
-    let extraTransformBounds = new layoutRect7();
+    let combinedBounds = new Rect7();
+    let extraTransformBounds = new Rect7();
     if (alpha.activeSelection && entries.length == 1 && entries[0] >= 0) combinedBounds = alpha.activeSelection.V.clone();
     else
       for (let item = 0; item < entries.length; item++) {
@@ -12796,7 +12797,7 @@ var FreeTransformBase = class extends ToolBase {
         const recordTransform = 0 <= record ? alpha.layers[record] : -1e3 < record ? alpha.vectorPaths[-1 - record] : alpha.docExtraChannels[-1e3 - record];
         const recordExtra = 0 <= record ? alpha.layers[record].layerExtraData : -1e3 < record ? alpha.vectorPaths[-1 - record].add : null;
         const bits = recordExtra ? recordExtra.vmsk : null;
-        const entryBounds = 0 <= record ? recordTransform.getBoundsRect(alpha, entries.length == 1, false, true) : -1e3 < record ? util7.l.computePathBounds(bits.h, entries.length == 1 && bits.j.length != 0 ? bits.j : null) : recordTransform.V.clone();
+        const entryBounds = 0 <= record ? recordTransform.getBoundsRect(alpha, entries.length == 1, false, true) : -1e3 < record ? util7.vectorPathOperations.computePathBounds(bits.h, entries.length == 1 && bits.j.length != 0 ? bits.j : null) : recordTransform.V.clone();
         combinedBounds = combinedBounds.unionWith(entryBounds);
         if (record > 0 && alpha.layers[record].layerExtraData.artb) extraTransformBounds = extraTransformBounds.unionWith(recordTransform.getArtboardRect());
       }
@@ -12856,17 +12857,17 @@ var FreeTransformBase = class extends ToolBase {
       else snapshotEntry.push(null);
       if (index.indexOf(2) != -1) snapshotEntry.push({
         ox: addExtra.vmsk.Y(),
-        qs: addExtra.vstk ? util7.C(addExtra.vstk) : null,
+        qs: addExtra.vstk ? util7.deepClone(addExtra.vstk) : null,
         k8: addExtra.vstk ? sourceData3.extractFillStyle(blend.layers[snapshotTransformStateValue].layerExtraData) : null,
         gd: addExtra.vstl ? JSON.stringify(addExtra.vstl) : null,
-        Lq: addExtra.vogk ? util7.C(addExtra.vogk) : null
+        Lq: addExtra.vogk ? util7.deepClone(addExtra.vogk) : null
       });
       else snapshotEntry.push(null);
       if (addExtra.TySh && bits) {
         textLayoutEngine4.syncTextOnPathCurveFromVectorMask(addExtra.TySh);
         snapshotEntry.push(addExtra.TySh.t.Y());
       } else snapshotEntry.push(null);
-      if (addExtra.SoLd && bits) snapshotEntry.push(util7.C(addExtra.SoLd));
+      if (addExtra.SoLd && bits) snapshotEntry.push(util7.deepClone(addExtra.SoLd));
       else snapshotEntry.push(null);
       if (index.indexOf(3) != -1) snapshotEntry.push(add.getSmartFilterEffectBuffer(blend).userMask.Y());
       else snapshotEntry.push(null);
@@ -12901,8 +12902,8 @@ var FreeTransformBase = class extends ToolBase {
       if (transformStateValueValue[2]) {
         addExtra.vmsk = transformStateValueValue[2].ox.Y();
         if (transformStateValueValue[2].k8) sourceData3.applyFillStyle(addExtra, transformStateValueValue[2].k8);
-        if (transformStateValueValue[2].qs) addExtra.vstk = util7.C(transformStateValueValue[2].qs);
-        if (transformStateValueValue[2].Lq) addExtra.vogk = util7.C(transformStateValueValue[2].Lq);
+        if (transformStateValueValue[2].qs) addExtra.vstk = util7.deepClone(transformStateValueValue[2].qs);
+        if (transformStateValueValue[2].Lq) addExtra.vogk = util7.deepClone(transformStateValueValue[2].Lq);
         if (transformStateValueValue[2].gd) addExtra.vstl = JSON.parse(transformStateValueValue[2].gd);
       }
       if (transformStateValueValue[3]) {
@@ -12910,7 +12911,7 @@ var FreeTransformBase = class extends ToolBase {
         textLayoutEngine4.buildVectorMaskPath(addExtra.TySh);
       }
       if (transformStateValueValue[4]) {
-        addExtra.SoLd = util7.C(transformStateValueValue[4]);
+        addExtra.SoLd = util7.deepClone(transformStateValueValue[4]);
       }
       if (transformStateValueValue[5]) {
         const viewState = add.getSmartFilterEffectBuffer(transformTool).userMask;
@@ -13039,7 +13040,7 @@ var FreeTransformBase = class extends ToolBase {
     }
     for (item = 0; item < entries.length; item++) {
       const blendFactor = blend[item];
-      const ratio = util7.w.convertTransformArrayToMatrix(blendFactor);
+      const ratio = util7.imageWarp.convertTransformArrayToMatrix(blendFactor);
       const bias = ratio.getScaleFactor();
       const record = entries[item];
       const mask = 0 <= record ? depth.layers[record] : -1e3 < record ? depth.vectorPaths[-1 - record] : depth.docExtraChannels[-1e3 - record];
@@ -13081,14 +13082,14 @@ var FreeTransformBase = class extends ToolBase {
         const transformLayers = isSingleEntry ? entry.selectedAnchorIndices : null;
         if (conditionalTransformFlag) {
           const items = util7.warpMeshEngine.buildWarpMeshDescriptor(bits);
-          util7.w.t(blendFactor, items[3]);
-          util7.l.warpPathPoints(entry.h, items, strokeTransformLayers, transformLayers);
-        } else util7.l.transformPathPoints(entry.h, blendFactor, strokeTransformLayers, transformLayers);
+          util7.imageWarp.t(blendFactor, items[3]);
+          util7.vectorPathOperations.warpPathPoints(entry.h, items, strokeTransformLayers, transformLayers);
+        } else util7.vectorPathOperations.transformPathPoints(entry.h, blendFactor, strokeTransformLayers, transformLayers);
         if (maskExtra.vstk && flag) {
           maskExtra.vstk.strokeStyleLineWidth.v.val = pixel[2].qs.strokeStyleLineWidth.v.val * bias;
           let val = pixel[2].k8;
           if (val && val.linkedResourceType == 3) {
-            val = util7.C(val);
+            val = util7.deepClone(val);
             const phase = val.k8.phase.v;
             val.k8.Scl.v.val = Math.round(val.k8.Scl.v.val * bias);
             phase.Hrzn.v = Math.round(phase.Hrzn.v * bias);
@@ -13097,9 +13098,9 @@ var FreeTransformBase = class extends ToolBase {
           }
         }
         if (maskExtra.vogk) {
-          maskExtra.vogk = util7.C(pixel[2].Lq);
-          if (conditionalTransformFlag || isSingleEntry) util7.Lq.invalidateAllKeyShapes(maskExtra.vogk);
-          else util7.Lq.t(maskExtra.vogk, blendFactor, entries.length > 1 ? [] : entry.j, flag);
+          maskExtra.vogk = util7.deepClone(pixel[2].Lq);
+          if (conditionalTransformFlag || isSingleEntry) util7.liveShapeOps.invalidateAllKeyShapes(maskExtra.vogk);
+          else util7.liveShapeOps.t(maskExtra.vogk, blendFactor, entries.length > 1 ? [] : entry.j, flag);
         }
         if (maskExtra.vstl) {
           const parsedData = maskExtra.vstl = JSON.parse(pixel[2].gd);
@@ -13107,18 +13108,18 @@ var FreeTransformBase = class extends ToolBase {
             const offsetX = itemIndex == 0 ? parsedData.CJ : parsedData.Dg;
             if (offsetX == null || offsetX[3] == null) continue;
             const word = offsetX[3];
-            concat = new matrixTransform5(word[0], word[1], word[2], word[3], word[4], word[5]);
+            concat = new Matrix2D5(word[0], word[1], word[2], word[3], word[4], word[5]);
             concat.concat(ratio);
             offsetX[3] = [concat._, concat.c, concat.matrixSkewX, concat.matrixScaleY, concat.matrixTx, concat.matrixTy];
           }
         }
         entry.maskFeather *= bias;
-        const transformObject = new matrixTransform5();
+        const transformObject = new Matrix2D5();
         transformObject.rotate(entry.pathMaskRotationRadians);
         transformObject.concat(ratio);
         entry.pathMaskRotationRadians = Math.atan2(-transformObject.c, transformObject._);
         maskExtra.vmsk = entry;
-        if (maskExtra.vogk) util7.Lq.rebuildLiveShapePathSubpaths(maskExtra.vogk, maskExtra.vmsk);
+        if (maskExtra.vogk) util7.liveShapeOps.rebuildLiveShapePathSubpaths(maskExtra.vogk, maskExtra.vmsk);
       }
       if (pixel[3]) {
         concat = pixel[3].Y();
@@ -13130,27 +13131,27 @@ var FreeTransformBase = class extends ToolBase {
       if (pixel[4]) {
         const filter = maskExtra.SoLd;
         let cell = TransformTool.TransformTool.readTransformMatrix(pixel[4].nonAffineTransform);
-        util7.w.t(blendFactor, cell);
-        const ignoredValue = util7.R.computeRoundedBoundsFromCoordinates(cell);
+        util7.imageWarp.t(blendFactor, cell);
+        const ignoredValue = util7.vectorPathOps.computeRoundedBoundsFromCoordinates(cell);
         if (TransformBoxController.isConvexQuad(cell)) {
           if (bits) {
-            const part = util7.R.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(pixel[4].quiltWarp.v)[3]);
-            updatedLayerTransform = util7.w.rectToQuadTransform(cell, part);
-            const slot = util7.R.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(bits)[3]);
+            const part = util7.vectorPathOps.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(pixel[4].quiltWarp.v)[3]);
+            updatedLayerTransform = util7.imageWarp.rectToQuadTransform(cell, part);
+            const slot = util7.vectorPathOps.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(bits)[3]);
             cell = [slot.x, slot.y, slot.x + slot.width, slot.y, slot.x + slot.width, slot.y + slot.height, slot.x, slot.y + slot.height];
-            util7.w.t(updatedLayerTransform, cell);
+            util7.imageWarp.t(updatedLayerTransform, cell);
             filter.quiltWarp.v = bits;
           }
-          const map = util7.w.rectToQuadTransform(cell);
+          const map = util7.imageWarp.rectToQuadTransform(cell);
           let wTransform = cell;
-          if (!util7.w.isAffineTransformMatrix(map)) {
+          if (!util7.imageWarp.isAffineTransformMatrix(map)) {
             map[6] = map[7] = 0;
             wTransform = [0, 0, 1, 0, 1, 1, 0, 1];
-            util7.w.t(map, wTransform);
+            util7.imageWarp.t(map, wTransform);
           }
           filter.Trnf = TransformTool.TransformTool.writeTransformMatrix(wTransform);
           filter.nonAffineTransform = TransformTool.TransformTool.writeTransformMatrix(cell);
-          if (filter.filterFX) filter.filterFX = util7.C(pixel[4].filterFX);
+          if (filter.filterFX) filter.filterFX = util7.deepClone(pixel[4].filterFX);
           TransformTool.TransformTool.transformFilterData(filter, ratio);
           mask.renderSmartObjectLayer(depth, inputTransform == 0, inputDepth.jC);
         }
@@ -13179,9 +13180,9 @@ var FreeTransformBase = class extends ToolBase {
     const resampleChannelCount = util7.getBufferBitDepth(resampleKey);
     const transformed = nValue.width;
     const transformedStride = nValue.height;
-    const resampleColumn = util7.R.createRectPath(nValue).p;
-    util7.R.t(resampleColumn, jMValue, resampleColumn);
-    const rowBounds = util7.R.computeRoundedBoundsFromCoordinates(resampleColumn);
+    const resampleColumn = util7.vectorPathOps.createRectPath(nValue).p;
+    util7.vectorPathOps.t(resampleColumn, jMValue, resampleColumn);
+    const rowBounds = util7.vectorPathOps.computeRoundedBoundsFromCoordinates(resampleColumn);
     const bitmapPixelScale = util7.allocatePixelBuffer(rowBounds.getArea(), resampleChannelCount);
     const bitmapValue = rowBounds.x;
     const bitmapState = rowBounds.y;
@@ -13189,8 +13190,8 @@ var FreeTransformBase = class extends ToolBase {
     const bitmapIndex = rowBounds.height;
     const efValue = jMValue.Y();
     efValue.invertTransformOrBuffer();
-    const bitmapElementBase = efValue.transformPoint(new pointVector7(0, 0));
-    const xValue = efValue.transformPoint(new pointVector7(1, 0));
+    const bitmapElementBase = efValue.transformPoint(new Point7(0, 0));
+    const xValue = efValue.transformPoint(new Point7(1, 0));
     const xDelta = xValue.x - bitmapElementBase.x;
     const bitmapCount = xValue.y - bitmapElementBase.y;
     for (let resampleData = 0; resampleData < bitmapIndex; resampleData++) {
@@ -13198,19 +13199,19 @@ var FreeTransformBase = class extends ToolBase {
       let resampleSize = efValue.c * (bitmapValue + 0.5) + efValue.matrixScaleY * (resampleData + bitmapState + 0.5) + efValue.matrixTy;
       if (resampleChannelCount == 8)
         for (resampleMode = 0; resampleMode < bitmapItems; resampleMode++) {
-          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = Math.floor(0.5 + util7.w.sampleBilinearGrayscalePixel(resampleList, resampleSize, resampleKey, transformed, transformedStride));
+          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = Math.floor(0.5 + util7.imageWarp.sampleBilinearGrayscalePixel(resampleList, resampleSize, resampleKey, transformed, transformedStride));
           resampleList += xDelta;
           resampleSize += bitmapCount;
         }
       else if (resampleChannelCount == 16)
         for (resampleMode = 0; resampleMode < bitmapItems; resampleMode++) {
-          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = Math.floor(0.5 + util7.w.sampleBilinearHighDepthPixel(resampleList, resampleSize, resampleKey, transformed, transformedStride));
+          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = Math.floor(0.5 + util7.imageWarp.sampleBilinearHighDepthPixel(resampleList, resampleSize, resampleKey, transformed, transformedStride));
           resampleList += xDelta;
           resampleSize += bitmapCount;
         }
       else if (resampleChannelCount == 32)
         for (resampleMode = 0; resampleMode < bitmapItems; resampleMode++) {
-          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = util7.w.sampleBilinearHighDepthPixel(resampleList, resampleSize, resampleKey, transformed, transformedStride);
+          if (0.5 < resampleList && resampleList < transformed - 0.5 && 0.5 < resampleSize && resampleSize < transformedStride - 0.5) bitmapPixelScale[resampleData * bitmapItems + resampleMode] = util7.imageWarp.sampleBilinearHighDepthPixel(resampleList, resampleSize, resampleKey, transformed, transformedStride);
           resampleList += xDelta;
           resampleSize += bitmapCount;
         }
@@ -13222,7 +13223,7 @@ var FreeTransformBase = class extends ToolBase {
   }
   static renderTransformedBitmap(input, inputValue, isMirrored, outputWidth, outputHeight) {
     if (isMirrored == null) isMirrored = false;
-    return TransformTool.TransformTool.renderTransformedPixels(input, isMirrored ? 0 : 1, util7.w.convertMatrixToTransformArray(inputValue), null, outputWidth, outputHeight, isMirrored);
+    return TransformTool.TransformTool.renderTransformedPixels(input, isMirrored ? 0 : 1, util7.imageWarp.convertMatrixToTransformArray(inputValue), null, outputWidth, outputHeight, isMirrored);
   }
   static renderTransformedPixels(entries, compareFlag, transformKey, bits, byte, flag, mask) {
     let count;
@@ -13234,8 +13235,8 @@ var FreeTransformBase = class extends ToolBase {
     count = 0;
     if (bits && !util7.warpMeshEngine.isWarpIdentity(bits)) {
       const bitsSource = util7.warpMeshEngine.buildWarpMeshDescriptor(bits);
-      util7.w.t(transformKey, bitsSource[3]);
-      buffer.V = util7.R.computeRoundedBoundsFromCoordinates(bitsSource[3]);
+      util7.imageWarp.t(transformKey, bitsSource[3]);
+      buffer.V = util7.vectorPathOps.computeRoundedBoundsFromCoordinates(bitsSource[3]);
       buffer.buffer = util7.allocatePixelBuffer(buffer.V.getArea() * 4, frameElement);
       let rowIndex = util7.warpMeshEngine.getBoundsRect(bits);
       rowIndex.x = rowIndex.y = 0;
@@ -13247,25 +13248,25 @@ var FreeTransformBase = class extends ToolBase {
       util7.cR.drawImage(bitsSource, entries[0], heightSource, rowIndex, buffer.buffer, buffer.V, compareFlag == 0);
       return buffer;
     }
-    if (util7.w.isAffineTransformMatrix(transformKey)) {
+    if (util7.imageWarp.isAffineTransformMatrix(transformKey)) {
       util7.buildRgbaMipmapPyramid(entries);
       let renderScale = 0.3;
       count = 0;
-      const bias = util7.w.convertTransformArrayToMatrix(transformKey);
+      const bias = util7.imageWarp.convertTransformArrayToMatrix(transformKey);
       record = entries[1];
       const alpha = record.getArea() * bias.getScaleFactor();
       if (mask && alpha > 4e6) renderScale = alpha > 8e6 ? 2.2 : 1.2;
       const blend = util7.selectMipmapLevelForTransform(entries, bias, renderScale, 16);
       count = blend[0];
-      transformKey = util7.w.convertMatrixToTransformArray(blend[1]);
+      transformKey = util7.imageWarp.convertMatrixToTransformArray(blend[1]);
     }
     const leftEntry = entries[count];
     record = entries[count + 1];
-    const drawTransformedImage = util7.w.combineTransformOrMask(transformKey, util7.w.convertMatrixToTransformArray(new matrixTransform5(record.width, 0, 0, record.height, record.x, record.y)));
+    const drawTransformedImage = util7.imageWarp.combineTransformOrMask(transformKey, util7.imageWarp.convertMatrixToTransformArray(new Matrix2D5(record.width, 0, 0, record.height, record.x, record.y)));
     const matrixSource = [0, 0, 1, 0, 1, 1, 0, 1];
     for (let matrixStep = 0.1; matrixStep < 0.99; matrixStep += 0.1) matrixSource.push(0, matrixStep, matrixStep, 0, 1, matrixStep, matrixStep, 1);
-    util7.w.t(drawTransformedImage, matrixSource);
-    buffer.V = util7.R.computeRoundedBoundsFromCoordinates(matrixSource, true);
+    util7.imageWarp.t(drawTransformedImage, matrixSource);
+    buffer.V = util7.vectorPathOps.computeRoundedBoundsFromCoordinates(matrixSource, true);
     if (flag) buffer.V = buffer.V.intersectRect(flag);
     if (mask) {
       while ((buffer.V.width & 3) != 0) buffer.V.width++;
@@ -13278,7 +13279,7 @@ var FreeTransformBase = class extends ToolBase {
     } else {
       buffer.buffer = util7.allocatePixelBuffer(ratio, frameElement);
     }
-    util7.w.drawImage(drawTransformedImage, leftEntry, record.width, record.height, buffer.buffer, buffer.V, compareFlag == 0, mask);
+    util7.imageWarp.drawImage(drawTransformedImage, leftEntry, record.width, record.height, buffer.buffer, buffer.V, compareFlag == 0, mask);
     if (compareFlag == 2 && buffer.buffer) {
       const renderTransformedPixelsValue = buffer.V.width;
       const outputHeight = buffer.V.height;
@@ -13329,7 +13330,7 @@ var FreeTransformBase = class extends ToolBase {
         const slice = [];
         for (vertexPairParams = 0; vertexPairParams < 4; vertexPairParams++) slice.push(entries["PuX" + vertexPairParams].v, entries["PuY" + vertexPairParams].v);
         items = slice.slice(0);
-        util7.R.t(slice, sourceInput, slice);
+        util7.vectorPathOps.t(slice, sourceInput, slice);
         for (vertexPairParams = 0; vertexPairParams < 4; vertexPairParams++) {
           entries["PuX" + vertexPairParams].v = slice[vertexPairParams * 2];
           entries["PuY" + vertexPairParams].v = slice[vertexPairParams * 2 + 1];
@@ -13342,11 +13343,11 @@ var FreeTransformBase = class extends ToolBase {
             const transformFilterDataValue = shapeList[itemIndex].v;
             for (let itemNum = 0; itemNum < transformRecord.length; itemNum++) {
               const record = TransformTool.TransformTool.readTransformMatrix(transformFilterDataValue[transformRecord[itemNum]]);
-              util7.R.t(record, sourceInput, record);
+              util7.vectorPathOps.t(record, sourceInput, record);
               transformFilterDataValue[transformRecord[itemNum]] = TransformTool.TransformTool.writeTransformMatrix(record);
               const jBytes = new Uint8Array(transformFilterDataValue[index[itemNum]].v);
               items = new Float32Array(jBytes.buffer);
-              util7.R.t(items, sourceInput, items);
+              util7.vectorPathOps.t(items, sourceInput, items);
               const alpha = [];
               for (let byteOffset = 0; byteOffset < jBytes.length; byteOffset++) alpha[byteOffset] = jBytes[byteOffset];
               transformFilterDataValue[index[itemNum]].v = alpha;
@@ -13359,10 +13360,10 @@ var FreeTransformBase = class extends ToolBase {
           util7.WM.S0(transformFilterData[0], entries);
         }
         if (bits == "perspectiveWarpTransform") {
-          const perspectiveWarpData = util7.RP.aEr(entries);
-          util7.R.t(perspectiveWarpData.bS, sourceInput, perspectiveWarpData.bS);
-          util7.R.t(perspectiveWarpData.Yi, sourceInput, perspectiveWarpData.Yi);
-          util7.RP.lL(perspectiveWarpData, entries);
+          const perspectiveWarpData = util7.perspectiveWarpData.aEr(entries);
+          util7.vectorPathOps.t(perspectiveWarpData.bS, sourceInput, perspectiveWarpData.bS);
+          util7.vectorPathOps.t(perspectiveWarpData.Yi, sourceInput, perspectiveWarpData.Yi);
+          util7.perspectiveWarpData.lL(perspectiveWarpData, entries);
         }
       }
   }
@@ -13373,16 +13374,7 @@ var FreeTransformBase = class extends ToolBase {
     return transformMatrixValues;
   }
   static writeTransformMatrix(entries) {
-    const transformMatrix = {
-      t: "VlLs",
-      v: []
-    };
-    const entryCount = entries.length;
-    for (let writeTransformMatrix = 0; writeTransformMatrix < entryCount; writeTransformMatrix++) transformMatrix.v.push({
-      t: "doub",
-      v: entries[writeTransformMatrix]
-    });
-    return transformMatrix;
+    return writeTransformMatrix(entries);
   }
   constructor(toolConfig, toolOptions, value) {
     super(toolConfig, toolOptions, value);
@@ -13410,9 +13402,9 @@ var FreeTransformBase = class extends ToolBase {
     this.contentAwareScalePreview = null;
   }
   handleToolContextAction(namespace, toolContext, detail, ignoredInput, mode) {
-    const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const data = new AppEvent7(AppMessages7.E.b, true);
     data.data = {
-      S: messageTypeCodes7.m.U8,
+      S: AppMessages7.m.U8,
       U: this.id,
       mo: mode,
       historyToolNamespace: namespace,
@@ -13450,7 +13442,7 @@ var FreeTransformBase = class extends ToolBase {
     if (kind.S == "cprof") {
       let entries = pushHistory.getIccColorProfile();
       entries = entries ? entries[0] : null;
-      let record = parsedDoc4.j8[parsedDoc4.y5.indexOf(kind.n)];
+      let record = EditorDocument4.j8[EditorDocument4.y5.indexOf(kind.n)];
       if (record) {
         if (pushHistory.depth == 32) record = record + "_lin";
         record = record == "icc/srgb" ? null : encodeOptions4.bindb.get(record);
@@ -13496,21 +13488,21 @@ var FreeTransformBase = class extends ToolBase {
       yPosition = Math.floor(yPosition);
       yOffset = Math.floor(yOffset);
     }
-    let transformIndex = new matrixTransform5();
+    let transformIndex = new Matrix2D5();
     transformIndex.translate(-yPosition, -yOffset);
     if (flag.S == "rot") transformIndex.rotate(flag.n);
     if (flag.S == "scl") transformIndex.scale(flag.n.x, flag.n.y);
     if (flag.S == "mat") transformIndex.concat(flag.n);
     transformIndex.translate(yPosition, yOffset);
     if (flag.S == "again") transformIndex = this.lastTransformMatrix;
-    transformPivot = util7.w.convertMatrixToTransformArray(transformIndex);
+    transformPivot = util7.imageWarp.convertMatrixToTransformArray(transformIndex);
     if (flag.S == "dtr") {
-      const transformOperationValue = util7.w;
+      const transformOperationValue = util7.imageWarp;
       transformPivot = transformOperationValue.combineTransformOrMask(flag.n, transformOperationValue.L(-yPosition, -yOffset));
       transformPivot = transformOperationValue.combineTransformOrMask(transformOperationValue.L(yPosition, yOffset), transformPivot);
     }
     let warpOperationMatrix = this.transformOverlay.getTransformQuadPoints();
-    util7.w.t(transformPivot, warpOperationMatrix);
+    util7.imageWarp.t(transformPivot, warpOperationMatrix);
     if (flag.S == "reset") {
       const record = toolInput.layers[toolInput.selectedLayerIndices[0]].layerExtraData.SoLd;
       const sourceSize = record.Sz.v;
@@ -13518,8 +13510,8 @@ var FreeTransformBase = class extends ToolBase {
       const srcHeight = sourceSize.Hght.v;
       console.log(record);
       transformPivot = this.transformOverlay.getActiveTransformHandlePoint();
-      const warpRect = new layoutRect7(Math.round(transformPivot.x - srcWidth / 2), Math.round(transformPivot.y - srcHeight / 2), srcWidth, srcHeight);
-      warpOperationMatrix = util7.R.createRectPath(warpRect).p;
+      const warpRect = new Rect7(Math.round(transformPivot.x - srcWidth / 2), Math.round(transformPivot.y - srcHeight / 2), srcWidth, srcHeight);
+      warpOperationMatrix = util7.vectorPathOps.createRectPath(warpRect).p;
       record.quiltWarp.v = util7.warpMeshEngine.L(warpRect);
     }
     this.transformOverlay.setTransformCoordinates(warpOperationMatrix);
@@ -13606,9 +13598,9 @@ var FreeTransformBase = class extends ToolBase {
     }
   }
   publishToolCursor(timeScale) {
-    const toolCursor = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const toolCursor = new AppEvent7(AppMessages7.E.b, true);
     toolCursor.data = {
-      S: messageTypeCodes7.m.xq,
+      S: AppMessages7.m.xq,
       W2: this.cursor
     };
     timeScale.dispatchEvent(toolCursor);
@@ -13617,10 +13609,10 @@ var FreeTransformBase = class extends ToolBase {
     let scaleIndex = 1;
     timeScale = appState.A.canvasToDocumentPoint(timeScale.x, timeScale.y);
     if (this.isWarpMode == 1) {
-      const contextData = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
-      scaleIndex = util7.w.convertTransformArrayToMatrix(contextData).getScaleFactor();
-      const pointerTransformCoordinatesValue = util7.w.invertTransformOrBuffer(contextData);
-      timeScale = util7.w.transformPointWithHomography(pointerTransformCoordinatesValue, timeScale);
+      const contextData = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+      scaleIndex = util7.imageWarp.convertTransformArrayToMatrix(contextData).getScaleFactor();
+      const pointerTransformCoordinatesValue = util7.imageWarp.invertTransformOrBuffer(contextData);
+      timeScale = util7.imageWarp.transformPointWithHomography(pointerTransformCoordinatesValue, timeScale);
     }
     return [timeScale, scaleIndex];
   }
@@ -13665,16 +13657,16 @@ var FreeTransformBase = class extends ToolBase {
     }
     if (this.gestureTransform) {
       const currentTransform = this.getCurrentTransform();
-      const targetVector = util7.R.createRectPath(this.transformBounds).p;
-      util7.w.t(currentTransform, targetVector);
+      const targetVector = util7.vectorPathOps.createRectPath(this.transformBounds).p;
+      util7.imageWarp.t(currentTransform, targetVector);
       this.transformOverlay.setTransformCoordinates(targetVector);
       this.gestureTransform = null;
     }
     this.activeTransformGesture = false;
   }
   updateToolInputState(transformTarget, transformState, inputIndex, timeScale) {
-    if (timeScale.q(keyCodeHelper7.eF)) this.commitTransform(transformTarget, transformState, null, true);
-    else if (timeScale.q(keyCodeHelper7.LP)) this.cancelTransform(transformTarget, transformState);
+    if (timeScale.q(KeyboardState7.ENTER)) this.commitTransform(transformTarget, transformState, null, true);
+    else if (timeScale.q(KeyboardState7.ESCAPE)) this.cancelTransform(transformTarget, transformState);
     else {
       const itemData = this.transformOverlay.handleOverlayKeyInput(transformTarget, inputIndex, timeScale);
       if (itemData) {
@@ -13706,12 +13698,12 @@ var FreeTransformBase = class extends ToolBase {
       this.renderTransformPreview(timeScale, this.transformContext, 0, true);
       this.publishTransformState(transformContext, null, timeScale);
     } else if (toolConfiguration.oC == "trn") {
-      const entries = util7.w.convertMatrixToTransformArray(toolConfiguration.transformInputControls);
+      const entries = util7.imageWarp.convertMatrixToTransformArray(toolConfiguration.transformInputControls);
       const transformBounds = this.transformBounds;
-      const alpha = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+      const alpha = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
       entries[6] = alpha[6], entries[7] = alpha[7];
       const transformCorners = [transformBounds.x, transformBounds.y, transformBounds.x + transformBounds.width, transformBounds.y, transformBounds.x + transformBounds.width, transformBounds.y + transformBounds.height, transformBounds.x, transformBounds.y + transformBounds.height];
-      util7.w.t(entries, transformCorners);
+      util7.imageWarp.t(entries, transformCorners);
       this.transformPreviewMode = toolConfiguration.h3;
       if (toolConfiguration.ue != this.contentAwareScaleMode) {
         this.contentAwareScaleMode = toolConfiguration.ue;
@@ -13728,9 +13720,9 @@ var FreeTransformBase = class extends ToolBase {
     else {
       this.warpTransformState.renderOverlayHandles(transformGeometry, transformContext);
       const currentTransform = this.getCurrentTransform();
-      util7.w.t(currentTransform, transformGeometry.docOverlayState.h$.p);
-      util7.w.t(currentTransform, transformGeometry.docOverlayState.H9);
-      util7.w.t(currentTransform, transformGeometry.docOverlayState.ix);
+      util7.imageWarp.t(currentTransform, transformGeometry.docOverlayState.h$.p);
+      util7.imageWarp.t(currentTransform, transformGeometry.docOverlayState.H9);
+      util7.imageWarp.t(currentTransform, transformGeometry.docOverlayState.ix);
     }
   }
   commitTransform(depth, toolSource, kCandidate, escapeContext) {
@@ -13777,21 +13769,21 @@ var FreeTransformBase = class extends ToolBase {
       };
     }
     depth.pushHistory(data);
-    let previewTransform = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+    let previewTransform = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
     const depthInfo = this.transformStateSnapshot;
     const transformEntry = depthInfo ? depthInfo[0] : null;
     if (depthInfo && depthInfo.length == 1 && transformEntry[4]) {
       const matrixToolResult = TransformTool.TransformTool.readTransformMatrix(transformEntry[4].nonAffineTransform);
-      const record = util7.R.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(transformEntry[4].quiltWarp.v)[3]);
-      const intermediateTransform = util7.w.rectToQuadTransform(matrixToolResult, record);
-      previewTransform = util7.w.combineTransformOrMask(previewTransform, util7.w.invertTransformOrBuffer(intermediateTransform));
+      const record = util7.vectorPathOps.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(transformEntry[4].quiltWarp.v)[3]);
+      const intermediateTransform = util7.imageWarp.rectToQuadTransform(matrixToolResult, record);
+      previewTransform = util7.imageWarp.combineTransformOrMask(previewTransform, util7.imageWarp.invertTransformOrBuffer(intermediateTransform));
     }
     let transformToolState = this.warpTransformState ? this.warpTransformState.copyWarpGridPoints() : null;
     if (transformToolState && util7.warpMeshEngine.isWarpIdentity(transformToolState)) transformToolState = null;
     const transformValue = this.transformOverlay.getTransformQuadPoints();
-    util7.w.t(util7.w.invertTransformOrBuffer(previewTransform), transformValue);
+    util7.imageWarp.t(util7.imageWarp.invertTransformOrBuffer(previewTransform), transformValue);
     const translation = this.transformOverlay.getActiveTransformHandlePoint(transformValue);
-    const alpha = util7.w;
+    const alpha = util7.imageWarp;
     previewTransform = alpha.combineTransformOrMask(alpha.combineTransformOrMask(alpha.L(-translation.x, -translation.y), previewTransform), alpha.L(translation.x, translation.y));
     const transformDescriptor = TransformTool.TransformTool.buildTransformDescriptor(previewTransform, this.transformOverlay.symmetrySegmentCount, translation, transformToolState);
     if (this.id == TransformTool.LK) transformDescriptor.null.v[0] = {
@@ -13835,8 +13827,8 @@ var FreeTransformBase = class extends ToolBase {
     this.warpTransformState = null;
     this.contentAwareScalePreview = null;
     this.isWarpMode = 0;
-    if (shouldPublish) this.publishToolEvent(tool, messageTypeCodes7.E.b, {
-      S: messageTypeCodes7.m.xd
+    if (shouldPublish) this.publishToolEvent(tool, AppMessages7.E.b, {
+      S: AppMessages7.m.xd
     });
   }
   applyHistoryRedo(slice, alpha) {
@@ -13924,12 +13916,12 @@ var FreeTransformBase = class extends ToolBase {
   publishTransformState(toolEvent, alpha, appState) {
     let transformState;
     const a4o = {
-      S: messageTypeCodes7.m.U8,
+      S: AppMessages7.m.U8,
       U: this.id
     };
     if (this.isWarpMode == 0) {
-      const transformStateValue = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
-      const serializedTransformState = util7.w.convertTransformArrayToMatrix(transformStateValue);
+      const transformStateValue = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+      const serializedTransformState = util7.imageWarp.convertTransformArrayToMatrix(transformStateValue);
       a4o.transformInputControls = {
         Xc: serializedTransformState,
         aOO: this.transformOverlay.getActiveTransformHandleIndex(),
@@ -13953,7 +13945,7 @@ var FreeTransformBase = class extends ToolBase {
         const transformStateStateValue = appState.layers[appState.selectedLayerIndices[transformState]];
         if (!(transformStateStateValue.layerExtraData.SoLd || transformStateStateValue.layerExtraData.TySh || transformStateStateValue.isVectorFillLayer() || transformStateStateValue.isLayerGroup())) a4o.a4o = true;
       }
-    this.publishToolEvent(toolEvent, messageTypeCodes7.E.b, a4o);
+    this.publishToolEvent(toolEvent, AppMessages7.E.b, a4o);
   }
   initializeTransformGeometry(alpha, transformMode) {
     let transformState;
@@ -14002,19 +13994,19 @@ var FreeTransformBase = class extends ToolBase {
     this.transformBounds = bounds;
     if (!isSpecialMode && bits && productVariant4 == 1) {
       matrix = bits.getOrientedBoundsQuad();
-      this.initialTransformMatrix = util7.w.rectToQuadTransform(matrix, this.transformBounds);
+      this.initialTransformMatrix = util7.imageWarp.rectToQuadTransform(matrix, this.transformBounds);
       if (isSimpleTransform || isSpecialMode) this.warpTransformState = new selectionChannel(util7.warpMeshEngine.L(this.transformBounds));
     } else if (!isSpecialMode && transformState && productVariant4 == 1) {
       const add = alpha.layers[this.transformTargetIndices[0]];
       transformState = add.layerExtraData.TySh;
-      matrix = util7.R.createRectPath(add.layerRenderCacheState.BL).p;
-      util7.R.t(matrix, transformState.t, matrix);
-      this.initialTransformMatrix = util7.w.rectToQuadTransform(matrix, this.transformBounds);
+      matrix = util7.vectorPathOps.createRectPath(add.layerRenderCacheState.BL).p;
+      util7.vectorPathOps.t(matrix, transformState.t, matrix);
+      this.initialTransformMatrix = util7.imageWarp.rectToQuadTransform(matrix, this.transformBounds);
     } else if (!isSpecialMode && warpState) {
       matrix = TransformTool.TransformTool.readTransformMatrix(warpState.nonAffineTransform);
-      this.transformBounds = util7.R.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(warpState.quiltWarp.v)[3]);
+      this.transformBounds = util7.vectorPathOps.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(warpState.quiltWarp.v)[3]);
       if (isSimpleTransform) this.warpTransformState = new selectionChannel(warpState.quiltWarp.v);
-      this.initialTransformMatrix = util7.w.rectToQuadTransform(matrix, this.transformBounds);
+      this.initialTransformMatrix = util7.imageWarp.rectToQuadTransform(matrix, this.transformBounds);
     } else {
       if (isSimpleTransform || isSpecialMode) this.warpTransformState = new selectionChannel(util7.warpMeshEngine.L(this.transformBounds));
       this.initialTransformMatrix = [1, 0, 0, 0, 1, 0, 0, 0];
@@ -14051,22 +14043,22 @@ var FreeTransformBase = class extends ToolBase {
     }
   }
   publishToolEvent(toolEventTarget, toolEventType, alpha, blend) {
-    const toolEvent = new stateEventPayload7(toolEventType, true);
+    const toolEvent = new AppEvent7(toolEventType, true);
     toolEvent.data = alpha;
     if (blend) toolEvent.U = blend;
     toolEventTarget.dispatchEvent(toolEvent);
   }
   updateWarpBounds() {
-    const item = util7.R.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(this.warpTransformState.copyWarpGridPoints())[3]);
-    const warpBounds = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+    const item = util7.vectorPathOps.computeBoundingBox(util7.warpMeshEngine.buildWarpMeshDescriptor(this.warpTransformState.copyWarpGridPoints())[3]);
+    const warpBounds = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
     const warpCoordinates = [item.x, item.y, item.x + item.width, item.y, item.x + item.width, item.y + item.height, item.x, item.y + item.height];
-    util7.w.t(warpBounds, warpCoordinates);
+    util7.imageWarp.t(warpBounds, warpCoordinates);
     this.transformOverlay.setTransformCoordinates(warpCoordinates);
     this.transformBounds = item;
   }
   getCurrentTransform() {
-    let currentTransform = util7.w.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
-    if (this.gestureTransform) currentTransform = util7.w.combineTransformOrMask(currentTransform, util7.w.convertMatrixToTransformArray(this.gestureTransform));
+    let currentTransform = util7.imageWarp.rectToQuadTransform(this.transformOverlay.getTransformQuadPoints(), this.transformBounds);
+    if (this.gestureTransform) currentTransform = util7.imageWarp.combineTransformOrMask(currentTransform, util7.imageWarp.convertMatrixToTransformArray(this.gestureTransform));
     return currentTransform;
   }
   renderTransformPreview(alpha, frame, toolId, source) {
@@ -14078,10 +14070,10 @@ var FreeTransformBase = class extends ToolBase {
     let renderTransformPreviewValue;
     let renderResult;
     let getCurrentTransformValue = this.getCurrentTransform();
-    getCurrentTransformValue = util7.w.combineTransformOrMask(getCurrentTransformValue, util7.w.invertTransformOrBuffer(this.initialTransformMatrix));
+    getCurrentTransformValue = util7.imageWarp.combineTransformOrMask(getCurrentTransformValue, util7.imageWarp.invertTransformOrBuffer(this.initialTransformMatrix));
     const bits = this.warpTransformState ? this.warpTransformState.copyWarpGridPoints() : null;
     if (this.transformMode == 0) {
-      previewTransform = this.lastTransformMatrix = util7.w.convertTransformArrayToMatrix(getCurrentTransformValue);
+      previewTransform = this.lastTransformMatrix = util7.imageWarp.convertTransformArrayToMatrix(getCurrentTransformValue);
       if (this.id == TransformTool.Bf) {
         const frameEdge = this.transformStateSnapshot && this.transformStateSnapshot[0] ? this.transformStateSnapshot[0][0] : null;
         const entries = frameEdge ? frameEdge.RS : null;
@@ -14089,7 +14081,7 @@ var FreeTransformBase = class extends ToolBase {
         transformEntries = entries[1];
         entryX = ~~(transformEntries.width * Math.max(0, previewTransform._));
         entryY = ~~(transformEntries.height * Math.max(0, previewTransform.matrixScaleY));
-        transformMatrix = new layoutRect7(Math.round(previewTransform._ * transformEntries.x + previewTransform.matrixTx), Math.round(previewTransform.matrixScaleY * transformEntries.y + previewTransform.matrixTy), entryX, entryY);
+        transformMatrix = new Rect7(Math.round(previewTransform._ * transformEntries.x + previewTransform.matrixTx), Math.round(previewTransform.matrixScaleY * transformEntries.y + previewTransform.matrixTy), entryX, entryY);
         renderTransformPreviewValue = util7.Vm.t(this.contentAwareScalePreview, transformMatrix);
         const record = alpha.layers[this.transformTargetIndices[0]];
         record.buffer = util7.convertBufferToBitDepth(renderTransformPreviewValue, alpha.depth);
@@ -14112,10 +14104,10 @@ var FreeTransformBase = class extends ToolBase {
         }
         if (this.id == TransformTool.Bf) {
           if (!this.contentAwareScalePreview) return;
-          previewTransform = this.lastTransformMatrix = util7.w.convertTransformArrayToMatrix(getCurrentTransformValue);
+          previewTransform = this.lastTransformMatrix = util7.imageWarp.convertTransformArrayToMatrix(getCurrentTransformValue);
           entryX = ~~(transformEntries.width * Math.max(0, previewTransform._));
           entryY = ~~(transformEntries.height * Math.max(0, previewTransform.matrixScaleY));
-          transformMatrix = new layoutRect7(Math.round(previewTransform._ * transformEntries.x + previewTransform.matrixTx), Math.round(previewTransform.matrixScaleY * transformEntries.y + previewTransform.matrixTy), entryX, entryY);
+          transformMatrix = new Rect7(Math.round(previewTransform._ * transformEntries.x + previewTransform.matrixTx), Math.round(previewTransform.matrixScaleY * transformEntries.y + previewTransform.matrixTy), entryX, entryY);
           renderTransformPreviewValue = util7.Vm.t(this.contentAwareScalePreview, transformMatrix);
           renderResult = {
             buffer: util7.convertBufferToBitDepth(renderTransformPreviewValue, alpha.depth),
@@ -14195,6 +14187,16 @@ var ContentAwareScaleTool = class extends FreeTransformBase {
     super([10, 48], TransformTool.Bf, "tools/transform");
   }
 };
+
+// src/tools/slice-tools.ts
+import { KeyboardState as KeyboardState8 } from "./core.js";
+import { Rect as Rect8 } from "./core.js";
+import { Point as Point8 } from "./core.js";
+import { HistoryRecord as HistoryRecord6 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers5 } from "./engine.js";
+import { util as util8 } from "./engine.js";
+import { AppMessages as AppMessages8, AppEvent as AppEvent8 } from "./core.js";
+import { contextMenuCtorBridge as contextMenuCtorBridge2 } from "./core.js";
 var SliceToolBase = class extends ToolBase {
   static findSliceAtPoint(entries, bits) {
     let sliceIndex = -1;
@@ -14208,7 +14210,7 @@ var SliceToolBase = class extends ToolBase {
     return sliceIndex;
   }
   static scaleSliceBounds(entries, alpha, targetDimensions, scaleBounds) {
-    const translationOffset = new pointVector7(-alpha.x, -alpha.y);
+    const translationOffset = new Point8(-alpha.x, -alpha.y);
     const scaleSliceBounds = alpha.width / targetDimensions.width;
     const bias = alpha.height / targetDimensions.height;
     const imageBounds = [0, 0, alpha.width, alpha.height];
@@ -14425,12 +14427,12 @@ var SliceToolBase = class extends ToolBase {
       const entries = toolActionPayload.Kg;
       let items = sliceState.getArtboardGuideLayerMap();
       const blend = sliceState.getActiveArtboardLayerIndex();
-      let toolActionValueValue = blend == -1 ? new layoutRect7(0, 0, sliceState.docWidth, sliceState.docHeight) : sliceState.layers[blend].getArtboardRect();
+      let toolActionValueValue = blend == -1 ? new Rect8(0, 0, sliceState.docWidth, sliceState.docHeight) : sliceState.layers[blend].getArtboardRect();
       if (actionType == "divide") {
         if (sliceState.selectedSliceIndices.length != 0) {
           sliceBoundsSource = sliceState.selectedSliceIndices[0];
           const map = TransformTool.SliceToolBase.readSliceBounds(sliceState.documentSlices, sliceBoundsSource);
-          toolActionValueValue = new layoutRect7(map[0], map[1], map[2] - map[0], map[3] - map[1]);
+          toolActionValueValue = new Rect8(map[0], map[1], map[2] - map[0], map[3] - map[1]);
           sliceState.documentSlices.splice(sliceBoundsSource, 1);
           sliceState.selectedSliceIndices = [];
         }
@@ -14522,9 +14524,9 @@ var SliceToolBase = class extends ToolBase {
   enable(documentState, eventSink, inputSnapshot, keyboardState, pointerPosition, toolContext) {
     TransformTool.ToolBase.prototype.enable.call(this, documentState, eventSink, inputSnapshot, keyboardState, pointerPosition, toolContext);
     if (!inputSnapshot.ra.documentSlices) {
-      const featureEnableState = new stateEventPayload7(messageTypeCodes7.E.b, true);
+      const featureEnableState = new AppEvent8(AppMessages8.E.b, true);
       featureEnableState.data = {
-        S: messageTypeCodes7.m.Am,
+        S: AppMessages8.m.Am,
         GJ: toolIdentifiers5.P7
       };
       eventSink.dispatchEvent(featureEnableState);
@@ -14547,7 +14549,7 @@ var SliceToolBase = class extends ToolBase {
           d: source.selectedSliceIndices.length != 0
         };
       };
-      this.contextMenu = new contextMenuPanel2([{
+      this.contextMenu = new contextMenuCtorBridge2([{
         name: [5, 4],
         evaluateMenuState: selectionStateValue
       }, {
@@ -14564,9 +14566,9 @@ var SliceToolBase = class extends ToolBase {
     contextMenu.parent = alpha;
     contextMenu.updateLabels();
     contextMenu.update(appState, updatePayload);
-    const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const data = new AppEvent8(AppMessages8.E.b, true);
     data.data = {
-      S: messageTypeCodes7.m.ag,
+      S: AppMessages8.m.ag,
       NX: contextMenu,
       x: pointChannel.Vt + 2,
       y: pointChannel.QM + 1
@@ -14583,14 +14585,14 @@ var SliceToolBase = class extends ToolBase {
       sliceState.viewportRepaintNeeded = true;
       this.commitSliceHistory(sliceState);
     } else {
-      const sliceOptionSelectionValue = new stateEventPayload7(messageTypeCodes7.E.b, true);
+      const sliceOptionSelectionValue = new AppEvent8(AppMessages8.E.b, true);
       if (item == 1) sliceOptionSelectionValue.data = {
-        S: messageTypeCodes7.m._a,
+        S: AppMessages8.m._a,
         dm: "soptions",
         n: sliceState.documentSlices[sliceState.selectedSliceIndices[0]].v
       };
       else sliceOptionSelectionValue.data = {
-        S: messageTypeCodes7.m._a,
+        S: AppMessages8.m._a,
         dm: "divslice"
       };
       this.contextActionTarget.dispatchEvent(sliceOptionSelectionValue);
@@ -14633,7 +14635,7 @@ var SliceToolBase = class extends ToolBase {
   commitSliceHistory(pushHistory) {
     const serializedSliceHistory = JSON.stringify(pushHistory.documentSlices);
     if (serializedSliceHistory != this.initialSliceHistoryState) {
-      const data = new HistoryRecord5(this.name, this);
+      const data = new HistoryRecord6(this.name, this);
       data.data = {
         Sc: this.initialSliceHistoryState,
         serializedHistoryPayload: serializedSliceHistory,
@@ -14655,11 +14657,11 @@ var SliceToolBase = class extends ToolBase {
     historyRedoTarget.viewportRepaintNeeded = true;
   }
   handlesToolKey(toolKey, bits) {
-    return bits != null && bits.selectedSliceIndices.length != 0 && (toolKey == keyCodeHelper7.t1 || toolKey == keyCodeHelper7.lH);
+    return bits != null && bits.selectedSliceIndices.length != 0 && (toolKey == KeyboardState8.DELETE || toolKey == KeyboardState8.BACKSPACE);
   }
   updateToolInputState(toolInputState, inputEvent, actionKey, alpha) {
     if (toolInputState == null) return;
-    if (alpha.q(keyCodeHelper7.t1) || alpha.q(keyCodeHelper7.lH)) this.handleToolAction({
+    if (alpha.q(KeyboardState8.DELETE) || alpha.q(KeyboardState8.BACKSPACE)) this.handleToolAction({
       S: "delete"
     }, inputEvent, toolInputState, alpha, actionKey);
     const translationOffset = alpha.e5();
@@ -14749,7 +14751,7 @@ var SliceSelectTool = class extends SliceToolBase {
     if (gestureHandle == -1) index.selectedSliceIndices = [];
     else {
       const handleIndex = index.selectedSliceIndices.indexOf(gestureHandle);
-      if (timeScale.q(keyCodeHelper7.fr)) {
+      if (timeScale.q(KeyboardState8.SHIFT)) {
         if (handleIndex == -1) index.selectedSliceIndices.push(gestureHandle);
         else index.selectedSliceIndices.splice(handleIndex, 1);
       } else {
@@ -14762,7 +14764,7 @@ var SliceSelectTool = class extends SliceToolBase {
         this.selectedSliceBounds = TransformTool.SliceToolBase.sortSelectedSlices(sliceBasePoint, index.selectedSliceIndices);
         this.sliceBoundsSnapshot = [];
         for (item = 0; item < index.selectedSliceIndices.length; item++) this.sliceBoundsSnapshot.push(TransformTool.SliceToolBase.readSliceBounds(sliceBasePoint, index.selectedSliceIndices[item]));
-        if (timeScale.q(keyCodeHelper7.gq)) {
+        if (timeScale.q(KeyboardState8.ALT)) {
           const selectedCount = sliceBasePoint.slice(0);
           const selectedHandles = index.selectedSliceIndices;
           const push = [];
@@ -14771,7 +14773,7 @@ var SliceSelectTool = class extends SliceToolBase {
             const record = selectedCount[gestureHandle];
             const indexValue = sliceBasePoint.indexOf(record);
             push.push(indexValue);
-            sliceBasePoint.splice(indexValue, 0, util7.C(record));
+            sliceBasePoint.splice(indexValue, 0, util8.deepClone(record));
           }
           index.selectedSliceIndices = push;
         }
@@ -14787,9 +14789,9 @@ var SliceSelectTool = class extends SliceToolBase {
       resizeHandles = TransformTool.SliceSelectTool.findSliceResizeHandles(toolGesturePoint, 4 / appState.A.viewportZoomScale, appState.documentSlices, appState.selectedSliceIndices);
       const selectedResizeHandle = resizeHandles.pop();
       const resizeCursorType = resizeHandles.length == 0 ? "default" : ["ew", "nwse", "ns", "nesw"][selectedResizeHandle] + "-resize";
-      const toolInstance = new stateEventPayload7(messageTypeCodes7.E.b, true);
+      const toolInstance = new AppEvent8(AppMessages8.E.b, true);
       toolInstance.data = {
-        S: messageTypeCodes7.m.xq,
+        S: AppMessages8.m.xq,
         W2: resizeCursorType
       };
       timeScale.dispatchEvent(toolInstance);
@@ -14814,7 +14816,7 @@ var SliceSelectTool = class extends SliceToolBase {
       const movement = toolGesturePoint.subtractPoint(this.gestureStartPoint);
       const selectedSliceBounds = this.selectedSliceBounds.slice(0);
       TransformTool.SliceToolBase.translateSliceBounds(selectedSliceBounds, movement);
-      const sliceMovementBounds = new layoutRect7(selectedSliceBounds[0], selectedSliceBounds[1], selectedSliceBounds[2] - selectedSliceBounds[0], selectedSliceBounds[3] - selectedSliceBounds[1]);
+      const sliceMovementBounds = new Rect8(selectedSliceBounds[0], selectedSliceBounds[1], selectedSliceBounds[2] - selectedSliceBounds[0], selectedSliceBounds[3] - selectedSliceBounds[1]);
       const offsetGuideIndex = TransformTool.MoveTool.computeSnapOffsets(appState, sliceMovementBounds, keyboardState, [true, null, false], true);
       TransformTool.MoveTool.updateSnapGuides(appState, sliceMovementBounds, offsetGuideIndex);
       movement.x += offsetGuideIndex[0];
@@ -14835,6 +14837,14 @@ var SliceSelectTool = class extends SliceToolBase {
     this.gestureMoved = false;
   }
 };
+
+// src/tools/warp-and-blur-gallery-tools.ts
+import { KeyboardState as KeyboardState9 } from "./core.js";
+import { Matrix2D as Matrix2D6 } from "./core.js";
+import { Point as Point9 } from "./core.js";
+import { util as util9 } from "./engine.js";
+import { filterCatalog as filterCatalog2 } from "./filters.js";
+import { AppMessages as AppMessages9, AppEvent as AppEvent9 } from "./core.js";
 var s0 = class extends ToolBase {
   static isTransformSelectionCompatible(alpha) {
     if (alpha == null) return false;
@@ -14864,7 +14874,7 @@ var s0 = class extends ToolBase {
     return TransformTool.s0.isTransformSelectionCompatible(tool);
   }
   handlesToolKey(toolKey, ignoredInput) {
-    return toolKey == keyCodeHelper7.t1 || toolKey == keyCodeHelper7.lH;
+    return toolKey == KeyboardState9.DELETE || toolKey == KeyboardState9.BACKSPACE;
   }
   enable(blend, enableEffect, ignoredInput, ignoredEvent, ignoredValue, alpha, ignoredOptions) {
     let sourceDataValue;
@@ -14876,7 +14886,7 @@ var s0 = class extends ToolBase {
       sourceDataValue = blend.layers[filterEnabledList.z];
       if (sourceDataValue.layerExtraData.SoLd.filterFX != null) {
         const filterArray = sourceDataValue.layerExtraData.SoLd.filterFX.v.filterFXList.v;
-        if (filterArray[filterEnabledList.index]) filterEnabled = util7.C(filterArray[filterEnabledList.index].v.Fltr.v);
+        if (filterArray[filterEnabledList.index]) filterEnabled = util9.deepClone(filterArray[filterEnabledList.index].v.Fltr.v);
       }
     }
     sourceDataValue = blend.layers[blend.selectedLayerIndices[0]];
@@ -14899,17 +14909,17 @@ var s0 = class extends ToolBase {
     };
     this.initializeTransformToolState(filterEnabled, blend, enableEffect, alpha.aIm);
     this.dispatchTransformToolOptions(enableEffect);
-    const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const data = new AppEvent9(AppMessages9.E.b, true);
     data.data = {
-      S: messageTypeCodes7.m.xq,
+      S: AppMessages9.m.xq,
       W2: "default"
     };
     enableEffect.dispatchEvent(data);
   }
   dispatchTransformToolOptions(alpha) {
-    const frame = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const frame = new AppEvent9(AppMessages9.E.b, true);
     frame.data = {
-      S: messageTypeCodes7.m.U8,
+      S: AppMessages9.m.U8,
       U: this.id,
       GJ: this.toolTargetState
     };
@@ -14919,7 +14929,7 @@ var s0 = class extends ToolBase {
     if (this.activePresetData) this.commitTransformMeshEdit(target, disable, true);
   }
   dispatchTransformMeshState(payload, input) {
-    const message = new stateEventPayload7(messageTypeCodes7.E.B, true);
+    const message = new AppEvent9(AppMessages9.E.B, true);
     message.U = TransformTool.qg;
     message.data = {
       S: payload,
@@ -14940,7 +14950,7 @@ var s0 = class extends ToolBase {
 };
 var $Q = class extends s0 {
   static appendPuppetWarpPin(coordinateSource, xCoordinate, yCoordinate, sourceIndex, targetIndex, frameIndex) {
-    const bias = util7.R.findClosestPolylineVertexIndex(coordinateSource.V3, xCoordinate, yCoordinate);
+    const bias = util9.vectorPathOps.findClosestPolylineVertexIndex(coordinateSource.V3, xCoordinate, yCoordinate);
     coordinateSource.sF.push(bias);
     coordinateSource.Yi.push(sourceIndex, targetIndex);
     coordinateSource.n8.push(coordinateSource.V3[bias * 2] - xCoordinate, coordinateSource.V3[bias * 2 + 1] - yCoordinate);
@@ -14961,7 +14971,7 @@ var $Q = class extends s0 {
         puppetShapeList["PuY" + item].v = alpha[item * 2 + 1];
       }
     const shapeBuffer = puppetShapeList.puppetShapeList.v;
-    const record = util7.su.extractPuppetShapeRegionsFromAlphaMask(sourceBufferArray, transformParams.width, transformParams.height, items[1], items[2]);
+    const record = util9.su.extractPuppetShapeRegionsFromAlphaMask(sourceBufferArray, transformParams.width, transformParams.height, items[1], items[2]);
     const sliceRecords = [];
     for (let recordIndex = 0; recordIndex < record.length; recordIndex++) {
       const xformHandle = {
@@ -15083,7 +15093,7 @@ var $Q = class extends s0 {
         v: xformHandle
       });
       const layoutTransformer = slice.wi.slice(0);
-      util7.R.t(layoutTransformer, new matrixTransform5(1, 0, 0, 1, transformParams.x, transformParams.y), layoutTransformer);
+      util9.vectorPathOps.t(layoutTransformer, new Matrix2D6(1, 0, 0, 1, transformParams.x, transformParams.y), layoutTransformer);
       const vertexCoordArray = slice.cQ;
       for (item = 0; item < vertexCoordArray.length; item += 3) {
         const pixel = vertexCoordArray[item + 1];
@@ -15232,8 +15242,8 @@ var $Q = class extends s0 {
     for (let item = 0; item < entries.length; item++) {
       const record = entries[item];
       for (let value = 0; value < record.j.length; value++) this.interactiveControlHandles.push([item, record.j[item]]);
-      record.cm = util7.su.buildPuppetWarpMeshSolver(record);
-      if (enableProcessing) util7.su.solvePuppetWarpMeshDeformation(record);
+      record.cm = util9.su.buildPuppetWarpMeshSolver(record);
+      if (enableProcessing) util9.su.solvePuppetWarpMeshDeformation(record);
     }
   }
   applyToolConfiguration(alpha, context, tool, ignoredInput) {
@@ -15266,9 +15276,9 @@ var $Q = class extends s0 {
   }
   updateToolInputState(tool, toolInput, ignoredInput, alpha) {
     const toolInputState = alpha.e5();
-    if (alpha.q(keyCodeHelper7.eF)) this.commitTransformMeshEdit(tool, toolInput, true);
-    else if (alpha.q(keyCodeHelper7.LP)) this.stopAndPreventEvent(tool, toolInput, true);
-    else if (alpha.q(keyCodeHelper7.t1) || alpha.q(keyCodeHelper7.lH)) {
+    if (alpha.q(KeyboardState9.ENTER)) this.commitTransformMeshEdit(tool, toolInput, true);
+    else if (alpha.q(KeyboardState9.ESCAPE)) this.stopAndPreventEvent(tool, toolInput, true);
+    else if (alpha.q(KeyboardState9.DELETE) || alpha.q(KeyboardState9.BACKSPACE)) {
       const entries = this.activePresetData;
       for (let item = 0; item < entries.length; item++) {
         const entryLevel = entries[item];
@@ -15305,9 +15315,9 @@ var $Q = class extends s0 {
     toolEscapeState.docOverlayState.So = [];
     toolEscapeState.viewportRepaintNeeded = true;
     this.activePresetData = null;
-    const toolEscape = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const toolEscape = new AppEvent9(AppMessages9.E.b, true);
     toolEscape.data = {
-      S: messageTypeCodes7.m.xd
+      S: AppMessages9.m.xd
     };
     if (shouldDispatchToolEscape) toolEscapeHandler.dispatchEvent(toolEscape);
   }
@@ -15323,20 +15333,20 @@ var $Q = class extends s0 {
     const gestureValue = TransformTool.getPointerHitThreshold(applicationState, gesturePosition);
     for (let item = 0; item < entries.length; item++) {
       record = entries[item];
-      const matchIndex = util7.R.findClosestPolylineVertexIndex(record.Yi, gestureX, gestureY, gestureValue);
+      const matchIndex = util9.vectorPathOps.findClosestPolylineVertexIndex(record.Yi, gestureX, gestureY, gestureValue);
       if (matchIndex != -1) selectedEntryAndIndex = [item, matchIndex];
-      if (fallbackMatchIndex == -1 && util7.su.aN0.aDg(record.V3, record.cQ, gestureX, gestureY)) fallbackMatchIndex = item;
+      if (fallbackMatchIndex == -1 && util9.su.aN0.aDg(record.V3, record.cQ, gestureX, gestureY)) fallbackMatchIndex = item;
     }
     if (selectedEntryAndIndex == null && fallbackMatchIndex != -1) {
       record = entries[fallbackMatchIndex];
       TransformTool.$Q.appendPuppetWarpPin(record, gestureX, gestureY, gestureX, gestureY, 0);
       selectedEntryAndIndex = [fallbackMatchIndex, record.sF.length - 1];
-      record.cm = util7.su.buildPuppetWarpMeshSolver(record);
+      record.cm = util9.su.buildPuppetWarpMeshSolver(record);
     }
     this.currentPointerState = alpha;
     if (selectedEntryAndIndex) {
       const pixel = entries[selectedEntryAndIndex[0]].j.indexOf(selectedEntryAndIndex[1]) != -1;
-      if (gestureInput.q(keyCodeHelper7.fr) && !pixel) {
+      if (gestureInput.q(KeyboardState9.SHIFT) && !pixel) {
         entries[selectedEntryAndIndex[0]].j.push(selectedEntryAndIndex[1]);
         this.interactiveControlHandles.push(selectedEntryAndIndex);
       } else if (!pixel) {
@@ -15370,7 +15380,7 @@ var $Q = class extends s0 {
       rowView.Yi[pairOffset + 1] = this.overlayControlState[record][pairOffset + 1] + offsetB;
       entries[record] = record;
     }
-    for (record in entries) util7.su.solvePuppetWarpMeshDeformation(this.activePresetData[entries[record]]);
+    for (record in entries) util9.su.solvePuppetWarpMeshDeformation(this.activePresetData[entries[record]]);
     this.syncPuppetWarpPinOverlay(sourceIndex);
     this.renderPanelBody(sourceIndexB);
   }
@@ -15398,7 +15408,7 @@ var $Q = class extends s0 {
         if (transformPath.j.indexOf(pointOffset >>> 1) != -1) targetCoordinates = alpha.docOverlayState.an;
         targetCoordinates.push(transformPath.Yi[pointOffset], transformPath.Yi[pointOffset + 1]);
       }
-      if (this.toolTargetState[3]) util7.R.concat(alpha.docOverlayState.rV, util7.R.trianglesToStrokePath(transformPath.V3, transformPath.cQ));
+      if (this.toolTargetState[3]) util9.vectorPathOps.concat(alpha.docOverlayState.rV, util9.vectorPathOps.trianglesToStrokePath(transformPath.V3, transformPath.cQ));
     }
     alpha.viewportRepaintNeeded = true;
   }
@@ -15414,10 +15424,10 @@ var PerspectiveWarpTool = class extends s0 {
   }
   initializeTransformToolState(alpha, sourceInput, k) {
     this.activeFilterDescriptor = alpha ? alpha : filterCatalog2.createDefaultConfig(this.activeFilterCode);
-    this.activePresetData = util7.RP.aEr(this.activeFilterDescriptor);
+    this.activePresetData = util9.perspectiveWarpData.aEr(this.activeFilterDescriptor);
     if (this.sourceLayerBufferSnapshot.Le) {
       this.activePresetData.Le = this.sourceLayerBufferSnapshot.Le;
-      util7.RP.lL(this.activePresetData, this.activeFilterDescriptor);
+      util9.perspectiveWarpData.lL(this.activePresetData, this.activeFilterDescriptor);
     }
     this.toolTargetState = this.activePresetData.symmetryAngleCount;
     this.dispatchTransformToolOptions(k);
@@ -15430,7 +15440,7 @@ var PerspectiveWarpTool = class extends s0 {
     const entries = gridSize == 0 ? push.bS : push.Yi;
     this.isShiftLocked = true;
     const toolState = TransformTool.getPointerHitThreshold(appState, inputPoint);
-    this.activeControlHandle = util7.R.findClosestPolylineVertexIndex(entries, toolGesturePosition.x, toolGesturePosition.y, toolState);
+    this.activeControlHandle = util9.vectorPathOps.findClosestPolylineVertexIndex(entries, toolGesturePosition.x, toolGesturePosition.y, toolState);
     if (gridSize == 0 && this.activeControlHandle == -1) {
       const halfIndex = entries.length >>> 1;
       const offsetMagnitude = -(appState.docWidth + appState.docHeight >>> 4);
@@ -15439,7 +15449,7 @@ var PerspectiveWarpTool = class extends s0 {
       push.Yi = entries.slice(0);
       this.syncWarpVerticesWithLayout = true;
       this.activeControlHandle = halfIndex;
-      util7.RP.lL(push, this.activeFilterDescriptor);
+      util9.perspectiveWarpData.lL(push, this.activeFilterDescriptor);
       this.updatePerspectiveWarpOverlay(appState);
     }
     if (this.activeControlHandle != -1) this.FA = this.activeControlHandle;
@@ -15467,11 +15477,11 @@ var PerspectiveWarpTool = class extends s0 {
         blend.Yi = positions;
         this.syncWarpVerticesWithLayout = false;
       }
-      util7.RP.lL(blend, this.activeFilterDescriptor);
+      util9.perspectiveWarpData.lL(blend, this.activeFilterDescriptor);
       if (elevation == 1) this.dispatchTransformMeshState("edit", eventState);
     } else {
       const toolGesture = TransformTool.getPointerHitThreshold(viewState, pointerPosition);
-      this.activeControlHandle = util7.R.findClosestPolylineVertexIndex(slice, alpha.x, alpha.y, toolGesture);
+      this.activeControlHandle = util9.vectorPathOps.findClosestPolylineVertexIndex(slice, alpha.x, alpha.y, toolGesture);
     }
     this.updatePerspectiveWarpOverlay(viewState);
   }
@@ -15486,7 +15496,7 @@ var PerspectiveWarpTool = class extends s0 {
     this.isShiftLocked = false;
     if (alphaState == 0 && currentIndex != -1) {
       const nextBias = TransformTool.getPointerHitThreshold(localState, pointerPosition);
-      let bias = util7.R.findClosestPolylineVertexIndex(slice, gesturePoint.x, gesturePoint.y, nextBias, currentIndex);
+      let bias = util9.vectorPathOps.findClosestPolylineVertexIndex(slice, gesturePoint.x, gesturePoint.y, nextBias, currentIndex);
       if (bias != -1) {
         if (bias < currentIndex) {
           const blend = currentIndex;
@@ -15508,7 +15518,7 @@ var PerspectiveWarpTool = class extends s0 {
         alpha.bL = entries;
         if (alphaState == 0) alpha.bS = splice;
         else alpha.Yi = splice;
-        util7.RP.lL(alpha, this.activeFilterDescriptor);
+        util9.perspectiveWarpData.lL(alpha, this.activeFilterDescriptor);
         this.updatePerspectiveWarpOverlay(localState);
       }
     }
@@ -15519,9 +15529,9 @@ var PerspectiveWarpTool = class extends s0 {
     const bits = this.FA;
     const toolState = this.activePresetData;
     const toolMode = toolState.symmetryAngleCount;
-    if (alpha.q(keyCodeHelper7.eF)) this.commitTransformMeshEdit(pointerX, pointerY, true);
-    else if (alpha.q(keyCodeHelper7.LP)) this.stopAndPreventEvent(pointerX, pointerY, true);
-    else if (alpha.q(keyCodeHelper7.t1) || alpha.q(keyCodeHelper7.lH) || forceUpdate) {
+    if (alpha.q(KeyboardState9.ENTER)) this.commitTransformMeshEdit(pointerX, pointerY, true);
+    else if (alpha.q(KeyboardState9.ESCAPE)) this.stopAndPreventEvent(pointerX, pointerY, true);
+    else if (alpha.q(KeyboardState9.DELETE) || alpha.q(KeyboardState9.BACKSPACE) || forceUpdate) {
       if (toolMode == 0 && bits != -1) {
         const entries = toolState.bL;
         for (item = 0; item < entries.length; item += 4) {
@@ -15540,7 +15550,7 @@ var PerspectiveWarpTool = class extends s0 {
           }
         }
         for (item = 0; item < entries.length; item++) entries[item] = keptIndices.indexOf(entries[item]);
-        util7.RP.lL(toolState, this.activeFilterDescriptor);
+        util9.perspectiveWarpData.lL(toolState, this.activeFilterDescriptor);
         this.FA = -1;
         this.updatePerspectiveWarpOverlay(pointerX);
       }
@@ -15552,7 +15562,7 @@ var PerspectiveWarpTool = class extends s0 {
     else if (alpha.oC == "delete") this.updateToolInputState(toolId, toolInput, null, deleteInput, true);
     else {
       this.activePresetData.symmetryAngleCount = alpha.GJ;
-      util7.RP.lL(this.activePresetData, this.activeFilterDescriptor);
+      util9.perspectiveWarpData.lL(this.activePresetData, this.activeFilterDescriptor);
       this.updatePerspectiveWarpOverlay(toolId);
       this.dispatchTransformMeshState("edit", toolInput);
     }
@@ -15563,9 +15573,9 @@ var PerspectiveWarpTool = class extends s0 {
     escapeValue.docOverlayState.So = [];
     escapeValue.viewportRepaintNeeded = true;
     this.activePresetData = null;
-    const toolEscapeValue = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const toolEscapeValue = new AppEvent9(AppMessages9.E.b, true);
     toolEscapeValue.data = {
-      S: messageTypeCodes7.m.xd
+      S: AppMessages9.m.xd
     };
     if (alpha) options.dispatchEvent(toolEscapeValue);
   }
@@ -15613,32 +15623,32 @@ var BlurGalleryTool = class extends s0 {
     const value = alpha == null;
     if (alpha == null) {
       alpha = filterCatalog2.createDefaultConfig(this.activeFilterCode);
-      util7.WM.a4K(alpha, entryIndex, dimensions.docWidth / 2, dimensions.docHeight / 2);
+      util9.WM.a4K(alpha, entryIndex, dimensions.docWidth / 2, dimensions.docHeight / 2);
       const entries = [false, false, false, false, false, false];
       entries[entryIndex] = true;
-      util7.WM.aGL(alpha, entries);
+      util9.WM.aGL(alpha, entries);
     }
     this.activeFilterDescriptor = alpha;
-    this.toolTargetState[0] = util7.WM.aKB(alpha);
-    this.toolTargetState[1] = util7.WM.arS(alpha);
+    this.toolTargetState[0] = util9.WM.aKB(alpha);
+    this.toolTargetState[1] = util9.WM.arS(alpha);
     this.rebuildBlurGalleryOverlay(dimensions);
     if (value) this.dispatchTransformMeshState("edit", blend);
   }
   updateToolInputState(toolInputStateValueValue, toolInput, ignoredInput, toolInputAction) {
-    if (toolInputAction.q(keyCodeHelper7.eF)) this.commitTransformMeshEdit(toolInputStateValueValue, toolInput, true);
-    else if (toolInputAction.q(keyCodeHelper7.LP)) this.stopAndPreventEvent(toolInputStateValueValue, toolInput, true);
-    else if (toolInputAction.q(keyCodeHelper7.t1) || toolInputAction.q(keyCodeHelper7.lH)) {
+    if (toolInputAction.q(KeyboardState9.ENTER)) this.commitTransformMeshEdit(toolInputStateValueValue, toolInput, true);
+    else if (toolInputAction.q(KeyboardState9.ESCAPE)) this.stopAndPreventEvent(toolInputStateValueValue, toolInput, true);
+    else if (toolInputAction.q(KeyboardState9.DELETE) || toolInputAction.q(KeyboardState9.BACKSPACE)) {
       const yPosition = this.activeControlHandle;
       if (yPosition == -1) return;
       const record = this.toolTargetState[0];
-      const entries = util7.WM.Jq(this.activeFilterDescriptor)[0];
+      const entries = util9.WM.Jq(this.activeFilterDescriptor)[0];
       const entryGroup = entries[record];
       if (record == 0) entryGroup.splice(yPosition, 1);
       if (record == 1 || record == 5) entryGroup.splice(Math.floor(yPosition / 6), 1);
       if (record == 3) entryGroup.splice(Math.floor(yPosition / 5), 1);
       if (record == 4) entryGroup.splice(Math.floor(yPosition / 4), 1);
-      util7.WM.S0(entries, this.activeFilterDescriptor);
-      util7.WM.a4_(this.activeFilterDescriptor, record);
+      util9.WM.S0(entries, this.activeFilterDescriptor);
+      util9.WM.a4_(this.activeFilterDescriptor, record);
       this.activeControlHandle = -1;
       this.rebuildBlurGalleryOverlay(toolInputStateValueValue);
       this.dispatchTransformMeshState("edit", toolInput);
@@ -15651,9 +15661,9 @@ var BlurGalleryTool = class extends s0 {
       this.toolTargetState = alpha.GJ;
       const record = this.toolTargetState[0];
       const configurationIndex = this.activeControlHandle;
-      util7.WM.aGL(this.activeFilterDescriptor, this.toolTargetState[1]);
+      util9.WM.aGL(this.activeFilterDescriptor, this.toolTargetState[1]);
       if (this.toolTargetState[2]) {
-        const entries = util7.WM.Jq(this.activeFilterDescriptor)[0];
+        const entries = util9.WM.Jq(this.activeFilterDescriptor)[0];
         const entryRow = entries[record];
         if (record == 0) entryRow[configurationIndex][2] = this.toolTargetState[2][0];
         if (record == 1 || record == 5) entryRow[Math.floor(configurationIndex / 6)][14] = this.toolTargetState[2][0];
@@ -15676,9 +15686,9 @@ var BlurGalleryTool = class extends s0 {
             segment[entryOffset + 3] = yCoord + scaleRadius * verticalDelta / addr;
           }
         }
-        util7.WM.S0(entries, this.activeFilterDescriptor);
+        util9.WM.S0(entries, this.activeFilterDescriptor);
       }
-      util7.WM.a4_(this.activeFilterDescriptor, record);
+      util9.WM.a4_(this.activeFilterDescriptor, record);
       this.rebuildBlurGalleryOverlay(toolActionId);
       this.dispatchTransformMeshState("edit", toolActionArgs);
     }
@@ -15691,9 +15701,9 @@ var BlurGalleryTool = class extends s0 {
     toolState.docOverlayState.So = [];
     toolState.viewportRepaintNeeded = true;
     this.activePresetData = null;
-    const toolContext = new stateEventPayload7(messageTypeCodes7.E.b, true);
+    const toolContext = new AppEvent9(AppMessages9.E.b, true);
     toolContext.data = {
-      S: messageTypeCodes7.m.xd
+      S: AppMessages9.m.xd
     };
     if (shouldNotify) escapeHandler.dispatchEvent(toolContext);
   }
@@ -15703,7 +15713,7 @@ var BlurGalleryTool = class extends s0 {
     let word;
     let bias;
     let alpha;
-    const entries = util7.WM.Jq(this.activeFilterDescriptor)[0];
+    const entries = util9.WM.Jq(this.activeFilterDescriptor)[0];
     push.docOverlayState.an = [];
     push.docOverlayState.So = [];
     const drawSegments = push.docOverlayState.h$ = {
@@ -15733,10 +15743,10 @@ var BlurGalleryTool = class extends s0 {
         this.fieldBlurPinOverlaySlots.push([]);
         this.interactiveControlHandles.push(pixel[0], pixel[1]);
       } else if (record == 1 || record == 5) {
-        const transformSource = util7.WM.a2w(pixel);
+        const transformSource = util9.WM.a2w(pixel);
         transformSource.invertTransformOrBuffer();
         const neighborCoords = [0, -1, 1, 0, 0, 1, -1, 0, 0, 0, 1 - pixel[10], 0];
-        util7.R.t(neighborCoords, transformSource, neighborCoords);
+        util9.vectorPathOps.t(neighborCoords, transformSource, neighborCoords);
         for (patternIndex = 0; patternIndex < neighborCoords.length; patternIndex += 2) {
           if (yPosition == item * 6 + (patternIndex >>> 1)) {
             push.docOverlayState.an.push(neighborCoords[patternIndex], neighborCoords[patternIndex + 1]);
@@ -15744,8 +15754,8 @@ var BlurGalleryTool = class extends s0 {
           } else push.docOverlayState.So.push(neighborCoords[patternIndex], neighborCoords[patternIndex + 1]);
           this.interactiveControlHandles.push(neighborCoords[patternIndex], neighborCoords[patternIndex + 1]);
         }
-        const viewBoxQuad = util7.R.Vw(util7.l.buildSvgLayerPath.buildEllipseVectorPath(-1, -1, 2, 2));
-        util7.R.concat(drawSegments, viewBoxQuad, transformSource);
+        const viewBoxQuad = util9.vectorPathOps.Vw(util9.vectorPathOperations.buildSvgLayerPath.buildEllipseVectorPath(-1, -1, 2, 2));
+        util9.vectorPathOps.concat(drawSegments, viewBoxQuad, transformSource);
       } else if (record == 3) {
         entry = pixel[0];
         word = pixel[1];
@@ -15816,12 +15826,12 @@ var BlurGalleryTool = class extends s0 {
       return Math.sqrt(deltaX * deltaX + deltaY * deltaY);
     }
     const blend = appState.A.canvasToDocumentPoint(inputPoint.x, inputPoint.y);
-    const distance = util7.R.findClosestPolylineVertexIndex(this.interactiveControlHandles, blend.x, blend.y, 6 / appState.A.viewportZoomScale);
+    const distance = util9.vectorPathOps.findClosestPolylineVertexIndex(this.interactiveControlHandles, blend.x, blend.y, 6 / appState.A.viewportZoomScale);
     if (this.currentPointerState) {
       const yPosition = this.activeControlHandle;
       const rowOffset = this.toolTargetState;
       const rowIndex = rowOffset[0];
-      const hOffset = util7.WM.Jq(this.activeFilterDescriptor)[0];
+      const hOffset = util9.WM.Jq(this.activeFilterDescriptor)[0];
       const entries = hOffset[rowIndex];
       if (rowIndex == 0) {
         entries[yPosition][0] = blend.x;
@@ -15850,12 +15860,12 @@ var BlurGalleryTool = class extends s0 {
           item = blend.y;
         }
         if (bits == 5) pixel = Math.max(0, Math.min(1, 1 - sqrtValue / toolValue));
-        rotate = new matrixTransform5();
+        rotate = new Matrix2D6();
         rotate.scale(toolValue, toolPixelsValueValue);
         rotate.rotate(angle);
         rotate.translate(subValueIndex, item);
         zAxisValues = entries[floorValue] = [-1, -1, 1, -1, 1, 1, -1, 1, 0, 0];
-        util7.R.t(zAxisValues, rotate, zAxisValues);
+        util9.vectorPathOps.t(zAxisValues, rotate, zAxisValues);
         zAxisValues.push(pixel, pixel, pixel, pixel, record[14]);
       }
       if (rowIndex == 3) {
@@ -15883,10 +15893,10 @@ var BlurGalleryTool = class extends s0 {
         if (bits == 1) angle = Math.atan2(-gain, bias);
         if (bits == 2) angle = Math.atan2(gain, -bias);
         zAxisValues = entries[floorValue] = [0, 0, -alphaValue, 0, toolDistanceSamples, 0, -toolPixelsValue, 0, rate, 0];
-        rotate = new matrixTransform5();
+        rotate = new Matrix2D6();
         rotate.rotate(angle + Math.PI);
         rotate.translate(toolGestureSampleValue, entry);
-        util7.R.t(zAxisValues, rotate, zAxisValues);
+        util9.vectorPathOps.t(zAxisValues, rotate, zAxisValues);
         zAxisValues.push(record[10]);
       }
       if (rowIndex == 4) {
@@ -15900,10 +15910,10 @@ var BlurGalleryTool = class extends s0 {
           record[toolGestureOffset] = blend.x;
           record[toolGestureOffset + 1] = blend.y;
           const rotationAngle = Math.atan2(-(record[6] - record[1]), record[5] - record[0]);
-          rotate = new matrixTransform5();
+          rotate = new Matrix2D6();
           rotate.rotate(rotationAngle - gestureAngleSecondaryValue);
           for (let itemIndex = 0; itemIndex < 2; itemIndex++) {
-            let gOffset = new pointVector7(xDelta[itemIndex * 2], xDelta[itemIndex * 2 + 1]);
+            let gOffset = new Point9(xDelta[itemIndex * 2], xDelta[itemIndex * 2 + 1]);
             gOffset = rotate.transformPoint(gOffset);
             record[itemIndex * 5 + 2] = record[itemIndex * 5] + gOffset.x;
             record[itemIndex * 5 + 3] = record[itemIndex * 5 + 1] + gOffset.y;
@@ -15913,15 +15923,15 @@ var BlurGalleryTool = class extends s0 {
           record[toolGestureOffset + 3] = blend.y;
         }
       }
-      util7.WM.S0(hOffset, this.activeFilterDescriptor);
-      util7.WM.a4_(this.activeFilterDescriptor, rowIndex);
+      util9.WM.S0(hOffset, this.activeFilterDescriptor);
+      util9.WM.a4_(this.activeFilterDescriptor, rowIndex);
       this.rebuildBlurGalleryOverlay(appState);
     } else {
       let axisIndex = "default";
       if (distance != -1) axisIndex = "pointer";
-      const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+      const data = new AppEvent9(AppMessages9.E.b, true);
       data.data = {
-        S: messageTypeCodes7.m.xq,
+        S: AppMessages9.m.xq,
         W2: axisIndex
       };
       timeScale.dispatchEvent(data);
@@ -15932,9 +15942,9 @@ var BlurGalleryTool = class extends s0 {
     const alpha = appState.A.canvasToDocumentPoint(pointerPositionChannel.x, pointerPositionChannel.y);
     const localX = alpha.x;
     const contextData = alpha.y;
-    let hitIndex = util7.R.findClosestPolylineVertexIndex(this.interactiveControlHandles, localX, contextData, 10 / appState.A.viewportZoomScale);
+    let hitIndex = util9.vectorPathOps.findClosestPolylineVertexIndex(this.interactiveControlHandles, localX, contextData, 10 / appState.A.viewportZoomScale);
     if (hitIndex == -1) {
-      hitIndex = util7.WM.a4K(this.activeFilterDescriptor, record, localX, contextData);
+      hitIndex = util9.WM.a4K(this.activeFilterDescriptor, record, localX, contextData);
     }
     this.currentPointerState = alpha;
     this.activeControlHandle = hitIndex;
@@ -15948,6 +15958,18 @@ var BlurGalleryTool = class extends s0 {
     this.currentPointerState = null;
   }
 };
+
+// src/tools/artboard-and-frame-tools.ts
+import { KeyboardState as KeyboardState10 } from "./core.js";
+import { Rect as Rect9 } from "./core.js";
+import { localizationTable as localizationTable5 } from "./core.js";
+import { Matrix2D as Matrix2D7 } from "./core.js";
+import { Point as Point10 } from "./core.js";
+import { HistoryRecord as HistoryRecord7 } from "./engine.js";
+import { layerStructureTypes as layerStructureTypes4 } from "./engine.js";
+import { Layer as Layer4 } from "./engine.js";
+import { util as util10 } from "./engine.js";
+import { AppMessages as AppMessages10, AppEvent as AppEvent10 } from "./core.js";
 var ArtboardTool = class extends ToolBase {
   static computeArtboardHandlePosition(entries, artboardPosition) {
     const handleIndex = entries[0];
@@ -15998,17 +16020,17 @@ var ArtboardTool = class extends ToolBase {
       this.artboardBackgroundConfig = {};
       const artboardBackgroundInfo = ["artboardBackgroundType", "Clr"];
       for (item = 0; item < artboardBackgroundInfo.length; item++)
-        if (artbValueValue[artboardBackgroundInfo[item]]) this.artboardBackgroundConfig[artboardBackgroundInfo[item]] = util7.C(artbValueValue[artboardBackgroundInfo[item]]);
-      const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+        if (artbValueValue[artboardBackgroundInfo[item]]) this.artboardBackgroundConfig[artboardBackgroundInfo[item]] = util10.deepClone(artbValueValue[artboardBackgroundInfo[item]]);
+      const data = new AppEvent10(AppMessages10.E.b, true);
       data.data = {
-        S: messageTypeCodes7.m.U8,
+        S: AppMessages10.m.U8,
         U: this.id,
         Cz: this.artboardBackgroundConfig
       };
       triggerInput.dispatchEvent(data);
     }
     artboardInstance = artb.getArtboardRect();
-    const toolIndex = util7.R.createRectPath(artboardInstance).p;
+    const toolIndex = util10.vectorPathOps.createRectPath(artboardInstance).p;
     const artboardBackgroundType = this.artboardOverlayController = new TransformBoxController(toolIndex, true, false, false, true, false, 3, false);
     artboardBackgroundType.renderOverlayHandles(root, eventData, false);
     const options = {
@@ -16030,7 +16052,7 @@ var ArtboardTool = class extends ToolBase {
     const children = root.root.children;
     root.docOverlayState.U4 = [];
     for (item = 0; item < 4; item++) {
-      const childArtboard = new pointVector7(entries[item * 2] + maskTransformOffsets[item * 2], entries[item * 2 + 1] + maskTransformOffsets[item * 2 + 1]);
+      const childArtboard = new Point10(entries[item * 2] + maskTransformOffsets[item * 2], entries[item * 2 + 1] + maskTransformOffsets[item * 2 + 1]);
       let isToolOverlayActive = false;
       for (let targetChildIndex = 0; targetChildIndex < children.length; targetChildIndex++) {
         artb = children[targetChildIndex].z;
@@ -16060,7 +16082,7 @@ var ArtboardTool = class extends ToolBase {
     const toolStartPoint = slice.A.canvasToDocumentPoint(inputPoint.x, inputPoint.y);
     const alpha = this.artboardOverlayController;
     if (alpha) {
-      const event = new stateEventPayload7(messageTypeCodes7.E.B);
+      const event = new AppEvent10(AppMessages10.E.B);
       const toolMoveThreshold = alpha.hitTestDocumentTransformHandle(null, toolStartPoint, slice, inputPoint);
       if (toolMoveThreshold < 9) {
         this.isArtboardTransforming = alpha.onGestureStart(slice, moveToolId2, inputPosition, toolStartPoint, null, true, inputPoint);
@@ -16071,9 +16093,9 @@ var ArtboardTool = class extends ToolBase {
           S: "disabAuto"
         };
         toolGestureEvent.dispatchEvent(event);
-        const toolContext = new stateEventPayload7(messageTypeCodes7.E.b);
+        const toolContext = new AppEvent10(AppMessages10.E.b);
         toolContext.data = {
-          S: messageTypeCodes7.m.hF,
+          S: AppMessages10.m.hF,
           U: TransformTool.moveToolId,
           aG9: true
         };
@@ -16084,7 +16106,7 @@ var ArtboardTool = class extends ToolBase {
         const artboardHandles = slice.docOverlayState.U4;
         for (let item = 0; item < artboardHandles.length; item++) {
           const entries = TransformTool.ArtboardTool.computeArtboardHandlePosition(artboardHandles[item], slice.A);
-          if (pointVector7.euclideanDistance(toolStartPoint, new pointVector7(entries[1], entries[2])) < entries[0]) index = artboardHandles[item][0];
+          if (Point10.euclideanDistance(toolStartPoint, new Point10(entries[1], entries[2])) < entries[0]) index = artboardHandles[item][0];
         }
         if (index != -1) {
           const record = slice.layers[slice.selectedLayerIndices[0]].getArtboardRect();
@@ -16093,11 +16115,11 @@ var ArtboardTool = class extends ToolBase {
           if (index == 0 || index == 3) blend = -blend;
           if (index == 0 || index == 2) record.y += blend;
           else record.x += blend;
-          if (inputPosition.q(keyCodeHelper7.gq)) {
-            const ratio = new layoutRect7(0, 0, slice.docWidth, slice.docHeight);
+          if (inputPosition.q(KeyboardState10.ALT)) {
+            const ratio = new Rect9(0, 0, slice.docWidth, slice.docHeight);
             event.U = TransformTool.layersPanelId;
             event.data = {
-              S: paintState4.kL
+              S: Layer4.kL
             };
             toolGestureEvent.dispatchEvent(event);
             TransformTool.MoveTool.applyUniformOffset(slice, slice.collectExpandedLayerIndices(null, slice.selectedLayerIndices[0], null, true), null, record.x - recordGeometry.x, record.y - recordGeometry.y);
@@ -16121,7 +16143,7 @@ var ArtboardTool = class extends ToolBase {
     let layerList = artd.layers.slice(0);
     const layoutOffsets = [artd.layers.length + 1];
     const artb = artd.createLayerNode();
-    artb.setLayerNamePaintState(localizationTable4.get([1, 16, 0]) + " " + (artd.docExtraData.artd == null ? 1 : artd.root.children.length + 1));
+    artb.setLayerNamePaintState(localizationTable5.get([1, 16, 0]) + " " + (artd.docExtraData.artd == null ? 1 : artd.root.children.length + 1));
     artb.layerExtraData.lsct = layerStructureTypes4.ip;
     artb.setArtboardRect(artboardLayer);
     if (this.artboardBackgroundConfig) {
@@ -16132,7 +16154,7 @@ var ArtboardTool = class extends ToolBase {
     artb.layerBlendMode = "pass";
     artb.layerFlags = 24;
     if (targetArtboardLayer == 0) {
-      if (artd.docExtraData.artd || artboardLayer.intersectRect(new layoutRect7(0, 0, artd.docWidth, artd.docHeight)).isEmpty()) layerList.push(artd.createLayerGroupEndMarker());
+      if (artd.docExtraData.artd || artboardLayer.intersectRect(new Rect9(0, 0, artd.docWidth, artd.docHeight)).isEmpty()) layerList.push(artd.createLayerGroupEndMarker());
       else layerList.unshift(artd.createLayerGroupEndMarker());
     } else {
       const sortedLayers = artd.collectExpandedLayerIndices();
@@ -16146,10 +16168,10 @@ var ArtboardTool = class extends ToolBase {
       layerList.splice(artd.layers.length - sortedLayers.length, 0, artd.createLayerGroupEndMarker());
     }
     layerList.push(artb);
-    const timeScale = new stateEventPayload7(messageTypeCodes7.E.B);
+    const timeScale = new AppEvent10(AppMessages10.E.B);
     timeScale.U = TransformTool.layersPanelId;
     timeScale.data = {
-      S: paintState4.aM,
+      S: Layer4.aM,
       fA: layerList,
       Ug: layoutOffsets,
       FS: [1, 16, 2]
@@ -16166,9 +16188,9 @@ var ArtboardTool = class extends ToolBase {
       } else {
         let artboardBinding = alpha.getCursorForPointer(outputData, appState.A.viewportZoomScale, null, pointerPosition);
         if (artboardBinding == null) artboardBinding = "default";
-        const previewData = new stateEventPayload7(messageTypeCodes7.E.b, true);
+        const previewData = new AppEvent10(AppMessages10.E.b, true);
         previewData.data = {
-          S: messageTypeCodes7.m.xq,
+          S: AppMessages10.m.xq,
           W2: artboardBinding
         };
         gestureHandler.dispatchEvent(previewData);
@@ -16176,7 +16198,7 @@ var ArtboardTool = class extends ToolBase {
     }
     if (hasDragFeedback) {
       const dragBounds = this.computeArtboardDragBounds(appState, outputData, pointerState, timeScale);
-      appState.docOverlayState.rV = util7.R.createRectPath(dragBounds);
+      appState.docOverlayState.rV = util10.vectorPathOps.createRectPath(dragBounds);
       appState.viewportRepaintNeeded = true;
       TransformTool.ToolBase.renderDimensionFeedback(pointerPosition, dragBounds, appState, timeScale);
     }
@@ -16187,15 +16209,15 @@ var ArtboardTool = class extends ToolBase {
     if (this.isArtboardTransforming) {
       this.artboardOverlayController.onGestureEnd(appState, gestureKey, gestureInput, outputData);
       this.isArtboardTransforming = false;
-      const selectionTransform = util7.R.computeRoundedBoundsFromCoordinates(this.artboardOverlayController.getTransformQuadPoints());
-      const alpha = paintState4.buildFloatRectDescriptor(selectionTransform);
+      const selectionTransform = util10.vectorPathOps.computeRoundedBoundsFromCoordinates(this.artboardOverlayController.getTransformQuadPoints());
+      const alpha = Layer4.buildFloatRectDescriptor(selectionTransform);
       const targetState = appState.layers[appState.selectedLayerIndices[0]];
-      const artboardRect = util7.C(targetState.layerExtraData.artb);
+      const artboardRect = util10.deepClone(targetState.layerExtraData.artb);
       artboardRect.artboardRect.v = alpha;
-      const artboardPanelConfig = new stateEventPayload7(messageTypeCodes7.E.B, true);
+      const artboardPanelConfig = new AppEvent10(AppMessages10.E.B, true);
       artboardPanelConfig.U = TransformTool.layersPanelId;
       artboardPanelConfig.data = {
-        S: paintState4.Il,
+        S: Layer4.Il,
         XH: artboardRect
       };
       timeScale.dispatchEvent(artboardPanelConfig);
@@ -16215,7 +16237,7 @@ var ArtboardTool = class extends ToolBase {
     const entries = TransformTool.ShapeToolBase.constrainShapePoints(itemData, constrainedPoint, pointIndex, true);
     itemData = entries[0];
     constrainedPoint = entries[1];
-    return util7.R.computeRoundedBoundsFromCoordinates([itemData.x, itemData.y, constrainedPoint.x, constrainedPoint.y]);
+    return util10.vectorPathOps.computeRoundedBoundsFromCoordinates([itemData.x, itemData.y, constrainedPoint.x, constrainedPoint.y]);
   }
 };
 var Ft = class extends ToolBase {
@@ -16232,10 +16254,10 @@ var Ft = class extends ToolBase {
     this.gestureStartDocumentPoint = null;
   }
   handlesToolKey(handlesToolKeyValue, ignoredInput) {
-    return handlesToolKeyValue == keyCodeHelper7.t1 || handlesToolKeyValue == keyCodeHelper7.lH;
+    return handlesToolKeyValue == KeyboardState10.DELETE || handlesToolKeyValue == KeyboardState10.BACKSPACE;
   }
   updateToolInputState(toolInputState, toolInput, toolInputKey, toolContext) {
-    if (toolContext.q(keyCodeHelper7.t1) || toolContext.q(keyCodeHelper7.lH)) this.handleToolAction({
+    if (toolContext.q(KeyboardState10.DELETE) || toolContext.q(KeyboardState10.BACKSPACE)) this.handleToolAction({
       S: "del"
     }, toolInput, toolInputState, toolContext, toolInputKey);
   }
@@ -16292,12 +16314,12 @@ var Ft = class extends ToolBase {
     this.initialArtboardsSnapshot = JSON.stringify(artsValue);
     const currentArtboard = this.activeTransformBoxOverlay;
     const artboardHit = currentArtboard ? currentArtboard.getCursorForPointer(artPoint, add.A.viewportZoomScale, null, pointerPosition) : null;
-    const hasAlphaMode = alpha.q(keyCodeHelper7.eO) || alpha.q(keyCodeHelper7.fr);
-    if (currentArtboard && !hasAlphaMode && (util7.R.computeBoundingBox(currentArtboard.getTransformQuadPoints()).containsPoint(artPoint) || artboardHit)) {
+    const hasAlphaMode = alpha.q(KeyboardState10.CTRL) || alpha.q(KeyboardState10.SHIFT);
+    if (currentArtboard && !hasAlphaMode && (util10.vectorPathOps.computeBoundingBox(currentArtboard.getTransformQuadPoints()).containsPoint(artPoint) || artboardHit)) {
     } else {
       let selectedArtIndex = -1;
       for (let artIndex = 0; artIndex < artsValue.length; artIndex++)
-        if (util7.R.computeBoundingBox(artsValue[artIndex].zA).containsPoint(artPoint)) selectedArtIndex = artIndex;
+        if (util10.vectorPathOps.computeBoundingBox(artsValue[artIndex].zA).containsPoint(artPoint)) selectedArtIndex = artIndex;
       if (selectedArtIndex == -1) this.selectArtboardByIndex(add, -1);
       else if (hasAlphaMode) artsValue[selectedArtIndex].j = !artsValue[selectedArtIndex].j;
       else this.selectArtboardByIndex(add, selectedArtIndex);
@@ -16315,9 +16337,9 @@ var Ft = class extends ToolBase {
     if (this.activeTransformBoxOverlay) {
       this.activeTransformBoxOverlay.onGestureMove(add, alpha, alphaSource, toolGesture);
       if (pointerPosition.n7) {
-        const toolBoundsTransform = util7.R.computeBoundingBox(this.activeTransformBoxOverlay.getTransformQuadPoints());
+        const toolBoundsTransform = util10.vectorPathOps.computeBoundingBox(this.activeTransformBoxOverlay.getTransformQuadPoints());
         const artboardAnchor = this.initialArtboardSelectionBounds;
-        const entryIndex = new matrixTransform5();
+        const entryIndex = new Matrix2D7();
         entryIndex.translate(-artboardAnchor.x, -artboardAnchor.y);
         entryIndex.scale(toolBoundsTransform.width / artboardAnchor.width, toolBoundsTransform.height / artboardAnchor.height);
         entryIndex.translate(toolBoundsTransform.x, toolBoundsTransform.y);
@@ -16325,10 +16347,10 @@ var Ft = class extends ToolBase {
         for (let item = 0; item < entries.length; item++) {
           const record = entries[item];
           if (!record.j) continue;
-          if (util7.R.computeBoundingBox(parsedTemplate[item].zA).isEmpty()) record.zA = [toolBoundsTransform.x, toolBoundsTransform.y, toolBoundsTransform.x + toolBoundsTransform.width, toolBoundsTransform.y + toolBoundsTransform.height];
+          if (util10.vectorPathOps.computeBoundingBox(parsedTemplate[item].zA).isEmpty()) record.zA = [toolBoundsTransform.x, toolBoundsTransform.y, toolBoundsTransform.x + toolBoundsTransform.width, toolBoundsTransform.y + toolBoundsTransform.height];
           else {
             record.zA = parsedTemplate[item].zA.slice(0);
-            util7.R.t(record.zA, entryIndex, record.zA);
+            util10.vectorPathOps.t(record.zA, entryIndex, record.zA);
           }
         }
         if (hitThreshold == 10) {
@@ -16340,13 +16362,13 @@ var Ft = class extends ToolBase {
       let defaultBlend = "default";
       const blend = this.activeTransformBoxOverlay.getCursorForPointer(toolGesture, add.A.viewportZoomScale, null, pointerPosition);
       if (blend) defaultBlend = blend;
-      const data = new stateEventPayload7(messageTypeCodes7.E.b, true);
+      const data = new AppEvent10(AppMessages10.E.b, true);
       data.data = {
-        S: messageTypeCodes7.m.xq,
+        S: AppMessages10.m.xq,
         W2: defaultBlend
       };
       timeScale.dispatchEvent(data);
-    } else if (pointerPosition.n7 && pointVector7.euclideanDistance(toolGesture, this.gestureStartDocumentPoint) >= 6 / add.A.viewportZoomScale) {
+    } else if (pointerPosition.n7 && Point10.euclideanDistance(toolGesture, this.gestureStartDocumentPoint) >= 6 / add.A.viewportZoomScale) {
       entries.push({
         UD: "Artboard " + (entries.length + 1),
         zA: [0, 0, 0, 0],
@@ -16360,16 +16382,16 @@ var Ft = class extends ToolBase {
     const details = appState.A.canvasToDocumentPoint(timeScale.x, timeScale.y);
     const entries = appState.docExtraData.arts;
     const parsedEntries = JSON.parse(this.activeToolContextRef);
-    const bits = alpha.q(keyCodeHelper7.eO) || alpha.q(keyCodeHelper7.fr);
-    if (!bits && pointVector7.euclideanDistance(this.gestureStartDocumentPoint, details) < 6 / appState.A.viewportZoomScale) {
+    const bits = alpha.q(KeyboardState10.CTRL) || alpha.q(KeyboardState10.SHIFT);
+    if (!bits && Point10.euclideanDistance(this.gestureStartDocumentPoint, details) < 6 / appState.A.viewportZoomScale) {
       let matchingEntryIndex = -1;
       for (let item = 0; item < entries.length; item++)
-        if (util7.R.computeBoundingBox(entries[item].zA).containsPoint(details)) matchingEntryIndex = item;
+        if (util10.vectorPathOps.computeBoundingBox(entries[item].zA).containsPoint(details)) matchingEntryIndex = item;
       if (matchingEntryIndex != -1) {
         this.selectArtboardByIndex(appState, matchingEntryIndex);
         this.syncArtboardTransformHandles(appState);
       }
-      if (util7.R.computeBoundingBox(parsedEntries[parsedEntries.length - 1].zA).isEmpty()) {
+      if (util10.vectorPathOps.computeBoundingBox(parsedEntries[parsedEntries.length - 1].zA).isEmpty()) {
         this.activeTransformBoxOverlay.clear(appState);
         entries.pop();
       }
@@ -16381,7 +16403,7 @@ var Ft = class extends ToolBase {
     }
   }
   recordArtboardHistoryState(timeScale, alpha) {
-    const stateEntry = new HistoryRecord5([10, 50], this);
+    const stateEntry = new HistoryRecord7([10, 50], this);
     const artboardHistoryPayload = {
       bE: this.initialArtboardsSnapshot,
       nR: JSON.stringify(timeScale.docExtraData.arts)
@@ -16395,12 +16417,12 @@ var Ft = class extends ToolBase {
   }
   syncArtboardTransformHandles(timeScale) {
     const entries = timeScale.docExtraData.arts;
-    let listContainer = new layoutRect7();
+    let listContainer = new Rect9();
     let count = 0;
     const alpha = [];
     for (let item = 0; item < entries.length; item++)
       if (entries[item].j) {
-        const record = util7.R.computeBoundingBox(entries[item].zA);
+        const record = util10.vectorPathOps.computeBoundingBox(entries[item].zA);
         listContainer = listContainer.unionWith(record);
         timeScale.root.collectLayersIntersectingRect(record, alpha);
         count++;
@@ -16414,7 +16436,7 @@ var Ft = class extends ToolBase {
     this.activeToolContextRef = JSON.stringify(entries);
     this.artboardContainedLayerIndices = alpha;
     this.initialArtboardSelectionBounds = this.previousArtboardBounds = listContainer;
-    const contextData = util7.R.createRectPath(listContainer).p;
+    const contextData = util10.vectorPathOps.createRectPath(listContainer).p;
     this.activeTransformBoxOverlay = new TransformBoxController(listContainer.isEmpty() ? null : contextData, true, false, false, false, false, 3);
     if (!listContainer.isEmpty()) this.activeTransformBoxOverlay.renderOverlayHandles(timeScale, this.appSettings);
   }
@@ -16436,32 +16458,8 @@ var Ft = class extends ToolBase {
   }
 };
 
-// src/tools/layers-and-history-tools.ts
-import { productVariant as productVariant5 } from "./core.js";
-import { advanceOffset, encodeOptions as encodeOptions5 } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper8 } from "./core.js";
-import { layoutRect as layoutRect8 } from "./core.js";
-import { localizationTable as localizationTable5 } from "./core.js";
-import { matrixTransform as matrixTransform6 } from "./core.js";
-import { pointVector as pointVector8 } from "./core.js";
-import { actionDescriptorFactory as actionDescriptorFactory5 } from "./engine.js";
-import { adjustmentTypeDefinitions as adjustmentTypeDefinitions2 } from "./engine.js";
-import { blendModeHelper as blendModeHelper3 } from "./engine.js";
-import { HistoryRecord as HistoryRecord6 } from "./engine.js";
-import { layerEffectProcessor as layerEffectProcessor4 } from "./engine.js";
-import { layerStructureTypes as layerStructureTypes5 } from "./engine.js";
-import { paintState as paintState5 } from "./engine.js";
-import { parsedDoc as parsedDoc5 } from "./engine.js";
-import { pathRasterizer as pathRasterizer4 } from "./engine.js";
-import { scriptEvaluator } from "./engine.js";
-import { sourceData as sourceData4 } from "./engine.js";
-import { textLayoutEngine as textLayoutEngine5 } from "./engine.js";
-import { TextLayout as TextLayout4 } from "./engine.js";
-import { setTime } from "./engine.js";
-import { util as util8 } from "./engine.js";
-import { filterCatalog as filterCatalog3 } from "./filters.js";
-import { messageTypeCodes as messageTypeCodes8, stateEventPayload as stateEventPayload8 } from "./ui.js";
-import { draggablePanelItem as draggablePanelItem3 } from "./ui.js";
+// src/tools/history-tool.ts
+import { HistoryRecord as HistoryRecord8 } from "./engine.js";
 var History = class extends ToolBase {
   constructor() {
     super("History", TransformTool.historyPanelId);
@@ -16495,7 +16493,7 @@ var History = class extends ToolBase {
       if (force.force == null) {
         if (!window.confirm("Do you really want to clear all states in History? You won't be able to undo it.")) return;
       }
-      alpha.history = [new HistoryRecord6([1, 0], null)];
+      alpha.history = [new HistoryRecord8([1, 0], null)];
       alpha.docHistoryIndex = 0;
     } else this.shouldNextToggleUndo = true;
   }
@@ -16512,6 +16510,33 @@ var History = class extends ToolBase {
     history.docHistoryIndex++;
   }
 };
+
+// src/tools/layers-tool.ts
+import { productVariant as productVariant5 } from "./core.js";
+import { psdCodec, encodeOptions as encodeOptions5 } from "./codecs.js";
+import { KeyboardState as KeyboardState11 } from "./core.js";
+import { Rect as Rect10 } from "./core.js";
+import { localizationTable as localizationTable6 } from "./core.js";
+import { Matrix2D as Matrix2D8 } from "./core.js";
+import { Point as Point11 } from "./core.js";
+import { actionDescriptorFactory as actionDescriptorFactory5 } from "./engine.js";
+import { adjustmentTypeDefinitions as adjustmentTypeDefinitions2 } from "./engine.js";
+import { blendModeHelper as blendModeHelper3 } from "./engine.js";
+import { HistoryRecord as HistoryRecord9 } from "./engine.js";
+import { layerEffectProcessor as layerEffectProcessor4 } from "./engine.js";
+import { layerStructureTypes as layerStructureTypes5 } from "./engine.js";
+import { Layer as Layer5 } from "./engine.js";
+import { EditorDocument as EditorDocument5 } from "./engine.js";
+import { pathRasterizer as pathRasterizer4 } from "./engine.js";
+import { scriptEvaluator } from "./engine.js";
+import { sourceData as sourceData4 } from "./engine.js";
+import { textLayoutEngine as textLayoutEngine5 } from "./engine.js";
+import { TextLayout as TextLayout4 } from "./engine.js";
+import { setTime } from "./engine.js";
+import { util as util11 } from "./engine.js";
+import { filterCatalog as filterCatalog3 } from "./filters.js";
+import { AppMessages as AppMessages11, AppEvent as AppEvent11 } from "./core.js";
+import { PANEL_IDS as PANEL_IDS3 } from "./core.js";
 var LayersPanel = class extends ToolBase {
   static buildLayerBlendMask(layerSlice, index, layerAlpha, useStartOffset, entries, flag) {
     let item;
@@ -16536,10 +16561,10 @@ var LayersPanel = class extends ToolBase {
     const item = [sourceData4.i3, sourceData4.k3, sourceData4.UJ][alpha];
     if (entries.classID == null) entries.classID = ["solidColorLayer", "gradientLayer", "patternLayer"][alpha];
     for (let value = 0; value < item.length; value++)
-      if (source[item[value]]) entries[item[value]] = util8.C(source[item[value]]);
+      if (source[item[value]]) entries[item[value]] = util11.deepClone(source[item[value]]);
   }
   static createMaskChannelFromDocument(slice) {
-    const layerState = new paintState5.maskChannel(slice.depth);
+    const layerState = new Layer5.maskChannel(slice.depth);
     if (slice.activeSelection != null) {
       layerState.color = 0;
       layerState.G = slice.activeSelection.G.slice(0);
@@ -16557,7 +16582,7 @@ var LayersPanel = class extends ToolBase {
     const yCenter = sourceWidth.height / 2;
     rate /= widthScale;
     xScale /= widthScale;
-    const slice = util8.R.createRectPath(sourceWidth).p;
+    const slice = util11.vectorPathOps.createRectPath(sourceWidth).p;
     for (let item = 0; item < alpha.layers.length; item++) {
       const record = alpha.layers[item];
       const bounds = record.layerExtraData.SoLd;
@@ -16565,15 +16590,15 @@ var LayersPanel = class extends ToolBase {
       const needsTransform = rate != 1 || xScale != 1;
       if (needsTransform) {
         const nonAffineTransformMatrix = TransformTool.TransformTool.readTransformMatrix(bounds.nonAffineTransform);
-        const transformedSliceSource = util8.w.rectToQuadTransform(nonAffineTransformMatrix, sourceWidth);
-        const transformMatrix = new matrixTransform6();
+        const transformedSliceSource = util11.imageWarp.rectToQuadTransform(nonAffineTransformMatrix, sourceWidth);
+        const transformMatrix = new Matrix2D8();
         transformMatrix.translate(-xCenter, -yCenter);
         transformMatrix.scale(rate, xScale);
         transformMatrix.translate(xCenter, yCenter);
-        const outputTransformMatrix = util8.w.combineTransformOrMask(transformedSliceSource, util8.w.convertMatrixToTransformArray(transformMatrix));
+        const outputTransformMatrix = util11.imageWarp.combineTransformOrMask(transformedSliceSource, util11.imageWarp.convertMatrixToTransformArray(transformMatrix));
         const quiltWarpTransform = slice.slice(0);
-        util8.w.t(outputTransformMatrix, quiltWarpTransform);
-        if (util8.warpMeshEngine.isWarpIdentity(bounds.quiltWarp.v)) {
+        util11.imageWarp.t(outputTransformMatrix, quiltWarpTransform);
+        if (util11.warpMeshEngine.isWarpIdentity(bounds.quiltWarp.v)) {
           bounds.Trnf = TransformTool.TransformTool.writeTransformMatrix(quiltWarpTransform);
           bounds.nonAffineTransform = TransformTool.TransformTool.writeTransformMatrix(quiltWarpTransform);
         }
@@ -16594,7 +16619,7 @@ var LayersPanel = class extends ToolBase {
   }
   static invertLayerMask(layerPanel, layer, layerView) {
     layer.color = 255 - layer.color;
-    util8.invertTransformOrBuffer(layer.G);
+    util11.invertTransformOrBuffer(layer.G);
     layer.isMaskCacheDirty = true;
     layerPanel.updateLayerMasksAndVectorFill(layerView);
     layerView.invalidateRenderRegion();
@@ -16633,7 +16658,7 @@ var LayersPanel = class extends ToolBase {
       contentBounds.x = Math.floor((blend.docWidth - contentBounds.width) / 2);
       contentBounds.y = Math.floor((blend.docHeight - contentBounds.height) / 2);
     } else if (cachedCanvasSize == null) {
-      let value = new layoutRect8(0, 0, blend.docWidth, blend.docHeight);
+      let value = new Rect10(0, 0, blend.docWidth, blend.docHeight);
       const activeLayerIndex = blend.getActiveArtboardLayerIndex();
       if (activeLayerIndex != -1) value = blend.layers[activeLayerIndex].getArtboardRect();
       contentBounds.x += value.x;
@@ -16805,12 +16830,12 @@ var LayersPanel = class extends ToolBase {
     let layerIndexValue = event.z != null ? event.z : layerDocument.selectedLayerIndices.length != 0 ? layerDocument.selectedLayerIndices[0] : layerDocument.layers.length - 1;
     appState = layerDocument.layers[layerIndexValue];
     layerDocument.layerTreeDirty = true;
-    const flag = featureQuery.q(keyCodeHelper8.gq);
-    const shiftKeyActive = featureQuery.q(keyCodeHelper8.fr);
-    const mask = featureQuery.q(keyCodeHelper8.eO);
-    if (item == paintState5.UR && layerDocument.activeSelection == null && (layerDocument.selectedLayerIndices.length > 1 || !layerDocument.requireSingleEditableLayer(false) || layerDocument.layers[layerDocument.selectedLayerIndices[0]].isLayerGroup())) item = paintState5.kL;
-    if (item == paintState5.WC) {
-      entry = new HistoryRecord6([6, 33], this);
+    const flag = featureQuery.q(KeyboardState11.ALT);
+    const shiftKeyActive = featureQuery.q(KeyboardState11.SHIFT);
+    const mask = featureQuery.q(KeyboardState11.CTRL);
+    if (item == Layer5.UR && layerDocument.activeSelection == null && (layerDocument.selectedLayerIndices.length > 1 || !layerDocument.requireSingleEditableLayer(false) || layerDocument.layers[layerDocument.selectedLayerIndices[0]].isLayerGroup())) item = Layer5.kL;
+    if (item == Layer5.WC) {
+      entry = new HistoryRecord9([6, 33], this);
       const entries = appState.isLayerGroup() ? ["pass"].concat(blendModeHelper3.Mn) : blendModeHelper3.Mn;
       result = entries[event.nR];
       value = event.z != null ? [event.z] : layerDocument.selectedLayerIndices;
@@ -16832,7 +16857,7 @@ var LayersPanel = class extends ToolBase {
         }
       }));
     }
-    if (item == paintState5.t_) {
+    if (item == Layer5.t_) {
       bits = layerDocument.getLatestHistoryEntry();
       value = event.z != null ? [event.z] : layerDocument.selectedLayerIndices;
       state = JSON.stringify(value);
@@ -16848,7 +16873,7 @@ var LayersPanel = class extends ToolBase {
         this.track(selectionModifier);
         context = [];
         for (xPosition = 0; xPosition < value.length; xPosition++) context.push(layerDocument.layers[value[xPosition]].layerOpacity);
-        entry = new HistoryRecord6([6, 32], this);
+        entry = new HistoryRecord9([6, 32], this);
         entry.data = {
           S: item,
           uV: state,
@@ -16862,7 +16887,7 @@ var LayersPanel = class extends ToolBase {
       entry.data.aKw.T.v.Opct.v.val = Math.round(event.nR * 100 / 255);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.h7) {
+    if (item == Layer5.h7) {
       bits = layerDocument.getLatestHistoryEntry();
       value = event.z != null ? [event.z] : layerDocument.selectedLayerIndices;
       state = JSON.stringify(value);
@@ -16873,7 +16898,7 @@ var LayersPanel = class extends ToolBase {
           const opacityValue = layerDocument.layers[value[xPosition]].layerExtraData.iOpa;
           context.push(opacityValue == null ? 255 : opacityValue);
         }
-        entry = new HistoryRecord6("Fill Opacity Change", this);
+        entry = new HistoryRecord9("Fill Opacity Change", this);
         entry.data = {
           S: item,
           uV: state,
@@ -16885,12 +16910,12 @@ var LayersPanel = class extends ToolBase {
       entry.data.nR = event.nR;
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.wv) {
+    if (item == Layer5.wv) {
       volume = appState.m;
       bits = layerDocument.getLatestHistoryEntry();
       if (bits && bits.data && bits.data.S == item && bits.data.z == layerIndexValue) entry = bits;
       else {
-        entry = new HistoryRecord6("Audio Change", this);
+        entry = new HistoryRecord9("Audio Change", this);
         entry.data = {
           S: item,
           z: layerIndexValue,
@@ -16904,12 +16929,12 @@ var LayersPanel = class extends ToolBase {
       entry.data.nR = event.nR;
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.t7) {
+    if (item == Layer5.t7) {
       volume = layerDocument.m;
       bits = layerDocument.getLatestHistoryEntry();
       if (bits && bits.data && bits.data.S == item) entry = bits;
       else {
-        entry = new HistoryRecord6("Project Audio", this);
+        entry = new HistoryRecord9("Project Audio", this);
         entry.data = {
           S: item,
           YY: {
@@ -16922,8 +16947,8 @@ var LayersPanel = class extends ToolBase {
       entry.data.nR = event.nR;
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.xU) {
-      entry = new HistoryRecord6("Move Clip", this);
+    if (item == Layer5.xU) {
+      entry = new HistoryRecord9("Move Clip", this);
       entry.data = {
         S: item,
         YY: event.ade,
@@ -16931,7 +16956,7 @@ var LayersPanel = class extends ToolBase {
       };
       layerDocument.pushHistory(entry);
     }
-    if (item == paintState5.AE) {
+    if (item == Layer5.AE) {
       const lockChangeSpec = event.nR;
       element = event.z != null ? [event.z] : layerDocument.selectedLayerIndices.slice(0);
       const localResult = [];
@@ -16956,7 +16981,7 @@ var LayersPanel = class extends ToolBase {
         entry = bits;
         entry.data.nR = localValue;
       } else {
-        entry = new HistoryRecord6([6, 57, 1], this);
+        entry = new HistoryRecord9([6, 57, 1], this);
         entry.data = {
           S: item,
           uV: value,
@@ -16967,7 +16992,7 @@ var LayersPanel = class extends ToolBase {
       }
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Th) {
+    if (item == Layer5.Th) {
       let layerTypePropertyKey = "----";
       const layerTypeId = event.ie;
       result = null;
@@ -16975,7 +17000,7 @@ var LayersPanel = class extends ToolBase {
         if (appState.layerExtraData[scriptEvaluator.Md.eA[xPosition]]) layerTypePropertyKey = scriptEvaluator.Md.eA[xPosition];
       const actionDefinition = appState.layerExtraData[layerTypePropertyKey];
       if (layerTypeId == "TySh") result = textLayoutEngine5.createTextLayerData(50, 50, toolContext.textEditorStyleSpec);
-      entry = new HistoryRecord6("Layer Type", this);
+      entry = new HistoryRecord9("Layer Type", this);
       entry.data = {
         S: item,
         z: layerIndexValue,
@@ -16985,13 +17010,13 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.sU) {
+    if (item == Layer5.sU) {
       element = [];
       if (flag) {
         previousHistoryEntry = layerDocument.getLatestHistoryEntry();
         const pendingHistoryData = previousHistoryEntry ? previousHistoryEntry.data : null;
-        if (previousHistoryEntry != null && previousHistoryEntry.__osphotoHistoryOwner_U_sae2 == this && pendingHistoryData.S == paintState5.sU && pendingHistoryData.uV.length != 1) {
-          dispatchRequest = new stateEventPayload8(messageTypeCodes8.E.B);
+        if (previousHistoryEntry != null && previousHistoryEntry.__osphotoHistoryOwner_U_sae2 == this && pendingHistoryData.S == Layer5.sU && pendingHistoryData.uV.length != 1) {
+          dispatchRequest = new AppEvent11(AppMessages11.E.B);
           dispatchRequest.U = TransformTool.historyPanelId;
           dispatchRequest.data = {
             S: "h_stepbck"
@@ -17028,7 +17053,7 @@ var LayersPanel = class extends ToolBase {
         };
         this.track(selectionModifier);
       }
-      entry = new HistoryRecord6("Layer visibility", this, true);
+      entry = new HistoryRecord9("Layer visibility", this, true);
       entry.data = {
         S: item,
         uV: element,
@@ -17037,11 +17062,11 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.ds) {
+    if (item == Layer5.ds) {
       if (toolContext.activeToolCode == TransformTool.artboardToolId) {
-        toolRequest = new stateEventPayload8(messageTypeCodes8.E.b);
+        toolRequest = new AppEvent11(AppMessages11.E.b);
         toolRequest.data = {
-          S: messageTypeCodes8.m.hF,
+          S: AppMessages11.m.hF,
           U: TransformTool.moveToolId
         };
         alphaFactor.dispatchEvent(toolRequest);
@@ -17056,7 +17081,7 @@ var LayersPanel = class extends ToolBase {
           index = 0;
           if (shiftKeyActive) index++;
           if (flag) index += 2;
-          toolActionRequest = new stateEventPayload8(messageTypeCodes8.E.B, true);
+          toolActionRequest = new AppEvent11(AppMessages11.E.B, true);
           toolActionRequest.U = TransformTool.marqueeRectToolId;
           toolActionRequest.data = {
             S: "fromlayer",
@@ -17077,7 +17102,7 @@ var LayersPanel = class extends ToolBase {
         }
       };
       layerDocument.resetChannelAndMaskSelections();
-      if (featureQuery.q(keyCodeHelper8.eO) || event.aqJ == 0) {
+      if (featureQuery.q(KeyboardState11.CTRL) || event.aqJ == 0) {
         localContext = layerDocument.selectedLayerIndices.indexOf(layerIndexValue);
         if (localContext == -1) layerDocument.selectedLayerIndices.push(layerIndexValue);
         else if (layerDocument.selectedLayerIndices.length > 1) {
@@ -17094,7 +17119,7 @@ var LayersPanel = class extends ToolBase {
         };
         trackedLayerIndex = layerIndexValue;
       } else if (shiftKeyActive && !flag && toolIndex > 0) {
-        item = toolIndex == 1 ? paintState5.Fl : toolIndex == 2 ? paintState5.lw : paintState5.eI;
+        item = toolIndex == 1 ? Layer5.Fl : toolIndex == 2 ? Layer5.lw : Layer5.eI;
         escape = true;
       } else if ((shiftKeyActive || event.aqJ == 1) && layerDocument.selectedLayerIndices.length > 0) {
         firstLayerIndex = Math.min(layerIndexValue, layerDocument.selectedLayerIndices[0]);
@@ -17165,7 +17190,7 @@ var LayersPanel = class extends ToolBase {
       }
       if (event.aJl && flag) {
         if ((toolIndex == 1 || toolIndex == 3) && maskViewMode != null) {
-          toolActionRequest = new stateEventPayload8(messageTypeCodes8.E.B, true);
+          toolActionRequest = new AppEvent11(AppMessages11.E.B, true);
           toolActionRequest.U = TransformTool.zoomToolId;
           toolActionRequest.data = {
             S: "mskView",
@@ -17174,17 +17199,17 @@ var LayersPanel = class extends ToolBase {
           alphaFactor.dispatchEvent(toolActionRequest);
         } else {
           this.handleToolAction({
-            S: paintState5.Ko,
+            S: Layer5.Ko,
             z: event.z
           }, alphaFactor, layerDocument, featureQuery, toolContext);
         }
       }
     }
-    if (item == paintState5.Fl || item == paintState5.eI) {
-      const valueEntry = item == paintState5.Fl;
+    if (item == Layer5.Fl || item == Layer5.eI) {
+      const valueEntry = item == Layer5.Fl;
       valueObject = valueEntry ? appState.getActiveMask() : appState.getSmartFilterEffectBuffer(layerDocument).userMask;
       if (valueObject == null) return;
-      entry = new HistoryRecord6(valueObject.isEnabled ? valueEntry ? [6, 15] : [6, 42] : valueEntry ? [6, 14] : [6, 41], this);
+      entry = new HistoryRecord9(valueObject.isEnabled ? valueEntry ? [6, 15] : [6, 42] : valueEntry ? [6, 14] : [6, 41], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17192,10 +17217,10 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.lw) {
+    if (item == Layer5.lw) {
       valueObject = appState.layerExtraData.vmsk;
       if (valueObject == null) return;
-      entry = new HistoryRecord6(valueObject.isEnabled ? [6, 17] : [6, 16], this);
+      entry = new HistoryRecord9(valueObject.isEnabled ? [6, 17] : [6, 16], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17203,11 +17228,11 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.ajL) {
+    if (item == Layer5.ajL) {
       const clippingState = appState.layerExtraData.lsct == layerStructureTypes5.ip ? layerStructureTypes5.$u : layerStructureTypes5.ip;
       localState = layerDocument.root.getNodeByLayerIndex(layerDocument.layers.indexOf(appState));
       let hasInterveningLayer = false;
-      if (featureQuery.q(keyCodeHelper8.eO)) {
+      if (featureQuery.q(KeyboardState11.CTRL)) {
         parent = localState.parent;
         for (xPosition = 0; xPosition < parent.children.length; xPosition++) {
           pixelBuffer = parent.children[xPosition].z;
@@ -17221,9 +17246,9 @@ var LayersPanel = class extends ToolBase {
       if (hasInterveningLayer) layerDocument.selectedLayerIndices = [localState.index];
       layerDocument.panelsRefreshNeeded = true;
     }
-    if (item == paintState5.Ko) {
+    if (item == Layer5.Ko) {
       if (!layerDocument.isLayerDescendantVisible(layerIndexValue)) return;
-      entry = new HistoryRecord6(appState.isClippingMask ? [6, 19] : [6, 18], this);
+      entry = new HistoryRecord9(appState.isClippingMask ? [6, 19] : [6, 18], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17231,14 +17256,14 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       if (event.nR == null || event.nR != appState.isClippingMask) this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.aez) {
+    if (item == Layer5.aez) {
       if (appState.isEffectsListExpanded()) appState.layerFlags -= 32;
       else appState.layerFlags += 32;
       layerDocument.panelsRefreshNeeded = true;
     }
-    if (item == paintState5.yw || item == paintState5.SA) {
-      if (item == paintState5.yw) entry = new HistoryRecord6(appState.layerExtraData.lmfx.masterFXSwitch.v ? [6, 30, 0] : [6, 29], this);
-      if (item == paintState5.SA) entry = new HistoryRecord6(appState.layerExtraData.SoLd.filterFX.v.enab.v ? [6, 44] : [6, 43], this);
+    if (item == Layer5.yw || item == Layer5.SA) {
+      if (item == Layer5.yw) entry = new HistoryRecord9(appState.layerExtraData.lmfx.masterFXSwitch.v ? [6, 30, 0] : [6, 29], this);
+      if (item == Layer5.SA) entry = new HistoryRecord9(appState.layerExtraData.SoLd.filterFX.v.enab.v ? [6, 44] : [6, 43], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17246,10 +17271,10 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.J8 || item == paintState5.MG) {
+    if (item == Layer5.J8 || item == Layer5.MG) {
       valueItem = event.index;
-      if (item == paintState5.J8) entry = new HistoryRecord6(appState.layerExtraData.lmfx[sourceData4.bk[valueItem[0]]].v[valueItem[1]].v.enab.v ? [6, 30, 0] : [6, 29], this);
-      if (item == paintState5.MG) entry = new HistoryRecord6(appState.layerExtraData.SoLd.filterFX.v.filterFXList.v[valueItem].v.enab.v ? [6, 44] : [6, 43], this);
+      if (item == Layer5.J8) entry = new HistoryRecord9(appState.layerExtraData.lmfx[sourceData4.bk[valueItem[0]]].v[valueItem[1]].v.enab.v ? [6, 30, 0] : [6, 29], this);
+      if (item == Layer5.MG) entry = new HistoryRecord9(appState.layerExtraData.SoLd.filterFX.v.filterFXList.v[valueItem].v.enab.v ? [6, 44] : [6, 43], this);
       entry.data = {
         S: item,
         z: layerIndexValue,
@@ -17258,7 +17283,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.mE) {
+    if (item == Layer5.mE) {
       if (event.src == event.X5) return;
       part = layerDocument.layers[event.src];
       placed = layerDocument.layers[event.X5];
@@ -17284,7 +17309,7 @@ var LayersPanel = class extends ToolBase {
       const valueValue = part.layerExtraData.lmfx ? JSON.stringify(part.layerExtraData.lmfx) : "";
       const objectValue = placed.layerExtraData.lmfx ? JSON.stringify(placed.layerExtraData.lmfx) : "";
       if (!placed.isEffectsListExpanded()) placed.layerFlags += 32;
-      entry = new HistoryRecord6("Move Layer Styles", this);
+      entry = new HistoryRecord9("Move Layer Styles", this);
       entry.data = {
         S: item,
         fileNameLabelWidget: event.src,
@@ -17297,16 +17322,16 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.p4) {
+    if (item == Layer5.p4) {
       if (event.src != null) layerIndexValue = event.src;
       layerEntry = layerDocument.layers[layerIndexValue];
       stateValue = JSON.stringify(layerEntry.layerExtraData.SoLd);
       filter = JSON.parse(stateValue);
       map = filter.filterFX.v.filterFXList.v;
       map.splice(event.zr, 1);
-      entry = new HistoryRecord6([6, 53], this);
+      entry = new HistoryRecord9([6, 53], this);
       entry.data = {
-        S: paintState5.Od,
+        S: Layer5.Od,
         zH: [{
           LB: layerIndexValue,
           nI: [stateValue, JSON.stringify(filter)]
@@ -17315,7 +17340,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.alM) {
+    if (item == Layer5.alM) {
       const copyFilterEffects = flag;
       part = layerDocument.layers[event.src];
       placed = layerDocument.layers[event.X5];
@@ -17348,7 +17373,7 @@ var LayersPanel = class extends ToolBase {
           });
         }
         const targetLayerComposite = placed.hasSmartFilterConfiguration() ? placed.getSmartFilterEffectBuffer(layerDocument) : null;
-        placedObject = parsedDoc5.cloneSmartObjectComposite(compositeLayerContent);
+        placedObject = EditorDocument5.cloneSmartObjectComposite(compositeLayerContent);
         targetLayerEffectsJson = JSON.stringify(placed.layerExtraData.SoLd);
         filterFxlist = JSON.parse(targetLayerEffectsJson);
         filterFxlist.placed.v = placedObject.id;
@@ -17377,22 +17402,22 @@ var LayersPanel = class extends ToolBase {
           nI: [targetLayerEffectsJson, JSON.stringify(filterFxlist)]
         };
         if (!placed.hasSmartFilterConfiguration()) {
-          placedObject = parsedDoc5.createPlacedEffectBuffer(placed.layerExtraData.SoLd.placed.v, layerDocument.depth);
+          placedObject = EditorDocument5.createPlacedEffectBuffer(placed.layerExtraData.SoLd.placed.v, layerDocument.depth);
           historyEntry.BB = [null, placedObject];
         }
         bufferValue.push(historyEntry);
       }
-      entry = new HistoryRecord6([6, 52], this);
+      entry = new HistoryRecord9([6, 52], this);
       entry.data = {
-        S: paintState5.Od,
+        S: Layer5.Od,
         zH: bufferValue
       };
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.o5) {
+    if (item == Layer5.o5) {
       valueObject = appState.getActiveMask();
-      entry = new HistoryRecord6(valueObject.isLinkedToLayer ? [6, 26] : [6, 25], this);
+      entry = new HistoryRecord9(valueObject.isLinkedToLayer ? [6, 26] : [6, 25], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17420,9 +17445,9 @@ var LayersPanel = class extends ToolBase {
         }
       });
     }
-    if (item == paintState5.VH) {
+    if (item == Layer5.VH) {
       valueObject = appState.layerExtraData.vmsk;
-      entry = new HistoryRecord6(valueObject.isLinkedToLayer ? [6, 28] : [6, 27], this);
+      entry = new HistoryRecord9(valueObject.isLinkedToLayer ? [6, 28] : [6, 27], this);
       entry.data = {
         S: item,
         z: layerIndexValue
@@ -17430,8 +17455,8 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Px) {
-      entry = new HistoryRecord6("Variables / Datasets", this);
+    if (item == Layer5.Px) {
+      entry = new HistoryRecord9("Variables / Datasets", this);
       const contextValue = JSON.stringify([layerDocument.documentVariables, layerDocument.variableDataSets]);
       if (contextValue == event.n) return;
       entry.data = {
@@ -17442,7 +17467,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Ps) {
+    if (item == Layer5.Ps) {
       const elementValue = [];
       for (xPosition = 0; xPosition < layerDocument.selectedLayerIndices.length; xPosition++) {
         layerIndex = layerDocument.selectedLayerIndices[xPosition];
@@ -17454,7 +17479,7 @@ var LayersPanel = class extends ToolBase {
         layerItem = layerDocument.vectorPaths[layerIndex];
         if (layerItem.add.vogk) elementValue.push(-1 - layerIndex, JSON.stringify(layerItem.add.vogk));
       }
-      util8.Lq.applyLiveShapePropertyChange(layerDocument, event.n, event.ayM);
+      util11.liveShapeOps.applyLiveShapePropertyChange(layerDocument, event.n, event.ayM);
       valueValueEntry = [];
       for (xPosition = 0; xPosition < layerDocument.selectedLayerIndices.length; xPosition++) {
         layerIndex = layerDocument.selectedLayerIndices[xPosition];
@@ -17477,7 +17502,7 @@ var LayersPanel = class extends ToolBase {
         }
       }
       if (entry == null) {
-        entry = new HistoryRecord6([12, 91, 1], this);
+        entry = new HistoryRecord9([12, 91, 1], this);
         entry.data = {
           S: item,
           Z0: elementValue,
@@ -17487,11 +17512,11 @@ var LayersPanel = class extends ToolBase {
       }
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Il) {
+    if (item == Layer5.Il) {
       const localContextEntry = JSON.stringify(appState.layerExtraData.artb);
       const bufferResult = JSON.stringify(event.XH);
       layerDocument.layers[layerIndexValue].layerExtraData.artb = JSON.parse(bufferResult);
-      contextEntry = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      contextEntry = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
       artboardBounds = TransformTool.CropTransformToolBase.getArtboardBounds(layerDocument);
       bits = layerDocument.getLatestHistoryEntry();
       if (bits && bits.data && bits.data.S == item && bits.data.z == layerIndexValue) {
@@ -17499,7 +17524,7 @@ var LayersPanel = class extends ToolBase {
         entry.data.XH = bufferResult;
       }
       if (entry == null) {
-        entry = new HistoryRecord6("Editing Artboard", this);
+        entry = new HistoryRecord9("Editing Artboard", this);
         entry.data = {
           S: item,
           z: layerIndexValue,
@@ -17512,7 +17537,7 @@ var LayersPanel = class extends ToolBase {
       entry.data.Pj = artboardBounds;
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.sn) {
+    if (item == Layer5.sn) {
       valueValueEntry = layerDocument.docExtraChannels.slice(0);
       elementObject = layerDocument.selectedExtraChannelIndices.slice(0);
       ItemObject = layerDocument.activeSelection;
@@ -17522,7 +17547,7 @@ var LayersPanel = class extends ToolBase {
       if (event.yR == "seltochannel") {
         channelIndex = event.brushDimensionSpec[0];
         const channelRecord = valueValueEntry[channelIndex] = valueValueEntry[channelIndex].Y();
-        localState = util8.Bp.combineMasks(layerDocument.activeSelection, channelRecord, event.brushDimensionSpec[1]);
+        localState = util11.maskCombiner.combineMasks(layerDocument.activeSelection, channelRecord, event.brushDimensionSpec[1]);
         channelRecord.G = localState.G;
         channelRecord.V = localState.V;
       }
@@ -17534,7 +17559,7 @@ var LayersPanel = class extends ToolBase {
           let hasSelectionSource = false;
           let isSpotColor = false;
           if (layerDocument.getQuickMaskChannel()) layerHistoryCount--;
-          bufferValueElement = new paintState5.maskChannel(layerDocument.depth);
+          bufferValueElement = new Layer5.maskChannel(layerDocument.depth);
           bufferValueElement.name = "Alpha " + (layerHistoryCount + 1);
           if (objectValueContext == "make") {
             console.log(stateValueResult);
@@ -17544,7 +17569,7 @@ var LayersPanel = class extends ToolBase {
             bufferValueElement.isChannelVisible = true;
             bufferValueElement.maskFeatherRadius = channelDescriptor.Opct.v;
             if (channelDescriptor.Nm) bufferValueElement.name = channelDescriptor.Nm.v;
-            if (channelDescriptor.Clr) bufferValueElement.layerHighlightColor = util8.Iw.resolveRgbColor(channelDescriptor.Clr.v);
+            if (channelDescriptor.Clr) bufferValueElement.layerHighlightColor = util11.gradientRenderer.resolveRgbColor(channelDescriptor.Clr.v);
             if (channelDescriptor.classID == "SCch") {
               hasSelectionSource = true;
               ResultBuffer = null;
@@ -17582,14 +17607,14 @@ var LayersPanel = class extends ToolBase {
             }
             if (isSpotColor) {
               bufferValueElement.color = 255 - bufferValueElement.color;
-              util8.invertTransformOrBuffer(bufferValueElement.G);
+              util11.invertTransformOrBuffer(bufferValueElement.G);
             }
           }
           valueValueEntry.splice(layerHistoryCount, 0, bufferValueElement);
         } else if (objectValueContext == "delete") {
           if (appState && appState.getActiveMask() && appState.layerEditTargetMode == 1) {
             this.handleToolAction({
-              S: paintState5.b_
+              S: Layer5.b_
             }, alphaFactor, layerDocument, featureQuery, toolContext);
             return;
           }
@@ -17620,7 +17645,7 @@ var LayersPanel = class extends ToolBase {
             }
           }
           if (localItemResult) {
-            dispatchRequest = new stateEventPayload8(messageTypeCodes8.E.B, true);
+            dispatchRequest = new AppEvent11(AppMessages11.E.B, true);
             dispatchRequest.U = TransformTool.handToolId;
             dispatchRequest.data = {
               S: "setcls",
@@ -17636,7 +17661,7 @@ var LayersPanel = class extends ToolBase {
         if (event.name != null) color.name = event.name;
         if (event.EX != null) {
           if (color.EX + event.EX == 1) {
-            util8.invertTransformOrBuffer(color.G);
+            util11.invertTransformOrBuffer(color.G);
             color.color = 255 - color.color;
           }
           color.EX = event.EX;
@@ -17644,7 +17669,7 @@ var LayersPanel = class extends ToolBase {
         if (event.layerHighlightColor != null) color.layerHighlightColor = event.layerHighlightColor;
         if (event.maskFeatherRadius != null) color.maskFeatherRadius = event.maskFeatherRadius;
       }
-      entry = new HistoryRecord6("Channel Edit", this);
+      entry = new HistoryRecord9("Channel Edit", this);
       entry.data = {
         S: item,
         Z0: layerDocument.docExtraChannels.slice(0),
@@ -17659,19 +17684,19 @@ var LayersPanel = class extends ToolBase {
       this.applyHistoryRedo(entry.data, layerDocument);
       layerDocument.pushHistory(entry);
       if (entryObject) {
-        const channelOptionsAction = new stateEventPayload8(messageTypeCodes8.E.b, true);
+        const channelOptionsAction = new AppEvent11(AppMessages11.E.b, true);
         channelOptionsAction.data = {
-          S: messageTypeCodes8.m._a,
+          S: AppMessages11.m._a,
           dm: entryObject
         };
         alphaFactor.dispatchEvent(channelOptionsAction);
       }
     }
-    if (item == paintState5.aM) {
-      const documentBounds = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
-      entry = new HistoryRecord6(event.FS, this);
+    if (item == Layer5.aM) {
+      const documentBounds = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      entry = new HistoryRecord9(event.FS, this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: event.fA,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -17685,7 +17710,7 @@ var LayersPanel = class extends ToolBase {
         entry.data.Pj = fittedArtboardBounds;
       }
     }
-    if (item == paintState5.lD) {
+    if (item == Layer5.lD) {
       selectedLayerIndices = layerDocument.collectExpandedLayerIndices(null, event.z);
       let postDeleteSelectionIndex = 1e10;
       if (selectedLayerIndices.length == 0) return;
@@ -17707,10 +17732,10 @@ var LayersPanel = class extends ToolBase {
           null: actionDescriptorFactory5.createObjectReference("Lyr", true)
         }
       });
-      contextEntry = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
-      entry = new HistoryRecord6([6, 31], this);
+      contextEntry = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      entry = new HistoryRecord9([6, 31], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -17725,9 +17750,9 @@ var LayersPanel = class extends ToolBase {
         TransformTool.CropTransformToolBase.fitArtboards(layerDocument);
       }
     }
-    if (item == paintState5.Fa) {
-      if (!featureQuery.q(keyCodeHelper8.fr)) return;
-      entry = new HistoryRecord6("Switch Layer Link", this);
+    if (item == Layer5.Fa) {
+      if (!featureQuery.q(KeyboardState11.SHIFT)) return;
+      entry = new HistoryRecord9("Switch Layer Link", this);
       entry.data = {
         S: item,
         z: event.z
@@ -17735,13 +17760,13 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.gC) {
+    if (item == Layer5.gC) {
       elementValueResult = event.aPf ? event.aPf : layerDocument.selectedLayerIndices;
       let count = 0;
       let hasUnlinkedLayer = false;
       if (elementValueResult.length == 0) return;
       if (elementValueResult.length == 1 && layerDocument.layers[elementValueResult[0]].linkedLayerGroupId == 0) {
-        alert(localizationTable5.get([15, 7, 5]));
+        alert(localizationTable6.get([15, 7, 5]));
         return;
       }
       let valueValueItem = [];
@@ -17781,26 +17806,26 @@ var LayersPanel = class extends ToolBase {
         valueValueItem.push(linkedLayerGroupId);
         count = Math.max(count, linkedLayerGroupId);
       }
-      entry = new HistoryRecord6(hasUnlinkedLayer ? [6, 54, 0] : [6, 54, 1], this);
+      entry = new HistoryRecord9(hasUnlinkedLayer ? [6, 54, 0] : [6, 54, 1], this);
       entry.data = {
-        S: paintState5.gC,
+        S: Layer5.gC,
         ajr: resultItem,
         aA$: valueValueItem
       };
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.kL && (event.z != null || layerDocument.selectedLayerIndices.length != 0) || item == paintState5.G3) {
-      layerBatch = layerDocument.L3(item == paintState5.kL ? event.z : layerIndexValue, null, event.aLJ);
+    if (item == Layer5.kL && (event.z != null || layerDocument.selectedLayerIndices.length != 0) || item == Layer5.G3) {
+      layerBatch = layerDocument.L3(item == Layer5.kL ? event.z : layerIndexValue, null, event.aLJ);
       let ignoredObject;
-      if (item == paintState5.G3) {
+      if (item == Layer5.G3) {
         layerEntry = layerBatch[0];
         objectValueContext = layerEntry.layerExtraData.SoLd.Idnt.v;
         stateFactory = layerDocument.buildLayerCopyPayload(objectValueContext).Y();
-        layerEntry.layerExtraData.SoLd.Idnt.v = stateFactory.mediaChunkFourCc = parsedDoc5.generateRandomHexPrefix() + objectValueContext.slice(8);
+        layerEntry.layerExtraData.SoLd.Idnt.v = stateFactory.mediaChunkFourCc = EditorDocument5.generateRandomHexPrefix() + objectValueContext.slice(8);
         layerDocument.docExtraData.lnk2.push(stateFactory);
       }
-      if (item == paintState5.kL) {
+      if (item == Layer5.kL) {
         const options = {
           v3: "duplicate",
           Kg: {
@@ -17818,12 +17843,12 @@ var LayersPanel = class extends ToolBase {
         this.track(options);
         event.a86 = event.z;
       }
-      item = paintState5.hM;
+      item = Layer5.hM;
       event.Z = layerBatch;
       event.BV = layerDocument;
       event.Dl = layerDocument;
     }
-    if (item == paintState5.hM) {
+    if (item == Layer5.hM) {
       const kind = event.BV;
       const depth = event.Dl;
       let layerOffsetX = 0;
@@ -17835,10 +17860,10 @@ var LayersPanel = class extends ToolBase {
       let topLevelGroupCount = 0;
       if (kind != depth) {
         console.log("ADDLAYERS different projs");
-        const targetDocumentBounds = new layoutRect8(0, 0, depth.docWidth, depth.docHeight);
+        const targetDocumentBounds = new Rect10(0, 0, depth.docWidth, depth.docHeight);
         const sourceLinkIds = [];
         const remappedSourceLinkIds = [];
-        let importedLayerBounds = new layoutRect8();
+        let importedLayerBounds = new Rect10();
         for (xPosition = 0; xPosition < event.Z.length; xPosition++) {
           layerEntry = event.Z[xPosition];
           importedLayerBounds = importedLayerBounds.unionWith(layerEntry.boundsRect);
@@ -17846,7 +17871,7 @@ var LayersPanel = class extends ToolBase {
           objectValueContext = layerEntry.layerExtraData.SoLd.Idnt.v;
           if (sourceLinkIds.indexOf(objectValueContext) == -1) {
             sourceLinkIds.push(objectValueContext);
-            remappedSourceLinkIds.push(parsedDoc5.generateRandomHexPrefix() + objectValueContext.slice(8));
+            remappedSourceLinkIds.push(EditorDocument5.generateRandomHexPrefix() + objectValueContext.slice(8));
           }
           layerEntry.layerExtraData.SoLd.Idnt.v = remappedSourceLinkIds[sourceLinkIds.indexOf(objectValueContext)];
           compositeLayerContent = layerEntry.getSmartFilterEffectBuffer(kind);
@@ -17937,9 +17962,9 @@ var LayersPanel = class extends ToolBase {
         ResultBuffer = [];
         for (xPosition = 0; xPosition < value.length; xPosition++) ResultBuffer.push(EntryRecord.indexOf(value[xPosition]));
       }
-      entry = new HistoryRecord6([6, 0], this);
+      entry = new HistoryRecord9([6, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: depth.layers.slice(0),
         fA: EntryRecord,
         iC: ItemObject,
@@ -17952,7 +17977,7 @@ var LayersPanel = class extends ToolBase {
       this.applyHistoryRedo(entry.data, depth);
       if (layerOffsetX != 0 || layerOffsetY != 0) TransformTool.MoveTool.applyUniformOffset(depth, depth.collectExpandedLayerIndices(), null, layerOffsetX, layerOffsetY);
       if (hasArtboardGuides) {
-        entry.data.N7 = new layoutRect8(0, 0, depth.docWidth, depth.docHeight);
+        entry.data.N7 = new Rect10(0, 0, depth.docWidth, depth.docHeight);
         entry.data.Pj = TransformTool.CropTransformToolBase.getArtboardBounds(depth);
         TransformTool.CropTransformToolBase.fitArtboards(depth);
       }
@@ -17968,7 +17993,7 @@ var LayersPanel = class extends ToolBase {
       const sourceColorProfile = kind.getIccColorProfile();
       const targetColorProfile = depth.getIccColorProfile();
       if (kind != depth && (sourceColorProfile || targetColorProfile)) {
-        if (sourceColorProfile && targetColorProfile && util8.equals(sourceColorProfile[0], targetColorProfile[0])) {
+        if (sourceColorProfile && targetColorProfile && util11.equals(sourceColorProfile[0], targetColorProfile[0])) {
         } else {
           alert("Converting between color spaces");
           const lutSampleSize = 17;
@@ -17991,7 +18016,7 @@ var LayersPanel = class extends ToolBase {
         }
       }
     }
-    if (item == paintState5.P5) {
+    if (item == Layer5.P5) {
       localEntryElement = event.z != null ? [event.z] : layerDocument.collectExpandedLayerIndices();
       EntryRecord = layerDocument.layers.slice(0);
       for (xPosition = 0; xPosition < localEntryElement.length; xPosition++) {
@@ -17999,9 +18024,9 @@ var LayersPanel = class extends ToolBase {
         layerItem.stripSmartObjectLayerData(layerDocument);
         EntryRecord.splice(localEntryElement[xPosition], 1, layerItem);
       }
-      entry = new HistoryRecord6([6, 8], this);
+      entry = new HistoryRecord9([6, 8], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18010,7 +18035,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.aqQ) {
+    if (item == Layer5.aqQ) {
       EntryRecord = layerDocument.layers.slice(0);
       layerItem = EntryRecord[layerDocument.selectedLayerIndices[0]] = EntryRecord[layerDocument.selectedLayerIndices[0]].Y();
       const layerRecords = layerItem.layerExtraData.lmfx;
@@ -18026,8 +18051,8 @@ var LayersPanel = class extends ToolBase {
         localResultValueItem = localState.groupStartIndex;
       } else {
         layerBounds = layerItem.boundsRect;
-        layerMaskBuffer = util8.allocatePixelBuffer(layerBounds.getArea());
-        util8.extractInterleavedChannel(util8.convertBufferToBitDepth(layerItem.buffer, 8), layerMaskBuffer, 3);
+        layerMaskBuffer = util11.allocatePixelBuffer(layerBounds.getArea());
+        util11.extractInterleavedChannel(util11.convertBufferToBitDepth(layerItem.buffer, 8), layerMaskBuffer, 3);
       }
       const styleEffectGroups = layerEffectProcessor4.renderLayerEffectBuffers(layerRecords, layerItem.layerExtraData.fxrp, layerMaskBuffer, layerBounds, layerDocument, layerBounds);
       const effectEntriesByType = styleEffectGroups.J;
@@ -18058,12 +18083,12 @@ var LayersPanel = class extends ToolBase {
           }
           value.layerBlendMode = itemValueElement._A;
           value.layerOpacity = Math.round(255 * itemValueElement.Z8);
-          value.buffer = util8.convertBufferToBitDepth(itemValueElement.BY, layerDocument.depth);
+          value.buffer = util11.convertBufferToBitDepth(itemValueElement.BY, layerDocument.depth);
           value.boundsRect = itemValueElement.Mc.clone();
           value.boundsRect.offset(layerBounds.x, layerBounds.y);
           if (effectType == "FrFX") {
             value.buffer = value.buffer.slice(0);
-            util8.copyChannelToRgbaBuffer(util8.convertBufferToBitDepth(itemValueElement.yL ? itemValueElement.yL : itemValueElement.Zb, layerDocument.depth), value.buffer, 3);
+            util11.copyChannelToRgbaBuffer(util11.convertBufferToBitDepth(itemValueElement.yL ? itemValueElement.yL : itemValueElement.Zb, layerDocument.depth), value.buffer, 3);
             if (itemValueElement.yL) {
               contextValueElement = true;
               delete itemValueElement.yL;
@@ -18071,14 +18096,14 @@ var LayersPanel = class extends ToolBase {
             }
           }
           value.isClippingMask = !contextValueElement;
-          value.setLayerNamePaintState(layerItem.getName() + "'s " + localizationTable5.get(sourceData4.names[xPosition]));
+          value.setLayerNamePaintState(layerItem.getName() + "'s " + localizationTable6.get(sourceData4.names[xPosition]));
           EntryRecord.splice(contextValueElement ? localResultValueItem : nextLayerIndex, 0, value);
           if (contextValueElement) nextLayerIndex++;
         }
       }
-      entry = new HistoryRecord6("Styles to Layers", this);
+      entry = new HistoryRecord9("Styles to Layers", this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18087,10 +18112,10 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.a5I) {
+    if (item == Layer5.a5I) {
       localEntryElement = layerDocument.collectExpandedLayerIndices();
       EntryRecord = layerDocument.layers.slice(0);
-      pushHistory = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      pushHistory = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
       for (xPosition = 0; xPosition < localEntryElement.length; xPosition++) {
         layerObject = layerDocument.layers[localEntryElement[xPosition]];
         resultFunction = layerObject.isLayerVisible();
@@ -18105,8 +18130,8 @@ var LayersPanel = class extends ToolBase {
         layerDocument.fy([layerObject]);
         layerDocument.invalidateRenderRegion();
         layerDocument.renderDirtyLayers();
-        layerItem.buffer = util8.allocatePixelBuffer(sourceLayerBounds.getArea() * 4);
-        util8.copyRgbaPixelsInRect(layerDocument.getCompositeBuffer(), pushHistory, layerItem.buffer, sourceLayerBounds);
+        layerItem.buffer = util11.allocatePixelBuffer(sourceLayerBounds.getArea() * 4);
+        util11.copyRgbaPixelsInRect(layerDocument.getCompositeBuffer(), pushHistory, layerItem.buffer, sourceLayerBounds);
         layerItem.boundsRect = sourceLayerBounds;
         layerItem.layerOpacity = 255;
         layerItem.layerExtraData.iOpa = 255;
@@ -18120,9 +18145,9 @@ var LayersPanel = class extends ToolBase {
         layerItem.setVisibility(resultFunction);
         layerObject.setVisibility(resultFunction);
       }
-      entry = new HistoryRecord6([6, 34], this);
+      entry = new HistoryRecord9([6, 34], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18131,7 +18156,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Bh) {
+    if (item == Layer5.Bh) {
       localEntryElement = layerDocument.collectExpandedLayerIndices();
       EntryRecord = layerDocument.layers.slice(0);
       for (xPosition = 0; xPosition < localEntryElement.length; xPosition++) {
@@ -18139,14 +18164,14 @@ var LayersPanel = class extends ToolBase {
         const textLayerStyle = layerItem.layerExtraData.TySh;
         if (textLayerStyle == null) continue;
         layerEntry = new TextLayout4(textLayerStyle.d6, toolContext.jC, textLayerStyle.rg);
-        stateBuffer = util8.R.groupPathCommandsByColorKey(pathRasterizer4.buildTextLayoutPath(layerEntry, textLayerStyle, true));
+        stateBuffer = util11.vectorPathOps.groupPathCommandsByColorKey(pathRasterizer4.buildTextLayoutPath(layerEntry, textLayerStyle, true));
         for (const hexColorKey in stateBuffer) {
           const spotColorValue = stateBuffer[hexColorKey];
           pixelBuffer = layerItem.Y();
           delete pixelBuffer.layerExtraData.TySh;
           pixelBuffer.layerFlags = pixelBuffer.layerFlags | 1 << 4;
-          const vectorMask = new paintState5.vectorMaskState();
-          vectorMask.h = util8.R.buildBezierSubpathEntries(spotColorValue, false);
+          const vectorMask = new Layer5.vectorMaskState();
+          vectorMask.h = util11.vectorPathOps.buildBezierSubpathEntries(spotColorValue, false);
           if (pixelBuffer.layerExtraData.vmsk != null) {
             pixelBuffer.layerExtraData.vmsk.mergeSubpathBooleanModes();
             vectorMask.concat(pixelBuffer.layerExtraData.vmsk);
@@ -18158,7 +18183,7 @@ var LayersPanel = class extends ToolBase {
           const greenComponent = parseInt(hexColorKey.slice(3, 5), 16);
           ItemResult = parseInt(hexColorKey.slice(5, 7), 16);
           if (productVariant5 == 0) {
-            pixelBuffer.layerExtraData.SoCo = util8.C(sourceData4.TV[0]);
+            pixelBuffer.layerExtraData.SoCo = util11.deepClone(sourceData4.TV[0]);
             const solidColor = pixelBuffer.layerExtraData.SoCo.Clr.v;
             solidColor.Rd.v = redComponent;
             solidColor.Grn.v = greenComponent;
@@ -18176,9 +18201,9 @@ var LayersPanel = class extends ToolBase {
       ResultBuffer = layerDocument.selectedLayerIndices.slice(0);
       for (xPosition = ResultBuffer.length - 1; xPosition >= 0; xPosition--)
         if (ResultBuffer[xPosition] >= EntryRecord.length) ResultBuffer.splice(xPosition, 1);
-      entry = new HistoryRecord6([6, 40], this);
+      entry = new HistoryRecord9([6, 40], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18187,7 +18212,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.ayO) {
+    if (item == Layer5.ayO) {
       length = layerDocument.selectedLayerIndices.length;
       let intersectionBounds;
       let unionBounds;
@@ -18209,20 +18234,20 @@ var LayersPanel = class extends ToolBase {
           focusStackBuffers.push(layerItem.buffer);
           focusStackBounds.push(layerItem.boundsRect);
         }
-        localContextFunction = util8.a9t.slidingMaxOrMatchDescriptors(focusStackBuffers, focusStackBounds);
+        localContextFunction = util11.a9t.slidingMaxOrMatchDescriptors(focusStackBuffers, focusStackBounds);
         const focusStackChannelData = localContextFunction[0];
         redComponent = localContextFunction[1];
         const Value = [];
         for (xPosition = 0; xPosition < length; xPosition++) {
-          valueObject = new paintState5.maskChannel(layerDocument.depth);
+          valueObject = new Layer5.maskChannel(layerDocument.depth);
           valueObject.color = 255;
           valueObject.V = redComponent;
           valueObject.G = focusStackChannelData[xPosition];
           Value.push(layerDocument.selectedLayerIndices[xPosition], null, valueObject);
         }
-        entry = new HistoryRecord6("Focus-Stack", this);
+        entry = new HistoryRecord9("Focus-Stack", this);
         entry.data = {
-          S: paintState5.Zf,
+          S: Layer5.Zf,
           PS: Value
         };
         layerDocument.pushHistory(entry);
@@ -18244,22 +18269,22 @@ var LayersPanel = class extends ToolBase {
         layerItem = layerDocument.layers[layerDocument.selectedLayerIndices[xPosition]];
         redComponent = layerItem.boundsRect.clone();
         redComponent.inflate(1, 1);
-        ItemResult = util8.allocatePixelBuffer(redComponent.getArea() * 4);
-        util8.copyRgbaPixelsInRect(layerItem.buffer, layerItem.boundsRect, ItemResult, redComponent);
+        ItemResult = util11.allocatePixelBuffer(redComponent.getArea() * 4);
+        util11.copyRgbaPixelsInRect(layerItem.buffer, layerItem.boundsRect, ItemResult, redComponent);
         pixelBuffer.extend(redComponent);
-        const blendBuffer = util8.allocatePixelBuffer(redComponent.getArea() * 4);
-        util8.copyRgbaPixelsInRect(pixelBuffer.buffer, pixelBuffer.boundsRect, blendBuffer, redComponent);
-        entry = util8.allocatePixelBuffer(redComponent.getArea());
-        util8.extractInterleavedChannel(ItemResult, entry, 3);
-        util8.round(entry, 200);
-        util8.copyChannelToRgbaBuffer(entry, ItemResult, 3);
-        util8.v.blendLayersWithMode("norm", ItemResult, redComponent, blendBuffer, redComponent, redComponent, 1);
-        util8.poissonBlender.blendPoissonRegion(blendBuffer, entry, redComponent);
-        util8.copyRgbaPixelsInRect(blendBuffer, redComponent, pixelBuffer.buffer, pixelBuffer.boundsRect);
+        const blendBuffer = util11.allocatePixelBuffer(redComponent.getArea() * 4);
+        util11.copyRgbaPixelsInRect(pixelBuffer.buffer, pixelBuffer.boundsRect, blendBuffer, redComponent);
+        entry = util11.allocatePixelBuffer(redComponent.getArea());
+        util11.extractInterleavedChannel(ItemResult, entry, 3);
+        util11.round(entry, 200);
+        util11.copyChannelToRgbaBuffer(entry, ItemResult, 3);
+        util11.pixelCompositor.blendLayersWithMode("norm", ItemResult, redComponent, blendBuffer, redComponent, redComponent, 1);
+        util11.poissonBlender.blendPoissonRegion(blendBuffer, entry, redComponent);
+        util11.copyRgbaPixelsInRect(blendBuffer, redComponent, pixelBuffer.buffer, pixelBuffer.boundsRect);
       }
-      entry = new HistoryRecord6([2, 10, 0], this);
+      entry = new HistoryRecord9([2, 10, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18268,7 +18293,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.eS) {
+    if (item == Layer5.eS) {
       EntryRecord = layerDocument.layers.slice(0);
       elementObject = layerDocument.selectedLayerIndices.slice(0);
       for (xPosition = 0; xPosition < EntryRecord.length; xPosition++) {
@@ -18315,9 +18340,9 @@ var LayersPanel = class extends ToolBase {
         }
       }
       if (EntryRecord.length != layerDocument.layers.length) {
-        entry = new HistoryRecord6("Splitting open paths", this);
+        entry = new HistoryRecord9("Splitting open paths", this);
         entry.data = {
-          S: paintState5.aM,
+          S: Layer5.aM,
           Ad: layerDocument.layers.slice(0),
           fA: EntryRecord,
           iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18327,18 +18352,18 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.i9) {
+    if (item == Layer5.i9) {
       this.handleToolAction({
-        S: paintState5.eS
+        S: Layer5.eS
       }, alphaFactor, layerDocument, featureQuery, toolContext);
       ItemObject = layerDocument.selectedLayerIndices.slice(0);
       objectElement = layerDocument.layers.slice(0);
       localEntryElement = layerDocument.collectExpandedLayerIndices();
       if (localEntryElement.length == 0) return;
       layerDocument.convertLayersToSmartObject(localEntryElement, false, event.cr);
-      entry = new HistoryRecord6([6, 36, 0], this);
+      entry = new HistoryRecord9([6, 36, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: objectElement,
         fA: layerDocument.layers.slice(),
         iC: ItemObject,
@@ -18347,15 +18372,15 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.atj) {
+    if (item == Layer5.atj) {
       stateValue = appState.layerExtraData.SoLd;
       if (stateValue == null) return;
       objectValueContext = stateValue.Idnt.v;
       const smartObjectDocument = layerDocument.buildLayerCopyPayload(objectValueContext);
       smartObjectDocument.Vc(false);
-      objectNode = util8.convertBufferToBitDepth(smartObjectDocument.decodedMipmapPyramid[0], 8);
+      objectNode = util11.convertBufferToBitDepth(smartObjectDocument.decodedMipmapPyramid[0], 8);
       redComponent = smartObjectDocument.decodedMipmapPyramid[1];
-      if (util8.hasTransparency(objectNode)) {
+      if (util11.hasTransparency(objectNode)) {
         alert("The smart object contains transparency.");
         return;
       }
@@ -18363,20 +18388,20 @@ var LayersPanel = class extends ToolBase {
         [objectNode.buffer]
       ], redComponent.width, redComponent.height, [90]);
       this.handleToolAction({
-        S: paintState5.m8,
+        S: Layer5.m8,
         data: new Uint8Array(jpegCodec),
         linkedResourcePath: "image.jpg"
       }, alphaFactor, layerDocument, featureQuery, toolContext);
       console.log(layerDocument.docExtraData);
       return;
     }
-    if (item == paintState5.sA) {
+    if (item == Layer5.sA) {
       stateValue = appState.layerExtraData.SoLd;
       let bufferValueEntry = false;
       if (stateValue == null) return;
       objectValueContext = stateValue.Idnt.v;
-      const elementValueEntry = new parsedDoc5();
-      advanceOffset.parseFormatData(layerDocument.resolveDecodedLinkedResource(objectValueContext).raw.buffer, elementValueEntry);
+      const elementValueEntry = new EditorDocument5();
+      psdCodec.parseFormatData(layerDocument.resolveDecodedLinkedResource(objectValueContext).raw.buffer, elementValueEntry);
       if (event.yR != "del")
         for (xPosition = 1; xPosition < elementValueEntry.layers.length - 1; xPosition++) elementValueEntry.layers[xPosition].setVisibility(false);
       if (event.yR == "switch") {
@@ -18389,14 +18414,14 @@ var LayersPanel = class extends ToolBase {
         layerItem = elementValueEntry.createLayerNode();
         layerItem.boundsRect = appState.boundsRect.clone();
         layerItem.setLayerNamePaintState(event.afk);
-        const variationPixelBuffer = layerItem.buffer = util8.allocatePixelBuffer(layerItem.boundsRect.getArea() * 4);
-        util8.copyRgbaPixelsInRect(event.n[0], event.n[1], variationPixelBuffer, layerItem.boundsRect);
+        const variationPixelBuffer = layerItem.buffer = util11.allocatePixelBuffer(layerItem.boundsRect.getArea() * 4);
+        util11.copyRgbaPixelsInRect(event.n[0], event.n[1], variationPixelBuffer, layerItem.boundsRect);
         layerItem.boundsRect.x = layerItem.boundsRect.y = 0;
         elementValueEntry.layers.splice(elementValueEntry.layers.length - 1, 0, layerItem);
       }
       const encodedPsdBytes = encodeOptions5._c.encode(elementValueEntry);
       this.handleToolAction({
-        S: paintState5.m8,
+        S: Layer5.m8,
         data: new Uint8Array(encodedPsdBytes),
         linkedResourcePath: "image.psd",
         id: objectValueContext,
@@ -18404,7 +18429,7 @@ var LayersPanel = class extends ToolBase {
       }, alphaFactor, layerDocument, featureQuery, toolContext);
       return;
     }
-    if (item == paintState5.m8) {
+    if (item == Layer5.m8) {
       pushHistory = event.currentDocument;
       objectValueContext = event.id;
       if (pushHistory == null) pushHistory = layerDocument;
@@ -18428,9 +18453,9 @@ var LayersPanel = class extends ToolBase {
         entry = previousHistoryEntry;
         entry.data.OY = stateFactory;
       } else {
-        entry = new HistoryRecord6(event.au6 ? "Select Variation" : [6, 36, 1], this);
+        entry = new HistoryRecord9(event.au6 ? "Select Variation" : [6, 36, 1], this);
         entry.data = {
-          S: paintState5.m8,
+          S: Layer5.m8,
           id: objectValueContext,
           atd: contextObject,
           OY: stateFactory
@@ -18439,8 +18464,8 @@ var LayersPanel = class extends ToolBase {
       }
       this.applyHistoryRedo(entry.data, pushHistory);
     }
-    if (item == paintState5.z$) {
-      entry = new HistoryRecord6([6, 36, 4], this);
+    if (item == Layer5.z$) {
+      entry = new HistoryRecord9([6, 36, 4], this);
       entry.data = {
         S: item,
         z: layerIndexValue,
@@ -18450,7 +18475,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.x7) {
+    if (item == Layer5.x7) {
       let ItemBuffer;
       let importedLayerName;
       if (event.brushPresetCategories) {
@@ -18476,15 +18501,15 @@ var LayersPanel = class extends ToolBase {
           localContext = value.isLayerGroup() ? valueState : valueState + 1;
         }
       }
-      let placementBounds = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      let placementBounds = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
       const insertionLayerIndex = layerDocument.getActiveArtboardLayerIndex();
       if (insertionLayerIndex != -1) placementBounds = layerDocument.layers[insertionLayerIndex].getArtboardRect();
       localResultBuffer = layerDocument.createSmartObjectLayerFromBytes(ItemBuffer, importedLayerName, null, null, placementBounds, toolContext.jC, alphaFactor);
       EntryRecord = layerDocument.layers.slice(0);
       EntryRecord.splice(localContext, 0, localResultBuffer);
-      entry = new HistoryRecord6([6, 36, 2], this);
+      entry = new HistoryRecord9([6, 36, 2], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18493,7 +18518,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.$d && event.yR == "merge") {
+    if (item == Layer5.$d && event.yR == "merge") {
       let findCumulativeBucketIndex = function(array, gD) {
         let index2 = 0;
         let cumulative = 0;
@@ -18631,7 +18656,7 @@ var LayersPanel = class extends ToolBase {
         }
       }
       resultFunction = [];
-      pushHistory = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      pushHistory = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
       for (xPosition = 0; xPosition < layerDocument.layers.length; xPosition++) {
         resultFunction[xPosition] = layerDocument.layers[xPosition].isLayerVisible();
         layerDocument.layers[xPosition].setVisibility(false);
@@ -18668,9 +18693,9 @@ var LayersPanel = class extends ToolBase {
         layerDocument.invalidateRenderRegion();
         layerDocument.renderDirtyLayers();
         objectNode = layerDocument.getCompositeBuffer();
-        layerItem.boundsRect = util8.computeTrimBounds(objectNode, pushHistory, 2);
-        layerItem.buffer = util8.allocatePixelBuffer(layerItem.boundsRect.getArea() * 4);
-        util8.copyRgbaPixelsInRect(objectNode, pushHistory, layerItem.buffer, layerItem.boundsRect);
+        layerItem.boundsRect = util11.computeTrimBounds(objectNode, pushHistory, 2);
+        layerItem.buffer = util11.allocatePixelBuffer(layerItem.boundsRect.getArea() * 4);
+        util11.copyRgbaPixelsInRect(objectNode, pushHistory, layerItem.buffer, layerItem.boundsRect);
         for (xPosition = 0; xPosition < valueBuffer.length; xPosition++) {
           resultValueBuffer = element[xPosition];
           parent = layerDocument.layers[itemValueEntry[xPosition]];
@@ -18689,9 +18714,9 @@ var LayersPanel = class extends ToolBase {
       layerItem.layerFlags = 24;
       EntryRecord.splice(selectedLayerIndices[0] + 1 + roundedSegmentWidth.length, 0, layerItem);
       for (xPosition = 0; xPosition < layerDocument.layers.length; xPosition++) layerDocument.layers[xPosition].setVisibility(resultFunction[xPosition]);
-      entry = new HistoryRecord6([6, 12, 0], this);
+      entry = new HistoryRecord9([6, 12, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers,
         fA: EntryRecord,
         iC: itemState,
@@ -18700,7 +18725,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.tG) {
+    if (item == Layer5.tG) {
       stateEntry = event.Bp;
       const contextContext = layerDocument.selectedLayerIndices.slice(0);
       contextContext.sort(function(leftOperand, fs) {
@@ -18729,7 +18754,7 @@ var LayersPanel = class extends ToolBase {
       ];
       layerBatch = [];
       const localValueEntry = pathfinderOperations[stateEntry];
-      const EntryState = paintState5.vectorMaskState.clonePathEntryRecords;
+      const EntryState = Layer5.vectorMaskState.clonePathEntryRecords;
       if (localValueEntry.length != 1 && contextContext.length > 2) {
         alert("This can be done only to two layers");
         return;
@@ -18755,7 +18780,7 @@ var LayersPanel = class extends ToolBase {
           const valueRecord = localValueEntry[xPosition];
           layerItem = layerDocument.layers[contextContext[stateEntry == 1 ? 0 : contextContext.length - 1]].Y();
           EntryContext = layerItem.layerExtraData.vmsk;
-          util8.Lq.invalidateAllKeyShapes(layerItem.layerExtraData.vogk);
+          util11.liveShapeOps.invalidateAllKeyShapes(layerItem.layerExtraData.vogk);
           map.unshift(layerItem);
           if (valueRecord.length == 1) EntryContext.h = EntryState(valueRecord == "A" ? volume : localResultObject);
           else {
@@ -18774,7 +18799,7 @@ var LayersPanel = class extends ToolBase {
                 s: 2,
                 i: 3
               }[valueRecord[1]];
-            EntryContext.h = util8.l.mergeBooleanPathEntries(entry.concat(ItemResult.slice(2)));
+            EntryContext.h = util11.vectorPathOperations.mergeBooleanPathEntries(entry.concat(ItemResult.slice(2)));
             if (valueRecord[3] == "s") layerItem.layerExtraData.vstl.CJ = [];
           }
         }
@@ -18785,7 +18810,7 @@ var LayersPanel = class extends ToolBase {
       for (xPosition = 0; xPosition < map.length; xPosition++) {
         layerItem = map[xPosition];
         valueFunction = layerItem.layerExtraData.vmsk.h;
-        const entryItem = util8.l.countPathSubpaths(valueFunction, true);
+        const entryItem = util11.vectorPathOperations.countPathSubpaths(valueFunction, true);
         if (entryItem == 1) {
           localContextFunction.push(layerItem);
           continue;
@@ -18793,9 +18818,9 @@ var LayersPanel = class extends ToolBase {
         for (valueState = 0; valueState < entryItem; valueState++) {
           pixelBuffer = layerItem.Y();
           EntryContext = pixelBuffer.layerExtraData.vmsk;
-          state = util8.l.findSubpathHeaderIndex(valueFunction, valueState, true);
+          state = util11.vectorPathOperations.findSubpathHeaderIndex(valueFunction, valueState, true);
           EntryContext.h = EntryContext.h.slice(0, 2).concat(EntryContext.h.slice(state, state + valueFunction[state].length + 1));
-          localResultFunction = util8.l.computePathBounds(EntryContext.h);
+          localResultFunction = util11.vectorPathOperations.computePathBounds(EntryContext.h);
           if (valueState == 0) {
             itemContext.push(localResultFunction);
             localContextFunction.push(pixelBuffer);
@@ -18829,9 +18854,9 @@ var LayersPanel = class extends ToolBase {
         EntryRecord.splice(contextContext[0] + xPosition, 0, layerBatch[xPosition]);
         ResultBuffer.push(contextContext[0] + xPosition);
       }
-      entry = new HistoryRecord6("Pathfinder", this);
+      entry = new HistoryRecord9("Pathfinder", this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices,
@@ -18840,7 +18865,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.au$) {
+    if (item == Layer5.au$) {
       EntryRecord = layerDocument.layers.slice(0);
       ResultBuffer = [];
       layerHistoryCount = layerDocument.selectedLayerIndices[0];
@@ -18851,8 +18876,8 @@ var LayersPanel = class extends ToolBase {
         layerItem = layerObject.Y();
         EntryContext = layerItem.layerExtraData.vmsk;
         valueFunction = EntryContext.h;
-        const objectFunction = util8.l.findSubpathHeaderIndex(valueFunction, valueState);
-        let stateState = util8.l.findSubpathHeaderIndex(valueFunction, valueState + 1);
+        const objectFunction = util11.vectorPathOperations.findSubpathHeaderIndex(valueFunction, valueState);
+        let stateState = util11.vectorPathOperations.findSubpathHeaderIndex(valueFunction, valueState + 1);
         if (objectFunction == -1) break;
         if (stateState == -1) stateState = 1e9;
         EntryContext.h = valueFunction.slice(0, 2).concat(valueFunction.slice(objectFunction, stateState));
@@ -18861,9 +18886,9 @@ var LayersPanel = class extends ToolBase {
         ResultBuffer.push(layerHistoryCount + valueState);
         valueState++;
       }
-      entry = new HistoryRecord6([6, 12, 0], this);
+      entry = new HistoryRecord9([6, 12, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18872,16 +18897,16 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.ce || item == paintState5.Tx) {
-      const bufferEntry = item != paintState5.Tx && layerDocument.selectedLayerIndices.length == 1 && !layerDocument.layers[layerDocument.selectedLayerIndices[0]].isLayerGroup();
+    if (item == Layer5.ce || item == Layer5.Tx) {
+      const bufferEntry = item != Layer5.Tx && layerDocument.selectedLayerIndices.length == 1 && !layerDocument.layers[layerDocument.selectedLayerIndices[0]].isLayerGroup();
       let contextValueState = true;
       localResultBuffer = null;
       if (bufferEntry && layerDocument.selectedLayerIndices[0] == 0) return;
-      const elementValueState = item == paintState5.ce && event.z != null && layerDocument.selectedLayerIndices.indexOf(event.z) == -1;
+      const elementValueState = item == Layer5.ce && event.z != null && layerDocument.selectedLayerIndices.indexOf(event.z) == -1;
       objectElement = layerDocument.layers.slice(0);
       ItemObject = layerDocument.selectedLayerIndices.slice(0);
       if (bufferEntry || elementValueState) layerDocument.selectedLayerIndices = [layerIndexValue, layerIndexValue - 1];
-      if (item == paintState5.Tx) {
+      if (item == Layer5.Tx) {
         layerDocument.selectedLayerIndices = [];
         for (xPosition = 0; xPosition < layerDocument.layers.length; xPosition++)
           if (layerDocument.layers[xPosition].isLayerVisible()) layerDocument.selectedLayerIndices.push(xPosition);
@@ -18890,8 +18915,8 @@ var LayersPanel = class extends ToolBase {
       localEntryElement.sort(function(leftOperand, rightOperand) {
         return leftOperand - rightOperand;
       });
-      let ValueFunction = new layoutRect8();
-      pushHistory = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      let ValueFunction = new Rect10();
+      pushHistory = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
       for (xPosition = 0; xPosition < localEntryElement.length; xPosition++) {
         layerIndex = localEntryElement[xPosition];
         layerItem = layerDocument.layers[layerIndex];
@@ -18914,13 +18939,13 @@ var LayersPanel = class extends ToolBase {
             EntryContext = localResultBuffer.layerExtraData.vmsk;
           } else {
             value = layerDocument.layers[localEntryElement[xPosition]];
-            entryValueBuffer = paintState5.vectorMaskState.clonePathEntryRecords(value.layerExtraData.vmsk.h);
+            entryValueBuffer = Layer5.vectorMaskState.clonePathEntryRecords(value.layerExtraData.vmsk.h);
             if (stateEntry != null) {
               for (guideIndex = 0; guideIndex < entryValueBuffer.length; guideIndex++)
                 if (entryValueBuffer[guideIndex].RM != null && entryValueBuffer[guideIndex].RM != -1) entryValueBuffer[guideIndex].RM = [1, 2, 3, 0][stateEntry];
             }
             EntryContext.h = EntryContext.h.concat(entryValueBuffer.slice(2));
-            localResultBuffer.layerExtraData.vogk = localResultBuffer.layerExtraData.vogk.concat(util8.C(value.layerExtraData.vogk));
+            localResultBuffer.layerExtraData.vogk = localResultBuffer.layerExtraData.vogk.concat(util11.deepClone(value.layerExtraData.vogk));
           }
         }
         localResultBuffer.layerExtraData.vmsk.isMaskCacheDirty = true;
@@ -18929,12 +18954,12 @@ var LayersPanel = class extends ToolBase {
         localResultBuffer = layerDocument.createLayerNode();
         localResultBuffer.setLayerNamePaintState(layerDocument.layers[localEntryElement[localEntryElement.length - 1]].getName());
         localResultBuffer.boundsRect = ValueFunction;
-        localResultBuffer.buffer = util8.allocatePixelBuffer(ValueFunction.getArea() * 4, layerDocument.depth);
+        localResultBuffer.buffer = util11.allocatePixelBuffer(ValueFunction.getArea() * 4, layerDocument.depth);
         const artboardData = layerDocument.docExtraData.artd;
         delete layerDocument.docExtraData.artd;
         const ItemFunction = layerDocument.getCompositeBuffer(localEntryElement);
         if (artboardData) layerDocument.docExtraData.artd = artboardData;
-        util8.copyRgbaPixelsInRect(ItemFunction, pushHistory, localResultBuffer.buffer, ValueFunction);
+        util11.copyRgbaPixelsInRect(ItemFunction, pushHistory, localResultBuffer.buffer, ValueFunction);
         localResultBuffer.trimMaskToNonZeroBounds();
         localResultBuffer.invalidateRenderRegion();
       } else {
@@ -18948,7 +18973,7 @@ var LayersPanel = class extends ToolBase {
       let localResultEntry = flag;
       let valueValueResult = -1;
       if (event.Kg && event.Kg.Dplc && event.Kg.Dplc.v) localResultEntry = true;
-      if (localResultEntry && item == paintState5.Tx && ItemObject.length != 0 && layerDocument.layers[ItemObject[0]].hasRelevantPixelData() && layerDocument.layers[ItemObject[0]].boundsRect.isEmpty()) {
+      if (localResultEntry && item == Layer5.Tx && ItemObject.length != 0 && layerDocument.layers[ItemObject[0]].hasRelevantPixelData() && layerDocument.layers[ItemObject[0]].boundsRect.isEmpty()) {
         valueValueResult = ItemObject[0];
       }
       if (valueValueResult != -1 || bufferEntry) {
@@ -18967,9 +18992,9 @@ var LayersPanel = class extends ToolBase {
       EntryRecord.splice(resultState, 0, localResultBuffer);
       ResultBuffer = [resultState];
       if (elementValueState) ResultBuffer = ItemObject.slice(0);
-      entry = new HistoryRecord6([6, 12, 0], this);
+      entry = new HistoryRecord9([6, 12, 0], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: objectElement,
         fA: EntryRecord,
         iC: ItemObject,
@@ -18978,17 +19003,17 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.aFh) {
+    if (item == Layer5.aFh) {
       pixelBuffer = layerDocument.createLayerNode();
-      pixelBuffer.boundsRect = new layoutRect8(0, 0, layerDocument.docWidth, layerDocument.docHeight);
-      pixelBuffer.buffer = util8.allocatePixelBuffer(pixelBuffer.boundsRect.getArea() * 4, layerDocument.depth);
-      pixelBuffer.buffer.fill(util8.maxChannelValueForBitDepth(layerDocument.depth));
-      util8.v.blendLayersWithMode("norm", layerDocument.getCompositeBuffer(), pixelBuffer.boundsRect, pixelBuffer.buffer, pixelBuffer.boundsRect, pixelBuffer.boundsRect, 1);
+      pixelBuffer.boundsRect = new Rect10(0, 0, layerDocument.docWidth, layerDocument.docHeight);
+      pixelBuffer.buffer = util11.allocatePixelBuffer(pixelBuffer.boundsRect.getArea() * 4, layerDocument.depth);
+      pixelBuffer.buffer.fill(util11.maxChannelValueForBitDepth(layerDocument.depth));
+      util11.pixelCompositor.blendLayersWithMode("norm", layerDocument.getCompositeBuffer(), pixelBuffer.boundsRect, pixelBuffer.buffer, pixelBuffer.boundsRect, pixelBuffer.boundsRect, 1);
       pixelBuffer.setLayerNamePaintState("Background");
       pixelBuffer.layerExtraData.lspf = 1 << 2;
-      entry = new HistoryRecord6([6, 12, 1], this);
+      entry = new HistoryRecord9([6, 12, 1], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(),
         fA: [pixelBuffer],
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -18997,14 +19022,14 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    const objectItem = item == paintState5.UR || item == paintState5._8;
-    if (item == paintState5.makeLayer || item == paintState5.makeAdjustmentLayer || item == paintState5.dj || item == paintState5.kp || objectItem) {
+    const objectItem = item == Layer5.UR || item == Layer5._8;
+    if (item == Layer5.makeLayer || item == Layer5.makeAdjustmentLayer || item == Layer5.dj || item == Layer5.kp || objectItem) {
       layerItem = objectItem ? layerDocument.L3()[0] : layerDocument.createLayerNode();
-      selectedValues = localizationTable5.get([0, 3]);
+      selectedValues = localizationTable6.get([0, 3]);
       stateResult = event.Gn;
       let bufferItem = false;
       let elementEntry;
-      if (item == paintState5.dj) selectedValues = localizationTable5.get([12, 76, 1]);
+      if (item == Layer5.dj) selectedValues = localizationTable6.get([12, 76, 1]);
       if (objectItem) {
         if (layerDocument.activeSelection) {
           layerObject = layerDocument.layers[layerDocument.selectedLayerIndices[0]];
@@ -19022,17 +19047,17 @@ var LayersPanel = class extends ToolBase {
         layerItem.isClippingMask = false;
         if ((layerItem.layerFlags & 1) != 0) layerItem.layerFlags--;
       }
-      if (item == paintState5.kp) {
-        const localItemContext = util8.getBufferBitDepth(layerItem.buffer);
+      if (item == Layer5.kp) {
+        const localItemContext = util11.getBufferBitDepth(layerItem.buffer);
         const EntryItem = event.pB.buffer.slice(0);
         layerItem.boundsRect = TransformTool.LayersPanel.computePastedLayerBounds(event.pB, layerDocument);
-        if (localItemContext == 32 && util8.getBufferBitDepth(EntryItem) == 8) util8.convertSrgbBufferToLinear(EntryItem);
-        layerItem.buffer = util8.convertBufferToBitDepth(EntryItem, localItemContext);
+        if (localItemContext == 32 && util11.getBufferBitDepth(EntryItem) == 8) util11.convertSrgbBufferToLinear(EntryItem);
+        layerItem.buffer = util11.convertBufferToBitDepth(EntryItem, localItemContext);
         if (productVariant5 == 1) {
           const ResultEntry = UPNG.encode([layerItem.buffer.buffer], layerItem.boundsRect.width, layerItem.boundsRect.height);
-          dispatchRequest = new stateEventPayload8(messageTypeCodes8.E.B, true);
+          dispatchRequest = new AppEvent11(AppMessages11.E.B, true);
           dispatchRequest.data = {
-            S: paintState5.x7,
+            S: Layer5.x7,
             currentDocument: ResultEntry,
             brushPresetCategories: "Image"
           };
@@ -19041,13 +19066,13 @@ var LayersPanel = class extends ToolBase {
           return;
         }
         if (event.a3C && layerDocument.activeSelection) {
-          layerItem.userMask = new paintState5.maskChannel(layerDocument.depth);
+          layerItem.userMask = new Layer5.maskChannel(layerDocument.depth);
           layerItem.userMask.V = layerDocument.activeSelection.V;
           layerItem.userMask.color = 0;
           layerItem.userMask.G = layerDocument.activeSelection.G.slice(0);
         }
       }
-      if (item == paintState5.makeLayer) {
+      if (item == Layer5.makeLayer) {
         this.track({
           v3: "make",
           Kg: {
@@ -19056,12 +19081,12 @@ var LayersPanel = class extends ToolBase {
           }
         });
       }
-      if (item == paintState5.makeAdjustmentLayer) {
+      if (item == Layer5.makeAdjustmentLayer) {
         layerItem.layerFlags |= 16;
         strokeStyle = event.Kg.Usng.v;
         let valueObjectState = strokeStyle.Type.v;
         const itemValueBuffer = adjustmentTypeDefinitions2.c4[valueObjectState.classID];
-        selectedValues = localizationTable5.get(adjustmentTypeDefinitions2.names[itemValueBuffer]);
+        selectedValues = localizationTable6.get(adjustmentTypeDefinitions2.names[itemValueBuffer]);
         if (strokeStyle.Nm) stateResult = strokeStyle.Nm.v;
         layerItem.layerExtraData[itemValueBuffer] = filterCatalog3.createDefaultConfig(itemValueBuffer);
         if (layerItem.layerExtraData[itemValueBuffer] == null) layerItem.layerExtraData[itemValueBuffer] = {};
@@ -19069,11 +19094,11 @@ var LayersPanel = class extends ToolBase {
           for (xPosition = 0; xPosition < toolContext.tB.length; xPosition++)
             if (toolContext.tB[xPosition].Nm.v.startsWith(strokeStyle.Nm.v)) valueObjectState = toolContext.tB[xPosition];
         }
-        for (const entryObjectValue in valueObjectState) layerItem.layerExtraData[itemValueBuffer][entryObjectValue] = util8.C(valueObjectState[entryObjectValue]);
+        for (const entryObjectValue in valueObjectState) layerItem.layerExtraData[itemValueBuffer][entryObjectValue] = util11.deepClone(valueObjectState[entryObjectValue]);
         layerItem.userMask = TransformTool.LayersPanel.createMaskChannelFromDocument(layerDocument);
         layerItem.layerEditTargetMode = 1;
       }
-      if (item == paintState5.dj) {
+      if (item == Layer5.dj) {
         layerItem.layerFlags |= 16;
         stateValueResult = event.Kg;
         strokeStyle = stateValueResult.Usng.v;
@@ -19088,15 +19113,15 @@ var LayersPanel = class extends ToolBase {
             add = stateBuffer[stateItem[0]].add;
             layerItem.layerExtraData.vmsk = add.vmsk.Y();
             layerItem.layerExtraData.vstk = sourceData4.qs.createDefaultConfig(true);
-            layerItem.layerExtraData.vogk = util8.C(add.vogk);
+            layerItem.layerExtraData.vogk = util11.deepClone(add.vogk);
             layerDocument.artboardGuidesList = [];
           } else layerItem.userMask = TransformTool.LayersPanel.createMaskChannelFromDocument(layerDocument);
         } else {
-          layerItem.layerExtraData.vmsk = new paintState5.vectorMaskState();
-          layerItem.layerExtraData.vstk = util8.C(strokeStyle.strokeStyle ? strokeStyle.strokeStyle.v : sourceData4.qs.createDefaultConfig(true));
+          layerItem.layerExtraData.vmsk = new Layer5.vectorMaskState();
+          layerItem.layerExtraData.vstk = util11.deepClone(strokeStyle.strokeStyle ? strokeStyle.strokeStyle.v : sourceData4.qs.createDefaultConfig(true));
           layerItem.layerExtraData.vogk = [];
           if (resultNode) {
-            bufferFunction = util8.Lq.buildKeyOriginFromShapeDescriptor(resultNode, layerDocument.docWidth, layerDocument.docHeight);
+            bufferFunction = util11.liveShapeOps.buildKeyOriginFromShapeDescriptor(resultNode, layerDocument.docWidth, layerDocument.docHeight);
             if (bufferFunction) {
               layerItem.layerExtraData.vogk = [bufferFunction];
               layerItem.layerExtraData.vmsk.h.push({
@@ -19104,18 +19129,18 @@ var LayersPanel = class extends ToolBase {
                 RM: 1,
                 length: 0
               });
-              util8.Lq.rebuildLiveShapePathSubpaths(layerItem.layerExtraData.vogk, layerItem.layerExtraData.vmsk);
+              util11.liveShapeOps.rebuildLiveShapePathSubpaths(layerItem.layerExtraData.vogk, layerItem.layerExtraData.vmsk);
             } else {
               resultNode = resultNode.v;
               const classID = resultNode.classID;
               if (classID == "Plgn") {
                 val = resultNode.Cntr.v;
                 bias = resultNode.corner.v;
-                val = new pointVector8(val.Hrzn.v.val, val.Vrtc.v.val);
-                bias = new pointVector8(bias.Hrzn.v.val, bias.Vrtc.v.val);
-                layerItem.layerExtraData.vmsk.h = util8.l.buildSvgLayerPath.buildRegularPolygonPath(val.x, val.y, Math.sqrt(bias.x * bias.x + bias.y * bias.y), Math.atan2(bias.y, bias.x), resultNode.sides.v, 0);
+                val = new Point11(val.Hrzn.v.val, val.Vrtc.v.val);
+                bias = new Point11(bias.Hrzn.v.val, bias.Vrtc.v.val);
+                layerItem.layerExtraData.vmsk.h = util11.vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath(val.x, val.y, Math.sqrt(bias.x * bias.x + bias.y * bias.y), Math.atan2(bias.y, bias.x), resultNode.sides.v, 0);
               } else if (classID == "customShape") {
-                localResultFunction = util8.Lq.createRectFromBoundsDescriptor(resultNode);
+                localResultFunction = util11.liveShapeOps.createRectFromBoundsDescriptor(resultNode);
                 const contextConstructor = localResultFunction[2] - localResultFunction[0];
                 const elementValueObject = localResultFunction[3] - localResultFunction[1];
                 const ValueRecord = toolContext.sq;
@@ -19124,9 +19149,9 @@ var LayersPanel = class extends ToolBase {
                 for (xPosition = 0; xPosition < ValueRecord.length; xPosition++)
                   if (ValueRecord[xPosition].bx == resultNode.Nm.v) localItemBuffer = ValueRecord[xPosition];
                 if (localItemBuffer) {
-                  EntryBuffer = paintState5.vectorMaskState.clonePathEntryRecords(localItemBuffer.h);
-                  util8.l.transformPathPointsByMatrix(EntryBuffer, new matrixTransform6(contextConstructor, 0, 0, elementValueObject, localResultFunction[0], localResultFunction[1]));
-                } else EntryBuffer = util8.l.buildSvgLayerPath.Rect(localResultFunction[0], localResultFunction[1], contextConstructor, elementValueObject, 0);
+                  EntryBuffer = Layer5.vectorMaskState.clonePathEntryRecords(localItemBuffer.h);
+                  util11.vectorPathOperations.transformPathPointsByMatrix(EntryBuffer, new Matrix2D8(contextConstructor, 0, 0, elementValueObject, localResultFunction[0], localResultFunction[1]));
+                } else EntryBuffer = util11.vectorPathOperations.buildSvgLayerPath.Rect(localResultFunction[0], localResultFunction[1], contextConstructor, elementValueObject, 0);
                 layerItem.layerExtraData.vmsk.h = EntryBuffer;
               }
               layerItem.buildVectorKeyOrigins();
@@ -19140,10 +19165,10 @@ var LayersPanel = class extends ToolBase {
             patternLayer: 2
           }[classId.classID];
           const valueContext = ["SoCo", "GdFl", "PtFl"][localResultValue];
-          layerItem.layerExtraData[valueContext] = util8.C(sourceData4.TV[localResultValue]);
-          if (localResultValue == 0) layerItem.layerExtraData[valueContext].Clr.v = util8.Iw.dG(util8.unpackInt24ToRgbObject(toolContext.strokeStepSpacing));
+          layerItem.layerExtraData[valueContext] = util11.deepClone(sourceData4.TV[localResultValue]);
+          if (localResultValue == 0) layerItem.layerExtraData[valueContext].Clr.v = util11.gradientRenderer.dG(util11.unpackInt24ToRgbObject(toolContext.strokeStepSpacing));
           TransformTool.LayersPanel.copyFillLayerPropertiesToDescriptor(classId, layerItem.layerExtraData[valueContext], localResultValue);
-          if (resultNode == null) selectedValues = localizationTable5.get([6, 48, 0, localResultValue]);
+          if (resultNode == null) selectedValues = localizationTable6.get([6, 48, 0, localResultValue]);
           const itemValueResult = layerDocument.getActiveArtboardLayerIndex();
           if (valueContext == "GdFl" && itemValueResult != -1) {
             layerBounds = layerDocument.layers[itemValueResult].getArtboardRect();
@@ -19165,7 +19190,7 @@ var LayersPanel = class extends ToolBase {
           }
           layerItem.updateLayerMasksAndVectorFill(layerDocument);
         } else {
-          layerItem.layerExtraData.vstl = util8.C(toolContext.abf);
+          layerItem.layerExtraData.vstl = util11.deepClone(toolContext.abf);
         }
       }
       length = TransformTool.LayersPanel.resolveMaxLayerFlag(layerDocument, selectedValues + " ");
@@ -19173,27 +19198,27 @@ var LayersPanel = class extends ToolBase {
       if (stateResult) layerItem.setLayerNamePaintState(stateResult);
       localStateObject = layerDocument.selectedLayerIndices.length == 0 ? layerDocument.layers.length - 1 : layerDocument.selectedLayerIndices[layerDocument.selectedLayerIndices.length - 1];
       getName = layerDocument.layers[localStateObject];
-      if (productVariant5 == 0 && item == paintState5.dj && getName.hasRelevantPixelData() && getName.boundsRect.isEmpty()) {
+      if (productVariant5 == 0 && item == Layer5.dj && getName.hasRelevantPixelData() && getName.boundsRect.isEmpty()) {
         bufferItem = true;
         layerItem.setLayerNamePaintState(getName.getName());
         localContextValue = localStateObject;
       } else {
-        localContextValue = localStateObject + (item == paintState5.makeLayer && mask && !shiftKeyActive ? 0 : 1);
+        localContextValue = localStateObject + (item == Layer5.makeLayer && mask && !shiftKeyActive ? 0 : 1);
         if (getName && getName.layerExtraData.lsct == layerStructureTypes5.ip) localContextValue--;
       }
       if (event.abP) localContextValue = Math.max(0, localContextValue - 1);
       EntryRecord = layerDocument.layers.slice(0);
-      if (item == paintState5._8) {
+      if (item == Layer5._8) {
         const bufferObjectItem = EntryRecord[layerDocument.selectedLayerIndices[0]] = EntryRecord[layerDocument.selectedLayerIndices[0]].Y();
         const contextFunction = layerDocument.activeSelection.G.slice(0);
-        util8.invertTransformOrBuffer(contextFunction);
-        util8.multiplyAlphaChannelByMaskInRect(contextFunction, layerDocument.activeSelection.V, bufferObjectItem.buffer, bufferObjectItem.boundsRect);
+        util11.invertTransformOrBuffer(contextFunction);
+        util11.multiplyAlphaChannelByMaskInRect(contextFunction, layerDocument.activeSelection.V, bufferObjectItem.buffer, bufferObjectItem.boundsRect);
       }
       EntryRecord.splice(localContextValue, bufferItem ? 1 : 0, layerItem);
       let elementFactory = [5, 2];
-      if (item == paintState5.makeLayer) elementFactory = [6, 13];
-      if (item == paintState5.makeAdjustmentLayer) elementFactory = [6, 1];
-      if (item == paintState5.dj) {
+      if (item == Layer5.makeLayer) elementFactory = [6, 13];
+      if (item == Layer5.makeAdjustmentLayer) elementFactory = [6, 1];
+      if (item == Layer5.dj) {
         elementFactory = [6, 48, 1];
         resultNode = event.Kg.Usng.v.Shp;
         if (resultNode) {
@@ -19208,14 +19233,14 @@ var LayersPanel = class extends ToolBase {
         }
       }
       if (objectItem) {
-        elementFactory = [6, 49, item == paintState5.UR ? 0 : 1];
+        elementFactory = [6, 49, item == Layer5.UR ? 0 : 1];
       }
-      if (objectItem || item == paintState5.dj || item == paintState5.kp || item == paintState5.makeAdjustmentLayer) {
+      if (objectItem || item == Layer5.dj || item == Layer5.kp || item == Layer5.makeAdjustmentLayer) {
         if (layerDocument.activeSelection) elementEntry = [layerDocument.activeSelection, null];
       }
-      entry = new HistoryRecord6(elementFactory, this);
+      entry = new HistoryRecord9(elementFactory, this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19224,16 +19249,16 @@ var LayersPanel = class extends ToolBase {
       };
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
-      if (item == paintState5.dj && resultNode == null && localResultValue != 0 || item == paintState5.makeAdjustmentLayer) {
-        toolRequest = new stateEventPayload8(messageTypeCodes8.E.b);
+      if (item == Layer5.dj && resultNode == null && localResultValue != 0 || item == Layer5.makeAdjustmentLayer) {
+        toolRequest = new AppEvent11(AppMessages11.E.b);
         toolRequest.data = {
-          S: messageTypeCodes8.m.Q3,
-          dm: draggablePanelItem3.J_.HH
+          S: AppMessages11.m.Q3,
+          dm: PANEL_IDS3.HH
         };
         alphaFactor.dispatchEvent(toolRequest);
       }
     }
-    if (item == paintState5.a3g) {
+    if (item == Layer5.a3g) {
       let applyHighPassDeltaBytes = function(inputFrameBytes, fs, offsetIndex) {
         fs[offsetIndex] += 128 - inputFrameBytes[offsetIndex];
         fs[offsetIndex + 1] += 128 - inputFrameBytes[offsetIndex + 1];
@@ -19270,9 +19295,9 @@ var LayersPanel = class extends ToolBase {
         const waveletPixels = new Uint8ClampedArray(buffer.buffer.buffer);
         for (xPosition = 0; xPosition < localEntryValueResult; xPosition += 8) applyHighPassDeltaBytes(localResultFunction, waveletPixels, xPosition);
       }
-      entry = new HistoryRecord6("Wavelet Decompose", this);
+      entry = new HistoryRecord9("Wavelet Decompose", this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19281,9 +19306,9 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.makeLayerGroup) {
+    if (item == Layer5.makeLayerGroup) {
       layerItem = layerDocument.createLayerNode();
-      selectedValues = localizationTable5.get([0, 4]);
+      selectedValues = localizationTable6.get([0, 4]);
       length = TransformTool.LayersPanel.resolveMaxLayerFlag(layerDocument, selectedValues + " ");
       layerItem.setLayerNamePaintState(selectedValues + " " + (length + 1));
       layerItem.layerBlendMode = "pass";
@@ -19296,9 +19321,9 @@ var LayersPanel = class extends ToolBase {
       localContextValue = localStateObject + (mask ? 0 : 1);
       EntryRecord = layerDocument.layers.slice(0);
       EntryRecord.splice(localContextValue, 0, itemFunction, layerItem);
-      entry = new HistoryRecord6([6, 20], this);
+      entry = new HistoryRecord9([6, 20], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19307,8 +19332,8 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Db || item == paintState5.Ku) {
-      let localEntryFunction = item == paintState5.Db ? event.source : layerDocument.selectedLayerIndices[0];
+    if (item == Layer5.Db || item == Layer5.Ku) {
+      let localEntryFunction = item == Layer5.Db ? event.source : layerDocument.selectedLayerIndices[0];
       let resultContext;
       let objectBuilder;
       localElementValue = null;
@@ -19320,7 +19345,7 @@ var LayersPanel = class extends ToolBase {
       stateValueObject.sort(function(leftOperand, fs) {
         return leftOperand - fs;
       });
-      if (item == paintState5.Db) {
+      if (item == Layer5.Db) {
         resultContext = event.target;
         objectBuilder = event.OX > 0.5;
       } else if (event.target != null) {
@@ -19351,7 +19376,7 @@ var LayersPanel = class extends ToolBase {
         layerDocument.hasUnsavedChanges = true;
       }
       if (stateValueObject.indexOf(resultContext) != -1 && !contextItem) return;
-      const localValueBuffer = TransformTool.LayersPanel.buildLayerBlendMask(layerDocument, stateValueObject, resultContext, objectBuilder, contextItem ? layerDocument.L3(bufferValueContext ? null : localEntryFunction) : null, item == paintState5.Db && event.OX > 0.8);
+      const localValueBuffer = TransformTool.LayersPanel.buildLayerBlendMask(layerDocument, stateValueObject, resultContext, objectBuilder, contextItem ? layerDocument.L3(bufferValueContext ? null : localEntryFunction) : null, item == Layer5.Db && event.OX > 0.8);
       const poppedLayerId = localValueBuffer.pop();
       elementObject = localValueBuffer.pop();
       EntryRecord = localValueBuffer.pop();
@@ -19364,7 +19389,7 @@ var LayersPanel = class extends ToolBase {
       layerDocument.selectedLayerIndices = localItemObject;
       if (localEntryFunction == activeLayerIndex) {
       } else if (activeLayerIndex != localValueElement) {
-        localElementValue = new pointVector8(0, 0);
+        localElementValue = new Point11(0, 0);
         if (activeLayerIndex != -1) {
           redComponent = layerDocument.layers[activeLayerIndex].getArtboardRect();
           localElementValue.x -= redComponent.x;
@@ -19376,9 +19401,9 @@ var LayersPanel = class extends ToolBase {
           localElementValue.y += redComponent.y;
         }
       }
-      entry = new HistoryRecord6(contextItem ? [6, 0] : [6, 35], this);
+      entry = new HistoryRecord9(contextItem ? [6, 0] : [6, 35], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: layerDocument.layers.slice(0),
         fA: EntryRecord,
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19418,7 +19443,7 @@ var LayersPanel = class extends ToolBase {
         Kg: stateValueResult
       });
     }
-    if (item == paintState5.groupLayersAction) {
+    if (item == Layer5.groupLayersAction) {
       getName = event.isClippingPathMask;
       if (event.qh) {
         if (appState == null || !appState.isLayerGroup()) return;
@@ -19434,9 +19459,9 @@ var LayersPanel = class extends ToolBase {
           EntryRecord[firstLayerIndex] = EntryRecord[firstLayerIndex].Y();
           EntryRecord[firstLayerIndex].isClippingPathMask = false;
         }
-        entry = new HistoryRecord6(getName ? [6, 6, 0] : "Ungroup Layers", this);
+        entry = new HistoryRecord9(getName ? [6, 6, 0] : "Ungroup Layers", this);
         entry.data = {
-          S: paintState5.aM,
+          S: Layer5.aM,
           Ad: layerDocument.layers.slice(0),
           fA: EntryRecord,
           iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19446,7 +19471,7 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       } else {
         layerItem = layerDocument.createLayerNode();
-        const passLabel = localizationTable5.get([0, 4]) + " ";
+        const passLabel = localizationTable6.get([0, 4]) + " ";
         layerItem.setLayerNamePaintState(passLabel + (TransformTool.LayersPanel.resolveMaxLayerFlag(layerDocument, passLabel) + 1));
         layerItem.layerBlendMode = "pass";
         if (getName) {
@@ -19478,9 +19503,9 @@ var LayersPanel = class extends ToolBase {
           EntryRecord[firstLayerIndex] = EntryRecord[firstLayerIndex].Y();
           EntryRecord[firstLayerIndex].isClippingPathMask = true;
         }
-        entry = new HistoryRecord6(getName ? [6, 6, 0] : [6, 9], this);
+        entry = new HistoryRecord9(getName ? [6, 6, 0] : [6, 9], this);
         entry.data = {
-          S: paintState5.aM,
+          S: Layer5.aM,
           Ad: layerDocument.layers.slice(0),
           fA: EntryRecord,
           iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19510,42 +19535,42 @@ var LayersPanel = class extends ToolBase {
         this.track(selectionModifier);
       }
     }
-    if (item == paintState5.avJ) {
+    if (item == Layer5.avJ) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       localContext = layerDocument.selectedLayerIndices[0];
       const localResultItem = flag;
-      if (layerDocument.layers[localContext].getActiveMask() == null && !featureQuery.q(keyCodeHelper8.eO)) {
-        item = paintState5.n9;
+      if (layerDocument.layers[localContext].getActiveMask() == null && !featureQuery.q(KeyboardState11.CTRL)) {
+        item = Layer5.n9;
         event.symmetryAngleCount = layerDocument.activeSelection ? !localResultItem ? "RvlS" : "HdSl" : !localResultItem ? "RvlA" : "HdAl";
       } else {
-        item = paintState5.S4;
+        item = Layer5.S4;
         event.aH1 = true;
       }
     }
-    if (item == paintState5.n9) {
+    if (item == Layer5.n9) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       localContext = layerDocument.selectedLayerIndices[0];
       layerItem = layerDocument.layers[localContext];
       if (layerItem.layerExtraData.vmsk && layerItem.userMask == null) layerItem.updateLayerMasksAndVectorFill(layerDocument);
       const localContextItem = layerItem.getActiveMask();
       if (localContextItem == null || event.a7v) {
-        entry = new HistoryRecord6(event.Gn ? event.Gn : [6, 21], this);
-        itemObject = new paintState5.maskChannel(layerDocument.depth);
+        entry = new HistoryRecord9(event.Gn ? event.Gn : [6, 21], this);
+        itemObject = new Layer5.maskChannel(layerDocument.depth);
         const entryValueElement = event.symmetryAngleCount;
         const resultEntry = entryValueElement == "RvlS" || entryValueElement == "HdSl";
         if (entryValueElement == "RvlS" || entryValueElement == "HdAl" || entryValueElement == "Trns") itemObject.color = 0;
         if (resultEntry) {
           itemObject.G = layerDocument.activeSelection.G.slice(0);
           itemObject.V = layerDocument.activeSelection.V.clone();
-          if (entryValueElement == "HdSl") util8.invertTransformOrBuffer(itemObject.G);
+          if (entryValueElement == "HdSl") util11.invertTransformOrBuffer(itemObject.G);
         }
         if (entryValueElement == "Trns") {
           itemObject.V = layerItem.boundsRect.clone();
-          itemObject.G = util8.allocatePixelBuffer(layerItem.boundsRect.getArea());
-          util8.extractInterleavedChannel(layerItem.buffer, itemObject.G, 3);
+          itemObject.G = util11.allocatePixelBuffer(layerItem.boundsRect.getArea());
+          util11.extractInterleavedChannel(layerItem.buffer, itemObject.G, 3);
         }
         entry.data = {
-          S: paintState5.Zf,
+          S: Layer5.Zf,
           PS: [localContext, localContextItem, itemObject],
           YC: resultEntry ? [layerDocument.activeSelection, null] : null,
           atO: entryValueElement == "Trns"
@@ -19584,10 +19609,10 @@ var LayersPanel = class extends ToolBase {
           }
         });
       }
-    } else if (item == paintState5.aub) {
+    } else if (item == Layer5.aub) {
       part = layerDocument.layers[event.src];
       placed = layerDocument.layers[event.X5];
-      entry = new HistoryRecord6([6, 21], this);
+      entry = new HistoryRecord9([6, 21], this);
       const localObjectObject = part.getActiveMask();
       const stateValueElement = placed.getActiveMask();
       valueObject = [event.src, localObjectObject, null, event.X5, stateValueElement, localObjectObject];
@@ -19596,42 +19621,42 @@ var LayersPanel = class extends ToolBase {
         if (flag) valueObject = [event.X5, stateValueElement, bufferValueElement];
         else valueObject[5] = bufferValueElement;
         if (shiftKeyActive) {
-          util8.invertTransformOrBuffer(bufferValueElement.G);
+          util11.invertTransformOrBuffer(bufferValueElement.G);
           bufferValueElement.color = 255 - bufferValueElement.color;
         }
       }
       entry.data = {
-        S: paintState5.Zf,
+        S: Layer5.Zf,
         PS: valueObject
       };
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.b_) {
+    if (item == Layer5.b_) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       localContext = layerIndexValue;
       const bufferObject = layerDocument.layers[localContext].getActiveMask();
       if (bufferObject != null) {
-        entry = new HistoryRecord6([6, 22], this);
+        entry = new HistoryRecord9([6, 22], this);
         entry.data = {
-          S: paintState5.Zf,
+          S: Layer5.Zf,
           PS: [layerIndexValue, bufferObject, null]
         };
         layerDocument.pushHistory(entry);
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.Qk) {
+    if (item == Layer5.Qk) {
       objectElement = layerDocument.layers.slice(0);
       pixelBuffer = appState.Y();
       color = pixelBuffer.getActiveMask();
-      util8.multiplyAlphaChannelByMaskInRect(color.extractEffectiveMaskRect(pixelBuffer.boundsRect), pixelBuffer.boundsRect, pixelBuffer.buffer, pixelBuffer.boundsRect);
+      util11.multiplyAlphaChannelByMaskInRect(color.extractEffectiveMaskRect(pixelBuffer.boundsRect), pixelBuffer.boundsRect, pixelBuffer.buffer, pixelBuffer.boundsRect);
       TransformTool.LayersPanel.replaceLayerRasterMask(layerDocument, pixelBuffer);
       pixelBuffer.trimMaskToNonZeroBounds();
       layerDocument.layers[layerDocument.selectedLayerIndices[0]] = pixelBuffer;
-      entry = new HistoryRecord6([5, 8], this);
+      entry = new HistoryRecord9([5, 8], this);
       entry.data = {
-        S: paintState5.aM,
+        S: Layer5.aM,
         Ad: objectElement,
         fA: layerDocument.layers.slice(),
         iC: layerDocument.selectedLayerIndices.slice(0),
@@ -19640,25 +19665,25 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.cu) {
+    if (item == Layer5.cu) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       localContext = layerDocument.selectedLayerIndices[0];
       if (layerDocument.layers[localContext].getSmartFilterEffectBuffer(layerDocument).userMask == null) {
-        entry = new HistoryRecord6([6, 45], this);
+        entry = new HistoryRecord9([6, 45], this);
         entry.data = {
           S: item,
           z: localContext,
-          userMask: new paintState5.maskChannel(layerDocument.depth)
+          userMask: new Layer5.maskChannel(layerDocument.depth)
         };
         layerDocument.pushHistory(entry);
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.g0) {
+    if (item == Layer5.g0) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       localContext = layerDocument.selectedLayerIndices[0];
       if (layerDocument.layers[localContext].getSmartFilterEffectBuffer(layerDocument).userMask != null) {
-        entry = new HistoryRecord6([6, 46], this);
+        entry = new HistoryRecord9([6, 46], this);
         entry.data = {
           S: item,
           z: localContext,
@@ -19668,16 +19693,16 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.ln) {
+    if (item == Layer5.ln) {
       if (event.src == null && layerDocument.selectedLayerIndices.length != 1) return;
       if (event.src != null) layerIndexValue = event.src;
       if (layerDocument.layers[layerIndexValue].hasSmartFilterConfiguration()) {
-        entry = new HistoryRecord6([6, 47], this);
+        entry = new HistoryRecord9([6, 47], this);
         stateValue = JSON.stringify(layerDocument.layers[layerIndexValue].layerExtraData.SoLd);
         filter = JSON.parse(stateValue);
         delete filter.filterFX;
         entry.data = {
-          S: paintState5.Od,
+          S: Layer5.Od,
           zH: [{
             LB: layerIndexValue,
             nI: [stateValue, JSON.stringify(filter)],
@@ -19688,10 +19713,10 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.S4) {
+    if (item == Layer5.S4) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       if (appState.layerExtraData.vmsk == null) {
-        entry = new HistoryRecord6([6, 23], this);
+        entry = new HistoryRecord9([6, 23], this);
         valueFunction = layerDocument.collectLayerEntries();
         elementValueResult = valueFunction[1];
         valueFunction = valueFunction[0];
@@ -19700,7 +19725,7 @@ var LayersPanel = class extends ToolBase {
           itemObject = add.vmsk.Y();
           bufferFunction = add.vogk;
         } else {
-          itemObject = new paintState5.vectorMaskState();
+          itemObject = new Layer5.vectorMaskState();
           bufferFunction = [];
           itemObject.h[1].all = event.an8 ? 0 : 1;
         }
@@ -19719,11 +19744,11 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.OL) {
+    if (item == Layer5.OL) {
       part = layerDocument.layers[event.src];
       placed = layerDocument.layers[event.X5];
       if (placed.layerExtraData.vmsk) return;
-      entry = new HistoryRecord6([6, 23], this);
+      entry = new HistoryRecord9([6, 23], this);
       EntryContext = part.layerExtraData.vmsk;
       entry.data = {
         z: event.X5,
@@ -19733,7 +19758,7 @@ var LayersPanel = class extends ToolBase {
         qs: part.layerExtraData.vstk ? JSON.stringify(part.layerExtraData.vstk) : null
       };
       if (flag) {
-        entry.data.S = paintState5.S4;
+        entry.data.S = Layer5.S4;
       } else {
         entry.data.S = item;
         entry.data.src = event.src;
@@ -19742,15 +19767,15 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.A$ || item == paintState5.Wn) {
+    if (item == Layer5.A$ || item == Layer5.Wn) {
       if (layerDocument.selectedLayerIndices.length != 1) return;
       layerItem = layerDocument.layers[layerIndexValue];
       EntryContext = layerItem.layerExtraData.vmsk;
       if (EntryContext != null) {
-        const contextElement = item == paintState5.Wn;
-        entry = new HistoryRecord6(contextElement ? [6, 8] : [6, 24], this);
+        const contextElement = item == Layer5.Wn;
+        entry = new HistoryRecord9(contextElement ? [6, 8] : [6, 24], this);
         entry.data = {
-          S: paintState5.A$,
+          S: Layer5.A$,
           z: layerIndexValue,
           aGG: layerItem.or,
           userMask: EntryContext,
@@ -19765,8 +19790,8 @@ var LayersPanel = class extends ToolBase {
         this.applyHistoryRedo(entry.data, layerDocument);
       }
     }
-    if (item == paintState5.Hd) {
-      entry = new HistoryRecord6("Metadata", this);
+    if (item == Layer5.Hd) {
+      entry = new HistoryRecord9("Metadata", this);
       entry.data = {
         S: item,
         Sc: JSON.stringify(layerDocument.layerSliceMetadata),
@@ -19775,12 +19800,12 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.m_) {
+    if (item == Layer5.m_) {
       const elementState = event.X5 ? event.X5 : layerDocument;
       ValueObject = elementState.name;
       stateResult = event.n + "." + ValueObject.split(".").pop();
       if (ValueObject == stateResult) return;
-      entry = new HistoryRecord6([6, 37], this);
+      entry = new HistoryRecord9([6, 37], this);
       entry.data = {
         S: item,
         aIx: ValueObject,
@@ -19789,7 +19814,7 @@ var LayersPanel = class extends ToolBase {
       if (event.apn != true) elementState.pushHistory(entry);
       this.applyHistoryRedo(entry.data, elementState);
     }
-    if (item == paintState5.$d && event.yR.endsWith("makeframes")) {
+    if (item == Layer5.$d && event.yR.endsWith("makeframes")) {
       const localItemValue = [];
       const autoNamed = event.yR.startsWith("make");
       for (xPosition = 0; xPosition < layerDocument.selectedLayerIndices.length; xPosition++) {
@@ -19801,19 +19826,19 @@ var LayersPanel = class extends ToolBase {
         const separator = autoNamed ? "_a_" + layerName : layerName.slice(3);
         localItemValue.push([layerIndex, layerName, separator, layerItem.layerExtraData.lnsr, null]);
       }
-      entry = new HistoryRecord6([6, 37], this);
+      entry = new HistoryRecord9([6, 37], this);
       entry.data = {
-        S: paintState5.Hg,
+        S: Layer5.Hg,
         GJ: localItemValue
       };
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Hg) {
+    if (item == Layer5.Hg) {
       ValueObject = appState.getName();
       stateResult = event.name.substring(0, 255);
       if (ValueObject == stateResult) return;
-      entry = new HistoryRecord6([6, 37], this);
+      entry = new HistoryRecord9([6, 37], this);
       entry.data = {
         S: item,
         GJ: [
@@ -19827,7 +19852,7 @@ var LayersPanel = class extends ToolBase {
         v: stateResult
       }));
     }
-    if (item == paintState5.q7) {
+    if (item == Layer5.q7) {
       const localEntryState = layerDocument.collectExpandedLayerIndices();
       const localResultElement = [];
       const valueObjectResult = [];
@@ -19835,7 +19860,7 @@ var LayersPanel = class extends ToolBase {
         localResultElement.push(layerDocument.layers[localEntryState[xPosition]].layerExtraData.lclr);
         valueObjectResult.push(event.atN);
       }
-      entry = new HistoryRecord6([6, 38], this);
+      entry = new HistoryRecord9([6, 38], this);
       entry.data = {
         S: item,
         Z: localEntryState,
@@ -19845,11 +19870,11 @@ var LayersPanel = class extends ToolBase {
       layerDocument.pushHistory(entry);
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.eP) {
+    if (item == Layer5.eP) {
       entry = layerDocument.history[layerDocument.docHistoryIndex];
       if (entry != null && entry.__osphotoHistoryOwner_U_sae2 == this && entry.data.S == item && entry.data.z == event.n3 && entry.data.nR.colorSamplerState == event.serializedStateItems.colorSamplerState) entry.data.nR = event.serializedStateItems;
       else {
-        entry = new HistoryRecord6("Mask Density / Feather", this);
+        entry = new HistoryRecord9("Mask Density / Feather", this);
         entry.data = {
           S: item,
           z: event.n3,
@@ -19860,7 +19885,7 @@ var LayersPanel = class extends ToolBase {
       }
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.so) {
+    if (item == Layer5.so) {
       const serializedData = JSON.stringify(event.n);
       strokeStyleContent = JSON.parse(serializedData);
       entry = layerDocument.history[layerDocument.docHistoryIndex];
@@ -19868,7 +19893,7 @@ var LayersPanel = class extends ToolBase {
         for (xPosition = 0; xPosition < event.uV.length; xPosition++) entry.data.ahK[xPosition] = strokeStyleContent;
         if (entry.data.Kg && strokeStyleContent.linkedResourceType != 0) TransformTool.LayersPanel.copyFillLayerPropertiesToDescriptor(strokeStyleContent.k8, entry.data.Kg.T.v, strokeStyleContent.linkedResourceType - 1);
       } else {
-        entry = new HistoryRecord6([11, 6], this);
+        entry = new HistoryRecord9([11, 6], this);
         entry.data = {
           S: item,
           uV: event.uV,
@@ -19880,7 +19905,7 @@ var LayersPanel = class extends ToolBase {
         for (xPosition = 0; xPosition < event.uV.length; xPosition++) {
           layerIndex = event.uV[xPosition];
           layerItem = layerDocument.layers[layerIndex];
-          entryFunction = event.$X ? sourceData4.extractFillStyle(layerItem.layerExtraData) : util8.C(layerItem.layerExtraData.vstk);
+          entryFunction = event.$X ? sourceData4.extractFillStyle(layerItem.layerExtraData) : util11.deepClone(layerItem.layerExtraData.vstk);
           entry.data.apm.push(entryFunction);
           entry.data.ahK.push(strokeStyleContent);
           if (JSON.stringify(entryFunction) != serializedData) itemValueObject = true;
@@ -19910,7 +19935,7 @@ var LayersPanel = class extends ToolBase {
       }
       this.applyHistoryRedo(entry.data, layerDocument);
     }
-    if (item == paintState5.Jl) {
+    if (item == Layer5.Jl) {
       const objectValueObject = toolContext.gd;
       const stateValueBuffer = [];
       for (xPosition = 0; xPosition < layerDocument.selectedLayerIndices.length; xPosition++) {
@@ -19936,7 +19961,7 @@ var LayersPanel = class extends ToolBase {
             return;
           }
         }
-        entry = new HistoryRecord6("Style Change", this);
+        entry = new HistoryRecord9("Style Change", this);
         entry.data = {
           S: item,
           qp: stateValueBuffer
@@ -19955,74 +19980,74 @@ var LayersPanel = class extends ToolBase {
     const historyUndoCaseKey = atd.S;
     const historyUndoLayerSnapshot = appState.layers[atd.z];
     appState.layerTreeDirty = true;
-    if (historyUndoCaseKey == paintState5.m8) {
+    if (historyUndoCaseKey == Layer5.m8) {
       historyUndoLoopIndex = appState.docExtraData.lnk2.indexOf(appState.buildLayerCopyPayload(atd.id));
       if (historyUndoLoopIndex == -1) throw "e";
       appState.docExtraData.lnk2[historyUndoLoopIndex] = atd.atd;
       TransformTool.LayersPanel.refreshLinkedSmartObjectLayers(appState, atd.id, atd.OY, atd.atd);
     }
-    if (historyUndoCaseKey == paintState5.z$) {
+    if (historyUndoCaseKey == Layer5.z$) {
       historyUndoLayerSnapshot.layerExtraData.SoLd.Impr.v.classID = atd.bE;
       historyUndoLayerSnapshot.renderSmartObjectLayer(appState);
     }
-    if (historyUndoCaseKey == paintState5.WC) {
+    if (historyUndoCaseKey == Layer5.WC) {
       parsedDataValueValue = JSON.parse(atd.uV);
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < parsedDataValueValue.length; historyUndoLoopIndex++) appState.layers[parsedDataValueValue[historyUndoLoopIndex]].layerBlendMode = atd.YY[historyUndoLoopIndex];
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.t_) {
+    if (historyUndoCaseKey == Layer5.t_) {
       parsedDataValueValue = JSON.parse(atd.uV);
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < parsedDataValueValue.length; historyUndoLoopIndex++) appState.layers[parsedDataValueValue[historyUndoLoopIndex]].layerOpacity = atd.YY[historyUndoLoopIndex];
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.h7) {
+    if (historyUndoCaseKey == Layer5.h7) {
       parsedDataValueValue = JSON.parse(atd.uV);
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < parsedDataValueValue.length; historyUndoLoopIndex++) appState.layers[parsedDataValueValue[historyUndoLoopIndex]].layerExtraData.iOpa = atd.YY[historyUndoLoopIndex];
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.wv) {
+    if (historyUndoCaseKey == Layer5.wv) {
       historyUndoLayerSnapshot.m.cj = atd.YY.cj;
       historyUndoLayerSnapshot.m.volume = atd.YY.volume;
     }
-    if (historyUndoCaseKey == paintState5.t7) {
+    if (historyUndoCaseKey == Layer5.t7) {
       appState.m.xS = atd.YY.xS;
       appState.m.qK = atd.YY.qK;
     }
-    if (historyUndoCaseKey == paintState5.xU) {
+    if (historyUndoCaseKey == Layer5.xU) {
       setTime.applySerializedTimelineState(appState, atd.YY);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.AE) {
+    if (historyUndoCaseKey == Layer5.AE) {
       parsedDataValueValue = JSON.parse(atd.uV);
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < parsedDataValueValue.length; historyUndoLoopIndex++)
         if (appState.layers[parsedDataValueValue[historyUndoLoopIndex]].layerExtraData.lsct != layerStructureTypes5.NZ) appState.layers[parsedDataValueValue[historyUndoLoopIndex]].layerExtraData.lspf = atd.YY[historyUndoLoopIndex];
     }
-    if (historyUndoCaseKey == paintState5.Th) {
+    if (historyUndoCaseKey == Layer5.Th) {
       const historyUndo = atd.ie;
       const historyAttributePair = atd.ab1;
       delete historyUndoLayerSnapshot.layerExtraData[historyUndo[0]];
       if (historyAttributePair[0] != "----") historyUndoLayerSnapshot.layerExtraData[historyAttributePair[0]] = historyAttributePair[1];
     }
-    if (historyUndoCaseKey == paintState5.sU) {
+    if (historyUndoCaseKey == Layer5.sU) {
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.uV.length; historyUndoLoopIndex++) {
         addValueValue = appState.layers[atd.uV[historyUndoLoopIndex]];
         addValueValue.setVisibility(!addValueValue.isLayerVisible());
       }
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.Fl) {
+    if (historyUndoCaseKey == Layer5.Fl) {
       enabled = historyUndoLayerSnapshot.getActiveMask();
       enabled.isEnabled = !enabled.isEnabled;
       historyUndoLayerSnapshot.updateLayerMasksAndVectorFill(appState);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.eI) {
+    if (historyUndoCaseKey == Layer5.eI) {
       enabled = historyUndoLayerSnapshot.getSmartFilterEffectBuffer(appState).userMask;
       enabled.isEnabled = !enabled.isEnabled;
       historyUndoLayerSnapshot.invalidateRenderRegion();
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.lw) {
+    if (historyUndoCaseKey == Layer5.lw) {
       enabled = historyUndoLayerSnapshot.layerExtraData.vmsk;
       enabled.isEnabled = !enabled.isEnabled;
       if (!enabled.isEnabled) {
@@ -20037,28 +20062,28 @@ var LayersPanel = class extends ToolBase {
       historyUndoLayerSnapshot.updateLayerMasksAndVectorFill(appState);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.Ko) {
+    if (historyUndoCaseKey == Layer5.Ko) {
       historyUndoLayerSnapshot.isClippingMask = !historyUndoLayerSnapshot.isClippingMask;
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.yw) {
+    if (historyUndoCaseKey == Layer5.yw) {
       historyUndoLayerSnapshot.layerExtraData.lmfx.masterFXSwitch.v = !historyUndoLayerSnapshot.layerExtraData.lmfx.masterFXSwitch.v;
       historyUndoLayerSnapshot.layerRenderCacheState.layerEffectsDirty = true;
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.SA) {
+    if (historyUndoCaseKey == Layer5.SA) {
       historyUndoLayerSnapshot.layerExtraData.SoLd.filterFX.v.enab.v = !historyUndoLayerSnapshot.layerExtraData.SoLd.filterFX.v.enab.v;
       historyUndoLayerSnapshot.applySmartFilters(appState);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.J8) {
+    if (historyUndoCaseKey == Layer5.J8) {
       const historyUndoLayerIndexPair = atd.index;
       const enab = historyUndoLayerSnapshot.layerExtraData.lmfx[sourceData4.bk[historyUndoLayerIndexPair[0]]].v[historyUndoLayerIndexPair[1]].v;
       enab.enab.v = !enab.enab.v;
       historyUndoLayerSnapshot.layerRenderCacheState.layerEffectsDirty = true;
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.mE) {
+    if (historyUndoCaseKey == Layer5.mE) {
       const sourceLayer = appState.layers[atd.fileNameLabelWidget];
       const lmfxValueValue = appState.layers[atd.fileSizeLabelWidget];
       const historyUndoProfileName = atd.acg;
@@ -20071,62 +20096,62 @@ var LayersPanel = class extends ToolBase {
       lmfxValueValue.layerRenderCacheState.layerEffectsDirty = true;
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.MG) {
+    if (historyUndoCaseKey == Layer5.MG) {
       const filterEntry = historyUndoLayerSnapshot.layerExtraData.SoLd.filterFX.v.filterFXList.v[atd.index].v;
       filterEntry.enab.v = !filterEntry.enab.v;
       historyUndoLayerSnapshot.applySmartFilters(appState);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.anu) {
-      historyUndoLayerSnapshot.layerExtraData.SoLd.filterFX.v = util8.C(atd.ayz);
+    if (historyUndoCaseKey == Layer5.anu) {
+      historyUndoLayerSnapshot.layerExtraData.SoLd.filterFX.v = util11.deepClone(atd.ayz);
       historyUndoLayerSnapshot.applySmartFilters(appState);
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.o5) {
+    if (historyUndoCaseKey == Layer5.o5) {
       enabled = historyUndoLayerSnapshot.getActiveMask();
       enabled.isLinkedToLayer = !enabled.isLinkedToLayer;
     }
-    if (historyUndoCaseKey == paintState5.VH) {
+    if (historyUndoCaseKey == Layer5.VH) {
       enabled = historyUndoLayerSnapshot.layerExtraData.vmsk;
       enabled.isLinkedToLayer = !enabled.isLinkedToLayer;
     }
-    if (historyUndoCaseKey == paintState5.Px) {
+    if (historyUndoCaseKey == Layer5.Px) {
       parsedData = JSON.parse(atd.ayC);
       appState.documentVariables = parsedData[0];
       appState.variableDataSets = parsedData[1];
     }
-    if (historyUndoCaseKey == paintState5.Ps) {
+    if (historyUndoCaseKey == Layer5.Ps) {
       parsedData = atd.Z0;
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < parsedData.length; historyUndoLoopIndex += 2) {
         const historyUndoFilterFXValue = parsedData[historyUndoLoopIndex];
         addValueValue = historyUndoFilterFXValue >= 0 ? appState.layers[historyUndoFilterFXValue] : appState.vectorPaths[-1 - historyUndoFilterFXValue];
         const addValueExtra = historyUndoFilterFXValue >= 0 ? appState.layers[historyUndoFilterFXValue].layerExtraData : appState.vectorPaths[-1 - historyUndoFilterFXValue].add;
         addValueExtra.vogk = JSON.parse(parsedData[historyUndoLoopIndex + 1]);
-        util8.Lq.rebuildLiveShapePathSubpaths(addValueExtra.vogk, addValueExtra.vmsk);
+        util11.liveShapeOps.rebuildLiveShapePathSubpaths(addValueExtra.vogk, addValueExtra.vmsk);
         if (historyUndoFilterFXValue >= 0) addValueValue.updateLayerMasksAndVectorFill(appState);
       }
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.Il) {
+    if (historyUndoCaseKey == Layer5.Il) {
       historyUndoLayerSnapshot.layerExtraData.artb = JSON.parse(atd.aCP);
       appState.invalidateRenderRegion();
       TransformTool.CropTransformToolBase.restoreCanvasBounds(appState, atd);
     }
-    if (historyUndoCaseKey == paintState5.sn) {
+    if (historyUndoCaseKey == Layer5.sn) {
       appState.activeSelection = atd.Vx;
       if (atd.aMz) appState.A.activeChannelMask = atd.aMz.slice(0);
       appState.docExtraChannels = atd.Z0.slice(0);
       appState.selectedExtraChannelIndices = atd.acn.slice(0);
       appState.viewportRepaintNeeded = appState.panelsRefreshNeeded = true;
     }
-    if (historyUndoCaseKey == paintState5.Fa) {
+    if (historyUndoCaseKey == Layer5.Fa) {
       historyUndoLayerSnapshot.isLinkedGroupEnabled = !historyUndoLayerSnapshot.isLinkedGroupEnabled;
     }
-    if (historyUndoCaseKey == paintState5.gC) {
+    if (historyUndoCaseKey == Layer5.gC) {
       const ajr = atd.ajr;
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < ajr.length; historyUndoLoopIndex++) appState.layers[historyUndoLoopIndex].linkedLayerGroupId = ajr[historyUndoLoopIndex];
     }
-    if (historyUndoCaseKey == paintState5.aM) {
+    if (historyUndoCaseKey == Layer5.aM) {
       if (atd.lc) TransformTool.MoveTool.applyUniformOffset(appState, appState.selectedLayerIndices, null, -atd.lc.x, -atd.lc.y);
       if (atd.iC) appState.selectedLayerIndices = atd.iC;
       if (atd.YC) appState.activeSelection = atd.YC[0];
@@ -20136,7 +20161,7 @@ var LayersPanel = class extends ToolBase {
       appState.fy(atd.Ad);
       if (atd.Vr) appState.setArtboardGuideLayerMap(atd.Vr[0]);
     }
-    if (historyUndoCaseKey == paintState5.Zf) {
+    if (historyUndoCaseKey == Layer5.Zf) {
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.PS.length; historyUndoLoopIndex += 3) TransformTool.LayersPanel.replaceLayerRasterMask(appState, appState.layers[atd.PS[historyUndoLoopIndex]], atd.PS[historyUndoLoopIndex + 1]);
       if (atd.YC) {
         const historyUndoIndexValue = atd.YC[0];
@@ -20145,40 +20170,40 @@ var LayersPanel = class extends ToolBase {
       }
       if (atd.atO) {
         addValueValue = appState.layers[atd.PS[0]];
-        util8.copyChannelToRgbaBuffer(atd.PS[2].G, addValueValue.buffer, 3);
+        util11.copyChannelToRgbaBuffer(atd.PS[2].G, addValueValue.buffer, 3);
       }
     }
-    if (historyUndoCaseKey == paintState5.cu) {
+    if (historyUndoCaseKey == Layer5.cu) {
       historyUndoLayerSnapshot.getSmartFilterEffectBuffer(appState).userMask = null;
       historyUndoLayerSnapshot.invalidateRenderRegion();
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.g0) {
+    if (historyUndoCaseKey == Layer5.g0) {
       historyUndoLayerSnapshot.getSmartFilterEffectBuffer(appState).userMask = atd.userMask;
       historyUndoLayerSnapshot.invalidateRenderRegion();
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.Od) {
+    if (historyUndoCaseKey == Layer5.Od) {
       TransformTool.LayersPanel.applySmartFilterHistoryState(appState, atd.zH, 0);
     }
-    if (historyUndoCaseKey == paintState5.S4) {
+    if (historyUndoCaseKey == Layer5.S4) {
       TransformTool.LayersPanel.clearVectorMaskFromLayer(appState, historyUndoLayerSnapshot, true);
     }
-    if (historyUndoCaseKey == paintState5.OL) {
+    if (historyUndoCaseKey == Layer5.OL) {
       TransformTool.LayersPanel.clearVectorMaskFromLayer(appState, appState.layers[atd.X5], atd.userMask.isEnabled);
       TransformTool.LayersPanel.applyVectorMaskToLayer(appState, appState.layers[atd.src], atd);
     }
-    if (historyUndoCaseKey == paintState5.A$) {
+    if (historyUndoCaseKey == Layer5.A$) {
       if (atd.resolvedMaskChannel) TransformTool.LayersPanel.replaceLayerRasterMask(appState, historyUndoLayerSnapshot, null);
       TransformTool.LayersPanel.applyVectorMaskToLayer(appState, historyUndoLayerSnapshot, atd);
     }
-    if (historyUndoCaseKey == paintState5.Hd) {
+    if (historyUndoCaseKey == Layer5.Hd) {
       appState.layerSliceMetadata = JSON.parse(atd.Sc);
     }
-    if (historyUndoCaseKey == paintState5.m_) {
+    if (historyUndoCaseKey == Layer5.m_) {
       appState.name = atd.aIx;
     }
-    if (historyUndoCaseKey == paintState5.Hg) {
+    if (historyUndoCaseKey == Layer5.Hg) {
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.GJ.length; historyUndoLoopIndex++) {
         const historyUndoTargetIndex = atd.GJ[historyUndoLoopIndex];
         addValueValue = appState.layers[historyUndoTargetIndex[0]];
@@ -20187,28 +20212,28 @@ var LayersPanel = class extends ToolBase {
         else delete addValueValue.layerExtraData.lnsr;
       }
     }
-    if (historyUndoCaseKey == paintState5.q7) {
+    if (historyUndoCaseKey == Layer5.q7) {
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.Z.length; historyUndoLoopIndex++) appState.layers[atd.Z[historyUndoLoopIndex]].layerExtraData.lclr = atd.ayQ[historyUndoLoopIndex];
     }
-    if (historyUndoCaseKey == paintState5.so) {
+    if (historyUndoCaseKey == Layer5.so) {
       const apm = atd.apm;
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.uV.length; historyUndoLoopIndex++) {
         addValueValue = appState.layers[atd.uV[historyUndoLoopIndex]];
         const historyUndoValueValue = apm[historyUndoLoopIndex];
-        if (!atd.$X) addValueValue.layerExtraData.vstk = util8.C(historyUndoValueValue);
-        else sourceData4.applyFillStyle(addValueValue.layerExtraData, util8.C(historyUndoValueValue));
+        if (!atd.$X) addValueValue.layerExtraData.vstk = util11.deepClone(historyUndoValueValue);
+        else sourceData4.applyFillStyle(addValueValue.layerExtraData, util11.deepClone(historyUndoValueValue));
         addValueValue.rasterizeVectorFillAndStroke(appState);
       }
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.Jl) {
+    if (historyUndoCaseKey == Layer5.Jl) {
       for (historyUndoLoopIndex = 0; historyUndoLoopIndex < atd.qp.length; historyUndoLoopIndex++) {
         const historyUndoLayerSelectionIndex = atd.qp[historyUndoLoopIndex];
         appState.layers[historyUndoLayerSelectionIndex[0]].layerExtraData.vstl = JSON.parse(historyUndoLayerSelectionIndex[1]);
       }
       appState.invalidateRenderRegion();
     }
-    if (historyUndoCaseKey == paintState5.eP) {
+    if (historyUndoCaseKey == Layer5.eP) {
       historyUndoLayerSnapshot.setMaskDensityAndFeather(atd.bE);
       historyUndoLayerSnapshot.updateLayerMasksAndVectorFill(appState);
       appState.invalidateRenderRegion();
@@ -20224,74 +20249,74 @@ var LayersPanel = class extends ToolBase {
     const historyRedoStateA = atd.S;
     const redoLayerRef = layerPanelAppState.layers[atd.z];
     layerPanelAppState.layerTreeDirty = true;
-    if (historyRedoStateA == paintState5.m8) {
+    if (historyRedoStateA == Layer5.m8) {
       redoHistoryIndex = layerPanelAppState.docExtraData.lnk2.indexOf(layerPanelAppState.buildLayerCopyPayload(atd.id));
       if (redoHistoryIndex == -1) throw "e";
       layerPanelAppState.docExtraData.lnk2[redoHistoryIndex] = atd.OY;
       TransformTool.LayersPanel.refreshLinkedSmartObjectLayers(layerPanelAppState, atd.id, atd.atd, atd.OY);
     }
-    if (historyRedoStateA == paintState5.z$) {
+    if (historyRedoStateA == Layer5.z$) {
       redoLayerRef.layerExtraData.SoLd.Impr.v.classID = atd.nR;
       redoLayerRef.renderSmartObjectLayer(layerPanelAppState);
     }
-    if (historyRedoStateA == paintState5.WC) {
+    if (historyRedoStateA == Layer5.WC) {
       entries = JSON.parse(atd.uV);
       for (redoHistoryIndex = 0; redoHistoryIndex < entries.length; redoHistoryIndex++) layerPanelAppState.layers[entries[redoHistoryIndex]].layerBlendMode = atd.nR;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.t_) {
+    if (historyRedoStateA == Layer5.t_) {
       entries = JSON.parse(atd.uV);
       for (redoHistoryIndex = 0; redoHistoryIndex < entries.length; redoHistoryIndex++) layerPanelAppState.layers[entries[redoHistoryIndex]].layerOpacity = atd.nR;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.h7) {
+    if (historyRedoStateA == Layer5.h7) {
       entries = JSON.parse(atd.uV);
       for (redoHistoryIndex = 0; redoHistoryIndex < entries.length; redoHistoryIndex++) layerPanelAppState.layers[entries[redoHistoryIndex]].layerExtraData.iOpa = atd.nR;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.wv) {
+    if (historyRedoStateA == Layer5.wv) {
       redoLayerRef.m.cj = atd.nR.cj;
       redoLayerRef.m.volume = atd.nR.volume;
     }
-    if (historyRedoStateA == paintState5.t7) {
+    if (historyRedoStateA == Layer5.t7) {
       layerPanelAppState.m.xS = atd.nR.xS;
       layerPanelAppState.m.qK = atd.nR.qK;
     }
-    if (historyRedoStateA == paintState5.xU) {
+    if (historyRedoStateA == Layer5.xU) {
       setTime.applySerializedTimelineState(layerPanelAppState, atd.nR);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.AE) {
+    if (historyRedoStateA == Layer5.AE) {
       entries = JSON.parse(atd.uV);
       for (redoHistoryIndex = 0; redoHistoryIndex < entries.length; redoHistoryIndex++)
         if (layerPanelAppState.layers[entries[redoHistoryIndex]].layerExtraData.lsct != layerStructureTypes5.NZ) layerPanelAppState.layers[entries[redoHistoryIndex]].layerExtraData.lspf = atd.nR[redoHistoryIndex];
     }
-    if (historyRedoStateA == paintState5.Th) {
+    if (historyRedoStateA == Layer5.Th) {
       const redoOpVariant = atd.ab1;
       const redoShiftIndex = atd.ie;
       delete redoLayerRef.layerExtraData[redoOpVariant[0]];
       if (redoShiftIndex[0] != "----") redoLayerRef.layerExtraData[redoShiftIndex[0]] = redoShiftIndex[1];
     }
-    if (historyRedoStateA == paintState5.sU) {
+    if (historyRedoStateA == Layer5.sU) {
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.uV.length; redoHistoryIndex++) {
         record = layerPanelAppState.layers[atd.uV[redoHistoryIndex]];
         record.setVisibility(!record.isLayerVisible());
       }
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.Fl) {
+    if (historyRedoStateA == Layer5.Fl) {
       enabledValue = redoLayerRef.getActiveMask();
       enabledValue.isEnabled = !enabledValue.isEnabled;
       redoLayerRef.updateLayerMasksAndVectorFill(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.eI) {
+    if (historyRedoStateA == Layer5.eI) {
       enabledValue = redoLayerRef.getSmartFilterEffectBuffer(layerPanelAppState).userMask;
       enabledValue.isEnabled = !enabledValue.isEnabled;
       redoLayerRef.invalidateRenderRegion();
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.lw) {
+    if (historyRedoStateA == Layer5.lw) {
       enabledValue = redoLayerRef.layerExtraData.vmsk;
       enabledValue.isEnabled = !enabledValue.isEnabled;
       if (!enabledValue.isEnabled) {
@@ -20306,28 +20331,28 @@ var LayersPanel = class extends ToolBase {
       redoLayerRef.updateLayerMasksAndVectorFill(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.Ko) {
+    if (historyRedoStateA == Layer5.Ko) {
       redoLayerRef.isClippingMask = !redoLayerRef.isClippingMask;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.yw) {
+    if (historyRedoStateA == Layer5.yw) {
       redoLayerRef.layerExtraData.lmfx.masterFXSwitch.v = !redoLayerRef.layerExtraData.lmfx.masterFXSwitch.v;
       redoLayerRef.layerRenderCacheState.layerEffectsDirty = true;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.SA) {
+    if (historyRedoStateA == Layer5.SA) {
       redoLayerRef.layerExtraData.SoLd.filterFX.v.enab.v = !redoLayerRef.layerExtraData.SoLd.filterFX.v.enab.v;
       redoLayerRef.applySmartFilters(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.J8) {
+    if (historyRedoStateA == Layer5.J8) {
       const items = atd.index;
       const enab = redoLayerRef.layerExtraData.lmfx[sourceData4.bk[items[0]]].v[items[1]].v;
       enab.enab.v = !enab.enab.v;
       redoLayerRef.layerRenderCacheState.layerEffectsDirty = true;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.mE) {
+    if (historyRedoStateA == Layer5.mE) {
       const add = layerPanelAppState.layers[atd.fileNameLabelWidget];
       const item = layerPanelAppState.layers[atd.fileSizeLabelWidget];
       const redoEffectIndex = atd.aiF;
@@ -20340,62 +20365,62 @@ var LayersPanel = class extends ToolBase {
       item.layerRenderCacheState.layerEffectsDirty = true;
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.MG) {
+    if (historyRedoStateA == Layer5.MG) {
       const pixel = redoLayerRef.layerExtraData.SoLd.filterFX.v.filterFXList.v[atd.index].v;
       pixel.enab.v = !pixel.enab.v;
       redoLayerRef.applySmartFilters(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.anu) {
-      redoLayerRef.layerExtraData.SoLd.filterFX.v = util8.C(atd.azz);
+    if (historyRedoStateA == Layer5.anu) {
+      redoLayerRef.layerExtraData.SoLd.filterFX.v = util11.deepClone(atd.azz);
       redoLayerRef.applySmartFilters(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.o5) {
+    if (historyRedoStateA == Layer5.o5) {
       enabledValue = redoLayerRef.getActiveMask();
       enabledValue.isLinkedToLayer = !enabledValue.isLinkedToLayer;
     }
-    if (historyRedoStateA == paintState5.VH) {
+    if (historyRedoStateA == Layer5.VH) {
       enabledValue = redoLayerRef.layerExtraData.vmsk;
       enabledValue.isLinkedToLayer = !enabledValue.isLinkedToLayer;
     }
-    if (historyRedoStateA == paintState5.Px) {
+    if (historyRedoStateA == Layer5.Px) {
       parsedDataValue = JSON.parse(atd.afH);
       layerPanelAppState.documentVariables = parsedDataValue[0];
       layerPanelAppState.variableDataSets = parsedDataValue[1];
     }
-    if (historyRedoStateA == paintState5.Ps) {
+    if (historyRedoStateA == Layer5.Ps) {
       parsedDataValue = atd.OH;
       for (redoHistoryIndex = 0; redoHistoryIndex < parsedDataValue.length; redoHistoryIndex += 2) {
         const historyRedo = parsedDataValue[redoHistoryIndex];
         record = historyRedo >= 0 ? layerPanelAppState.layers[historyRedo] : layerPanelAppState.vectorPaths[-1 - historyRedo];
         const recordExtra = historyRedo >= 0 ? layerPanelAppState.layers[historyRedo].layerExtraData : layerPanelAppState.vectorPaths[-1 - historyRedo].add;
         recordExtra.vogk = JSON.parse(parsedDataValue[redoHistoryIndex + 1]);
-        util8.Lq.rebuildLiveShapePathSubpaths(recordExtra.vogk, recordExtra.vmsk);
+        util11.liveShapeOps.rebuildLiveShapePathSubpaths(recordExtra.vogk, recordExtra.vmsk);
         if (historyRedo >= 0) record.updateLayerMasksAndVectorFill(layerPanelAppState);
       }
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.Il) {
+    if (historyRedoStateA == Layer5.Il) {
       redoLayerRef.layerExtraData.artb = JSON.parse(atd.XH);
       layerPanelAppState.invalidateRenderRegion();
       TransformTool.CropTransformToolBase.restoreCropActionBounds(layerPanelAppState, atd);
     }
-    if (historyRedoStateA == paintState5.sn) {
+    if (historyRedoStateA == Layer5.sn) {
       layerPanelAppState.activeSelection = atd.Ug;
       if (atd.aeH) layerPanelAppState.A.activeChannelMask = atd.aeH.slice(0);
       layerPanelAppState.docExtraChannels = atd.OH.slice(0);
       layerPanelAppState.selectedExtraChannelIndices = atd.arf.slice(0);
       layerPanelAppState.viewportRepaintNeeded = layerPanelAppState.panelsRefreshNeeded = true;
     }
-    if (historyRedoStateA == paintState5.Fa) {
+    if (historyRedoStateA == Layer5.Fa) {
       redoLayerRef.isLinkedGroupEnabled = !redoLayerRef.isLinkedGroupEnabled;
     }
-    if (historyRedoStateA == paintState5.gC) {
+    if (historyRedoStateA == Layer5.gC) {
       const blend = atd.aA$;
       for (redoHistoryIndex = 0; redoHistoryIndex < blend.length; redoHistoryIndex++) layerPanelAppState.layers[redoHistoryIndex].linkedLayerGroupId = blend[redoHistoryIndex];
     }
-    if (historyRedoStateA == paintState5.aM) {
+    if (historyRedoStateA == Layer5.aM) {
       layerPanelAppState.resetChannelAndMaskSelections();
       const redoTargetSlot = atd.fA;
       let redoUpdateCounter = 0;
@@ -20422,7 +20447,7 @@ var LayersPanel = class extends ToolBase {
       if (atd.lc) TransformTool.MoveTool.applyUniformOffset(layerPanelAppState, layerPanelAppState.selectedLayerIndices, null, atd.lc.x, atd.lc.y);
       if (atd.Vr) layerPanelAppState.setArtboardGuideLayerMap(atd.Vr[1]);
     }
-    if (historyRedoStateA == paintState5.Zf) {
+    if (historyRedoStateA == Layer5.Zf) {
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.PS.length; redoHistoryIndex += 3) TransformTool.LayersPanel.replaceLayerRasterMask(layerPanelAppState, layerPanelAppState.layers[atd.PS[redoHistoryIndex]], atd.PS[redoHistoryIndex + 2]);
       if (atd.YC) {
         const historyRedoValue = atd.YC[1];
@@ -20435,39 +20460,39 @@ var LayersPanel = class extends ToolBase {
         for (redoHistoryIndex = 0; redoHistoryIndex < bufferValue.length; redoHistoryIndex += 4) bufferValue[redoHistoryIndex + 3] = 255;
       }
     }
-    if (historyRedoStateA == paintState5.cu) {
+    if (historyRedoStateA == Layer5.cu) {
       redoLayerRef.getSmartFilterEffectBuffer(layerPanelAppState).userMask = atd.userMask;
       redoLayerRef.layerEditTargetMode = 0;
       redoLayerRef.invalidateRenderRegion();
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.g0) {
+    if (historyRedoStateA == Layer5.g0) {
       redoLayerRef.getSmartFilterEffectBuffer(layerPanelAppState).userMask = null;
       redoLayerRef.layerEditTargetMode = 0;
       redoLayerRef.invalidateRenderRegion();
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.Od) {
+    if (historyRedoStateA == Layer5.Od) {
       TransformTool.LayersPanel.applySmartFilterHistoryState(layerPanelAppState, atd.zH, 1);
     }
-    if (historyRedoStateA == paintState5.S4) {
+    if (historyRedoStateA == Layer5.S4) {
       TransformTool.LayersPanel.applyVectorMaskToLayer(layerPanelAppState, redoLayerRef, atd);
     }
-    if (historyRedoStateA == paintState5.OL) {
+    if (historyRedoStateA == Layer5.OL) {
       TransformTool.LayersPanel.clearVectorMaskFromLayer(layerPanelAppState, layerPanelAppState.layers[atd.src], atd.userMask.isEnabled);
       TransformTool.LayersPanel.applyVectorMaskToLayer(layerPanelAppState, layerPanelAppState.layers[atd.X5], atd);
     }
-    if (historyRedoStateA == paintState5.A$) {
+    if (historyRedoStateA == Layer5.A$) {
       TransformTool.LayersPanel.clearVectorMaskFromLayer(layerPanelAppState, redoLayerRef, atd.userMask.isEnabled);
       if (atd.resolvedMaskChannel) TransformTool.LayersPanel.replaceLayerRasterMask(layerPanelAppState, redoLayerRef, atd.resolvedMaskChannel);
     }
-    if (historyRedoStateA == paintState5.Hd) {
+    if (historyRedoStateA == Layer5.Hd) {
       layerPanelAppState.layerSliceMetadata = JSON.parse(atd.serializedHistoryPayload);
     }
-    if (historyRedoStateA == paintState5.m_) {
+    if (historyRedoStateA == Layer5.m_) {
       layerPanelAppState.name = atd.Gn;
     }
-    if (historyRedoStateA == paintState5.Hg) {
+    if (historyRedoStateA == Layer5.Hg) {
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.GJ.length; redoHistoryIndex++) {
         const redoCursorCount = atd.GJ[redoHistoryIndex];
         record = layerPanelAppState.layers[redoCursorCount[0]];
@@ -20476,28 +20501,28 @@ var LayersPanel = class extends ToolBase {
         else delete record.layerExtraData.lnsr;
       }
     }
-    if (historyRedoStateA == paintState5.q7) {
+    if (historyRedoStateA == Layer5.q7) {
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.Z.length; redoHistoryIndex++) layerPanelAppState.layers[atd.Z[redoHistoryIndex]].layerExtraData.lclr = atd.P2[redoHistoryIndex];
     }
-    if (historyRedoStateA == paintState5.so) {
+    if (historyRedoStateA == Layer5.so) {
       const redoFilterPixelState = atd.ahK;
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.uV.length; redoHistoryIndex++) {
         record = layerPanelAppState.layers[atd.uV[redoHistoryIndex]];
         const redoToggleEntryIndex = redoFilterPixelState[redoHistoryIndex];
-        if (!atd.$X) record.layerExtraData.vstk = util8.C(redoToggleEntryIndex);
-        else sourceData4.applyFillStyle(record.layerExtraData, util8.C(redoToggleEntryIndex));
+        if (!atd.$X) record.layerExtraData.vstk = util11.deepClone(redoToggleEntryIndex);
+        else sourceData4.applyFillStyle(record.layerExtraData, util11.deepClone(redoToggleEntryIndex));
         record.rasterizeVectorFillAndStroke(layerPanelAppState);
       }
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.Jl) {
+    if (historyRedoStateA == Layer5.Jl) {
       for (redoHistoryIndex = 0; redoHistoryIndex < atd.qp.length; redoHistoryIndex++) {
         const redoConfigIndex = atd.qp[redoHistoryIndex];
         layerPanelAppState.layers[redoConfigIndex[0]].layerExtraData.vstl = JSON.parse(redoConfigIndex[2]);
       }
       layerPanelAppState.invalidateRenderRegion();
     }
-    if (historyRedoStateA == paintState5.eP) {
+    if (historyRedoStateA == Layer5.eP) {
       redoLayerRef.setMaskDensityAndFeather(atd.nR);
       redoLayerRef.updateLayerMasksAndVectorFill(layerPanelAppState);
       layerPanelAppState.invalidateRenderRegion();
@@ -20508,20 +20533,20 @@ var LayersPanel = class extends ToolBase {
 
 // src/tools/styles-comps-and-filter-tools.ts
 import { decoder } from "./codecs.js";
-import { keyCodeHelper as keyCodeHelper9 } from "./core.js";
-import { layoutRect as layoutRect9 } from "./core.js";
+import { KeyboardState as KeyboardState12 } from "./core.js";
+import { Rect as Rect11 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory6 } from "./engine.js";
 import { adjustmentTypeDefinitions as adjustmentTypeDefinitions3 } from "./engine.js";
 import { blendModeHelper as blendModeHelper4 } from "./engine.js";
-import { HistoryRecord as HistoryRecord7 } from "./engine.js";
+import { HistoryRecord as HistoryRecord10 } from "./engine.js";
 import { layerEffectProcessor as layerEffectProcessor5 } from "./engine.js";
 import { layerStructureTypes as layerStructureTypes6 } from "./engine.js";
-import { parsedDoc as parsedDoc6 } from "./engine.js";
+import { EditorDocument as EditorDocument6 } from "./engine.js";
 import { sourceData as sourceData5 } from "./engine.js";
-import { util as util9 } from "./engine.js";
+import { util as util12 } from "./engine.js";
 import { adjustmentBuilder, filterCatalog as filterCatalog4, filterEffectBuffer as filterEffectBuffer2, logPowerLookup } from "./filters.js";
-import { messageTypeCodes as messageTypeCodes9, stateEventPayload as stateEventPayload9 } from "./ui.js";
-import { editorState } from "./ui.js";
+import { AppMessages as AppMessages12, AppEvent as AppEvent12 } from "./core.js";
+import { filterEditorPanelBridge } from "./core.js";
 var Hn = class extends ToolBase {
   static serializeLayerStyleBlendingState(document2, layer) {
     if (layer.layerExtraData.iOpa == null) layer.layerExtraData.iOpa = 255;
@@ -20671,7 +20696,7 @@ var Hn = class extends ToolBase {
     } else if (alpha.S == "st_dupsingle") {
       splice = targetLayer.layerExtraData.lmfx[sourceData5.bk[alpha.bL[0]]].v;
       if (splice[alpha.bL[1]] == null) return;
-      const pixel = util9.C(splice[alpha.bL[1]]);
+      const pixel = util12.deepClone(splice[alpha.bL[1]]);
       splice.splice(alpha.bL[1], 0, pixel);
     } else if (alpha.S == "st_movsingle") {
       const entry = alpha.bL[1];
@@ -20689,7 +20714,7 @@ var Hn = class extends ToolBase {
       this.initialLayerEffectsJson = null;
     } else if (alpha.S == "confirm") {
       const serializedData = JSON.stringify(targetLayer.layerExtraData.lmfx);
-      data = new HistoryRecord7([11, 6], this);
+      data = new HistoryRecord10([11, 6], this);
       data.data = {
         Z: [toolParams],
         aaV: [this.initialLayerEffectsJson],
@@ -20705,7 +20730,7 @@ var Hn = class extends ToolBase {
         decoder.compactLayerEffectsDescriptor(toolPayload);
         toolPayload.classID = "Lefx";
         delete toolPayload.masterFXSwitch;
-        const layerUpdate = new stateEventPayload9(messageTypeCodes9.E.FB);
+        const layerUpdate = new AppEvent12(AppMessages12.E.FB);
         layerUpdate.bypassModalLock = true;
         layerUpdate.data = {
           v3: "set",
@@ -20761,7 +20786,7 @@ var Hn = class extends ToolBase {
           newLayerSnapshots.push(JSON.stringify(push));
         }
       }
-      data = new HistoryRecord7([11, 6], this);
+      data = new HistoryRecord10([11, 6], this);
       data.data = {
         Z: sourceLayers,
         aaV: groupParams,
@@ -20784,7 +20809,7 @@ var Hn = class extends ToolBase {
       if (toolPayload == null) delete targetLayer.layerExtraData.lmfx;
       else targetLayer.layerExtraData.lmfx = JSON.parse(toolPayload);
       if (toolConfig != null) TransformTool.Hn.applyLayerStyleBlendState(blend, targetLayer, toolConfig);
-      data = new HistoryRecord7([11, 6], this);
+      data = new HistoryRecord10([11, 6], this);
       data.data = {
         Z: [alpha.z],
         aaV: [this.initialLayerEffectsJson],
@@ -20868,13 +20893,13 @@ var sr = class extends ToolBase {
     };
     for (let item = 0; item < awkValue.length; item++) {
       const awk = awkValue[item].v;
-      if (entries == null) entries = util9.C(awk);
+      if (entries == null) entries = util12.deepClone(awk);
       else
         for (let itemIndex = 0; itemIndex < propertyKeys.length; itemIndex++) {
           const propertyKey = propertyKeys[itemIndex];
-          if (awk[propertyKey]) entries[propertyKey] = util9.C(awk[propertyKey]);
+          if (awk[propertyKey]) entries[propertyKey] = util12.deepClone(awk[propertyKey]);
         }
-      awkValue[item].v = util9.C(entries);
+      awkValue[item].v = util12.deepClone(entries);
     }
   }
   static findLayerCompSettingIndex(layerSettingsOwner, alpha) {
@@ -20917,7 +20942,7 @@ var sr = class extends ToolBase {
       }
       if ((bits & 4) != 0) {
         if (blendOptions.Lefx) {
-          const effectConfig = util9.C(blendOptions.Lefx.v);
+          const effectConfig = util12.deepClone(blendOptions.Lefx.v);
           decoder.normalizeLayerEffectsDescriptor(effectConfig);
           if (JSON.stringify(effectConfig) != JSON.stringify(opaValue.layerExtraData.lmfx)) {
             opaValue.layerExtraData.lmfx = effectConfig;
@@ -20942,7 +20967,7 @@ var sr = class extends ToolBase {
     for (let value = 0; value < alpha.layers.length; value++) {
       const record = alpha.layers[value];
       if (record.layerExtraData.shmd == null || record.layerExtraData.shmd.cmls == null) continue;
-      recordsByLyid["l" + record.layerExtraData.lyid] = util9.C(TransformTool.sr.getLayerCompSettingEntry(record, transformContext));
+      recordsByLyid["l" + record.layerExtraData.lyid] = util12.deepClone(TransformTool.sr.getLayerCompSettingEntry(record, transformContext));
     }
     return recordsByLyid;
   }
@@ -20986,8 +21011,8 @@ var sr = class extends ToolBase {
       t: "bool",
       v: styleSpec.isLayerVisible()
     };
-    renderOptions.Ofst = util9.C(geometryRect);
-    renderOptions.FXRefPoint = util9.C(originRefPoint && originRefPoint.origFXRefPoint ? originRefPoint.origFXRefPoint : geometryRect);
+    renderOptions.Ofst = util12.deepClone(geometryRect);
+    renderOptions.FXRefPoint = util12.deepClone(originRefPoint && originRefPoint.origFXRefPoint ? originRefPoint.origFXRefPoint : geometryRect);
     renderOptions.blendOptions = {
       t: "Objc",
       v: {
@@ -21021,12 +21046,12 @@ var sr = class extends ToolBase {
           classID: "null"
         }
       };
-      renderOptions.vectorMask.v.Ofst = util9.C(geometryRect);
+      renderOptions.vectorMask.v.Ofst = util12.deepClone(geometryRect);
     }
     if (styleSpec.layerExtraData.lmfx) {
       renderOptions.Lefx = {
         t: "Objc",
-        v: util9.C(styleSpec.layerExtraData.lmfx)
+        v: util12.deepClone(styleSpec.layerExtraData.lmfx)
       };
       decoder.compactLayerEffectsDescriptor(renderOptions.Lefx.v);
     }
@@ -21062,7 +21087,7 @@ var sr = class extends ToolBase {
       let layerEntry = entries["l" + lyid];
       if (layerEntry != null) layerEntry = {
         t: "Objc",
-        v: util9.C(layerEntry)
+        v: util12.deepClone(layerEntry)
       };
       const spliceIndex = TransformTool.sr.findLayerCompSettingIndex(layerRecord, blend);
       if (spliceIndex == -1) {
@@ -21104,8 +21129,8 @@ var sr = class extends ToolBase {
   }
   handleToolAction(blend, ignoredValue, alpha, ignoredInput) {
     let layerCompProperties;
-    const layerCompIndex = util9.C(alpha.layerCompsList);
-    const layerCompList = util9.C(alpha.layerCompsList);
+    const layerCompIndex = util12.deepClone(alpha.layerCompsList);
+    const layerCompList = util12.deepClone(alpha.layerCompsList);
     let toolActionLabel = null;
     let nextCapturedInfo = null;
     let toolActionResult = null;
@@ -21187,7 +21212,7 @@ var sr = class extends ToolBase {
       const toolActionCode = TransformTool.sr.buildLayerCompDescriptorMap(alpha, newLayerCompId);
       TransformTool.sr.storeLayerCompSettingsForId(alpha, toolActionCode, newLayerCompId);
     }
-    const data = new HistoryRecord7(toolActionLabel, this);
+    const data = new HistoryRecord10(toolActionLabel, this);
     data.data = {
       ane: layerCompIndex,
       a8Y: layerCompList,
@@ -21253,7 +21278,7 @@ var W1 = class extends ToolBase {
   }
   static getData(depth, alpha, entries) {
     const push = [];
-    const compositeBuffer = new layoutRect9(0, 0, depth.docWidth, depth.docHeight);
+    const compositeBuffer = new Rect11(0, 0, depth.docWidth, depth.docHeight);
     const layerIndices = depth.selectedExtraChannelIndices.length != 0 ? [-1 - depth.selectedExtraChannelIndices[0]] : depth.selectedLayerIndices;
     for (let item = 0; item < layerIndices.length; item++) {
       const layerIndexValue = layerIndices[item];
@@ -21271,13 +21296,13 @@ var W1 = class extends ToolBase {
       } else slice.contentRectBounds = alpha || compositingSource != null ? sourceImageValue.unionWith(compositeBuffer) : sourceImageValue.clone();
       if (entries) slice.contentRectBounds = entries[item].contentRectBounds.clone();
       const imageSize = slice.contentRectBounds.getArea();
-      slice.sV = util9.allocatePixelBuffer(imageSize * 4, depth.depth);
+      slice.sV = util12.allocatePixelBuffer(imageSize * 4, depth.depth);
       if (compositingSource) TransformTool.BrushToolBase.compositeWithColor(compositingSource.G, compositingSource.V, compositingSource.color, slice.sV, slice.contentRectBounds);
-      else util9.copyRgbaPixelsInRect(layerData.buffer, sourceImageValue, slice.sV, slice.contentRectBounds);
+      else util12.copyRgbaPixelsInRect(layerData.buffer, sourceImageValue, slice.sV, slice.contentRectBounds);
       slice.zY = slice.sV.slice(0);
       if (depth.activeSelection) {
-        slice.PS = util9.allocatePixelBuffer(imageSize, depth.depth);
-        util9.convertColorDepth(depth.activeSelection.G, depth.activeSelection.V, slice.PS, slice.contentRectBounds);
+        slice.PS = util12.allocatePixelBuffer(imageSize, depth.depth);
+        util12.convertColorDepth(depth.activeSelection.G, depth.activeSelection.V, slice.PS, slice.contentRectBounds);
       }
     }
     return push;
@@ -21288,7 +21313,7 @@ var W1 = class extends ToolBase {
     let items;
     if (colorMode == -1) return result;
     const bias = entries.length >>> 2;
-    const map = util9.computeChannelHistograms(entries);
+    const map = util12.computeChannelHistograms(entries);
     const fadeFactor = 1e-3 * bias;
     if (colorMode == 0 || colorMode == 2) items = [
       [0, 255, 0, 255, 100],
@@ -21322,7 +21347,7 @@ var W1 = class extends ToolBase {
         secondaryResult = record.boundsRect;
       }
     } else {
-      secondaryResult = new layoutRect9(0, 0, alpha.docWidth, alpha.docHeight);
+      secondaryResult = new Rect11(0, 0, alpha.docWidth, alpha.docHeight);
       value = alpha == bits ? blend.rE : alpha.getCompositeBuffer();
     }
     return [value, secondaryResult];
@@ -21334,11 +21359,11 @@ var W1 = class extends ToolBase {
     let eventPayload;
     if (adjustmentTypeDefinitions3.Y1[eventName]) {
       eventDescriptor = adjustmentTypeDefinitions3.Y1[eventName];
-      if (editorState[eventName]) eventPayload = value;
+      if (filterEditorPanelBridge[eventName]) eventPayload = value;
     }
     if (filterCatalog4.Y1[eventName]) {
       eventDescriptor = filterCatalog4.Y1[eventName];
-      if (editorState[eventName]) eventPayload = value;
+      if (filterEditorPanelBridge[eventName]) eventPayload = value;
     }
     if (eventName == "fade") {
       eventDescriptor = "fade";
@@ -21356,13 +21381,13 @@ var W1 = class extends ToolBase {
       if (eventPayload.GEfs) eventPayload = eventPayload.GEfs.v[0].v;
     }
     if (eventDescriptor == null) return;
-    const eventRecord = new stateEventPayload9(messageTypeCodes9.E.FB, true);
+    const eventRecord = new AppEvent12(AppMessages12.E.FB, true);
     eventRecord.data = {
       n2: true,
       v3: eventDescriptor
     };
     if (eventPayload) {
-      eventPayload = util9.C(eventPayload);
+      eventPayload = util12.deepClone(eventPayload);
       eventRecord.data.Kg = eventPayload;
     }
     input.dispatchEvent(eventRecord);
@@ -21386,7 +21411,7 @@ var W1 = class extends ToolBase {
       delete record.zY;
       delete record.PS;
     }
-    const historyRecord = new HistoryRecord7(historyKey, historyPayload);
+    const historyRecord = new HistoryRecord10(historyKey, historyPayload);
     historyRecord.data = entries;
     pushHistory.pushHistory(historyRecord);
     pushHistory.layerTreeDirty = true;
@@ -21400,16 +21425,16 @@ var W1 = class extends ToolBase {
       if (record.zX == 0) {
         buffer.extend(sourcePixels);
         if (record.PS) {
-          util9.copyRgbaPixelsInRect(record.sV, sourcePixels, buffer.buffer, buffer.boundsRect);
-          util9.v.compositePixelsWithMask(layerColor, sourcePixels, buffer.buffer, buffer.boundsRect, record.PS, sourcePixels, 0, sourcePixels, 1);
-        } else util9.copyRgbaPixelsInRect(layerColor, sourcePixels, buffer.buffer, buffer.boundsRect);
+          util12.copyRgbaPixelsInRect(record.sV, sourcePixels, buffer.buffer, buffer.boundsRect);
+          util12.pixelCompositor.compositePixelsWithMask(layerColor, sourcePixels, buffer.buffer, buffer.boundsRect, record.PS, sourcePixels, 0, sourcePixels, 1);
+        } else util12.copyRgbaPixelsInRect(layerColor, sourcePixels, buffer.buffer, buffer.boundsRect);
       } else {
         const targetLayer = record.z < 0 ? alpha.docExtraChannels[-1 - record.z] : record.zX == 1 ? buffer.getActiveMask() : buffer.getSmartFilterEffectBuffer(alpha).userMask;
         targetLayer.extend(sourcePixels);
         if (record.PS) {
-          const colorBuffer = util9.allocatePixelBuffer(sourcePixels.getArea() * 4);
-          util9.copyBufferElements(record.sV, colorBuffer);
-          util9.v.compositePixelsWithMask(layerColor, sourcePixels, colorBuffer, sourcePixels, record.PS, sourcePixels, 0, sourcePixels, 1);
+          const colorBuffer = util12.allocatePixelBuffer(sourcePixels.getArea() * 4);
+          util12.copyBufferElements(record.sV, colorBuffer);
+          util12.pixelCompositor.compositePixelsWithMask(layerColor, sourcePixels, colorBuffer, sourcePixels, record.PS, sourcePixels, 0, sourcePixels, 1);
           TransformTool.BrushToolBase.applyLayerColor(colorBuffer, sourcePixels, targetLayer);
         } else TransformTool.BrushToolBase.applyLayerColor(layerColor, sourcePixels, targetLayer);
         targetLayer.isMaskCacheDirty = true;
@@ -21424,11 +21449,11 @@ var W1 = class extends ToolBase {
       const entry = entries[value];
       const record = document2.layers[entry.z];
       const sourceLayer = entry.contentRectBounds;
-      const alpha = util9.allocatePixelBuffer(sourceLayer.getArea() * 4, document2.depth);
+      const alpha = util12.allocatePixelBuffer(sourceLayer.getArea() * 4, document2.depth);
       if (entry.zX == 0) {
-        util9.copyRgbaPixelsInRect(record.buffer, record.boundsRect, alpha, sourceLayer);
+        util12.copyRgbaPixelsInRect(record.buffer, record.boundsRect, alpha, sourceLayer);
         record.extend(sourceLayer);
-        util9.copyRgbaPixelsInRect(entry.sV, sourceLayer, record.buffer, record.boundsRect);
+        util12.copyRgbaPixelsInRect(entry.sV, sourceLayer, record.buffer, record.boundsRect);
         record.trimMaskToNonZeroBounds();
       } else {
         const targetLayer = entry.z < 0 ? document2.docExtraChannels[-1 - entry.z] : entry.zX == 1 ? record.getActiveMask() : record.getSmartFilterEffectBuffer(document2).userMask;
@@ -21527,7 +21552,7 @@ var W1 = class extends ToolBase {
       if (flag.selectedLayerIndices.length == 0) return;
       const mask = flag.layers[flag.selectedLayerIndices[0]];
       if (mask.layerExtraData.SoLd && mask.layerEditTargetMode <= 0 && flag.selectedExtraChannelIndices.length == 0) {
-        data = new stateEventPayload9(messageTypeCodes9.E.B, true);
+        data = new AppEvent12(AppMessages12.E.B, true);
         data.U = TransformTool.qg;
         data.data = {
           S: "start",
@@ -21538,11 +21563,11 @@ var W1 = class extends ToolBase {
         return;
       }
       if (!flag.validateSelectedLayersEditable(actionInput, null, true)) return;
-      if (editorState[bits.Ma] && bits.vm == null) {
+      if (filterEditorPanelBridge[bits.Ma] && bits.vm == null) {
         if (flag.selectedLayerIndices.length != 1) alert("Will be applied to " + flag.selectedLayerIndices.length + " layers.");
-        data = new stateEventPayload9(messageTypeCodes9.E.b, true);
+        data = new AppEvent12(AppMessages12.E.b, true);
         data.data = {
-          S: messageTypeCodes9.m._a,
+          S: AppMessages12.m._a,
           dm: "afw_" + bits.Ma
         };
         actionInput.dispatchEvent(data);
@@ -21567,15 +21592,15 @@ var W1 = class extends ToolBase {
     const record = history.layers[addRecord];
     const recordKey = adjustmentTypeDefinitions3.get(record.layerExtraData);
     if (record.layerExtraData[recordKey] == null) return;
-    const sourceUpdate = util9.C(record.layerExtraData[recordKey]);
+    const sourceUpdate = util12.deepClone(record.layerExtraData[recordKey]);
     for (attributeName in alpha.n) sourceUpdate[attributeName] = alpha.n[attributeName];
-    const classID = util9.C(sourceUpdate);
+    const classID = util12.deepClone(sourceUpdate);
     for (attributeName in adjustmentTypeDefinitions3.c4)
       if (adjustmentTypeDefinitions3.c4[attributeName] == recordKey) classID.classID = attributeName;
     const historyState = history.history[history.docHistoryIndex];
     if (historyState && historyState.__osphotoHistoryOwner_U_sae2 == this && historyState.data.bE != null && historyState.data.z == addRecord) data = historyState;
     else {
-      const historyEntry = new stateEventPayload9(messageTypeCodes9.E.FB, true);
+      const historyEntry = new AppEvent12(AppMessages12.E.FB, true);
       const propertySet = {
         classID: "setd",
         null: actionDescriptorFactory6.createObjectReference("AdjL", true),
@@ -21590,7 +21615,7 @@ var W1 = class extends ToolBase {
         Kg: propertySet
       };
       operationSource.dispatchEvent(historyEntry);
-      data = new HistoryRecord7([6, 39], this);
+      data = new HistoryRecord10([6, 39], this);
       data.data = {
         z: addRecord,
         bE: record.layerExtraData[recordKey],
@@ -21615,7 +21640,7 @@ var W1 = class extends ToolBase {
     const bits = alpha.activeSelection;
     const isMatteOrPaletteMatch = opacityFraction.activeFilterCode == "matc" && opacityFraction.vm;
     if (this.serializedHistoryPayload == null) {
-      if (opacityFraction.activeFilterCode == "aply") alpha.layers[alpha.selectedLayerIndices[0]].extend(new layoutRect9(0, 0, alpha.docWidth, alpha.docHeight));
+      if (opacityFraction.activeFilterCode == "aply") alpha.layers[alpha.selectedLayerIndices[0]].extend(new Rect11(0, 0, alpha.docWidth, alpha.docHeight));
       if (isMatteOrPaletteMatch) alpha.activeSelection = null;
       this.serializedHistoryPayload = TransformTool.W1.getData(alpha, null, opacityFraction.activeFilterCode == "fade" ? alpha.getLatestHistoryEntry().data : null);
       alpha.activeSelection = bits;
@@ -21630,13 +21655,13 @@ var W1 = class extends ToolBase {
       if (sourceDescriptor != null) {
         for (let alphaChannelValue = 0; alphaChannelValue < this.serializedHistoryPayload.length; alphaChannelValue++) {
           const layerIndex = this.serializedHistoryPayload[alphaChannelValue];
-          if (opacityFraction.gv) util9.copyBufferElements(layerIndex.sV, layerIndex.zY);
+          if (opacityFraction.gv) util12.copyBufferElements(layerIndex.sV, layerIndex.zY);
           else if (opacityFraction.activeFilterCode == "fade") {
             heightOrMagnitude = blendModeHelper4.toBlendModeKey(opacityFraction.vm.Md.v.BlnM);
             rate = opacityFraction.vm.Opct.v.val / 100;
             const item = alpha.getLatestHistoryEntry().data[alphaChannelValue];
-            util9.copyBufferElements(item.sV, layerIndex.zY);
-            if (heightOrMagnitude == "norm") util9.v.compositePixelsWithMask(layerIndex.sV, layerIndex.contentRectBounds, layerIndex.zY, layerIndex.contentRectBounds, null, null, null, layerIndex.contentRectBounds, rate);
+            util12.copyBufferElements(item.sV, layerIndex.zY);
+            if (heightOrMagnitude == "norm") util12.pixelCompositor.compositePixelsWithMask(layerIndex.sV, layerIndex.contentRectBounds, layerIndex.zY, layerIndex.contentRectBounds, null, null, null, layerIndex.contentRectBounds, rate);
             else {
               clearColorSource = layerEffectProcessor5.createDefaultBlendOptions();
               clearColorSource.K3 = true;
@@ -21645,13 +21670,13 @@ var W1 = class extends ToolBase {
                   clearColorSource = null;
                   break;
                 }
-              util9.v.blendLayersWithMode(heightOrMagnitude, layerIndex.sV, layerIndex.contentRectBounds, layerIndex.zY, layerIndex.contentRectBounds, layerIndex.contentRectBounds, rate, clearColorSource);
+              util12.pixelCompositor.blendLayersWithMode(heightOrMagnitude, layerIndex.sV, layerIndex.contentRectBounds, layerIndex.zY, layerIndex.contentRectBounds, layerIndex.contentRectBounds, rate, clearColorSource);
             }
           } else if (opacityFraction.activeFilterCode == "matc") {
             let transformDescriptor = function(sourceObject, transformDescriptor2) {
               if (transformDescriptor2 == null) return sourceObject;
-              const transformedResult = util9.allocatePixelBuffer(transformDescriptor2[1].getArea() * 4, util9.getBufferBitDepth(sourceObject));
-              util9.copyRgbaPixelsInRect(sourceObject, transformDescriptor2[0], transformedResult, transformDescriptor2[1]);
+              const transformedResult = util12.allocatePixelBuffer(transformDescriptor2[1].getArea() * 4, util12.getBufferBitDepth(sourceObject));
+              util12.copyRgbaPixelsInRect(sourceObject, transformDescriptor2[0], transformedResult, transformDescriptor2[1]);
               return transformedResult;
             };
             let previousAlphaOrAlphaArea = null;
@@ -21677,7 +21702,7 @@ var W1 = class extends ToolBase {
             layerIndex.zY.set(layerIndex.sV);
             const zScaleOrMatrixState = transformDescriptor(layerIndex.zY, selectionValue);
             logPowerLookup(transformDescriptor(layerIndex.sV, previousAlphaOrAlphaArea), transformDescriptor(entries, selectedAlphaArea), zScaleOrMatrixState, [sourceDescriptor.Lght.v, sourceDescriptor.ClrR.v, sourceDescriptor.Fade.v, sourceDescriptor.neutralizeColor ? sourceDescriptor.neutralizeColor.v : false]);
-            if (selectionValue) util9.copyRgbaPixelsInRect(zScaleOrMatrixState, bits.V, layerIndex.zY, layerIndex.contentRectBounds);
+            if (selectionValue) util12.copyRgbaPixelsInRect(zScaleOrMatrixState, bits.V, layerIndex.zY, layerIndex.contentRectBounds);
           } else if (opacityFraction.activeFilterCode == "aply") {
             sourceDescriptor = sourceDescriptor.With.v;
             const items = sourceDescriptor.T.v;
@@ -21691,12 +21716,12 @@ var W1 = class extends ToolBase {
             recordEntry = sourceDescriptor.Invr && sourceDescriptor.Invr.v;
             if (recordEntry || word != 0) {
               entries = entries.slice(0);
-              if (recordEntry) util9.invertRgbChannelsInBuffer(entries);
+              if (recordEntry) util12.invertRgbChannelsInBuffer(entries);
               if (word != 0) {
-                const tempBitmaskOrComponentMask = util9.allocatePixelBuffer(pixelStrideOrRowWidth.getArea());
-                util9.extractInterleavedChannel(entries, tempBitmaskOrComponentMask, word - 1);
-                if (word == 4) util9.invertTransformOrBuffer(tempBitmaskOrComponentMask);
-                for (let itemNum = 0; itemNum < 3; itemNum++) util9.copyChannelToRgbaBuffer(tempBitmaskOrComponentMask, entries, itemNum);
+                const tempBitmaskOrComponentMask = util12.allocatePixelBuffer(pixelStrideOrRowWidth.getArea());
+                util12.extractInterleavedChannel(entries, tempBitmaskOrComponentMask, word - 1);
+                if (word == 4) util12.invertTransformOrBuffer(tempBitmaskOrComponentMask);
+                for (let itemNum = 0; itemNum < 3; itemNum++) util12.copyChannelToRgbaBuffer(tempBitmaskOrComponentMask, entries, itemNum);
               }
             }
             if (blend == "Add" || blend == "Sbtr") {
@@ -21714,7 +21739,7 @@ var W1 = class extends ToolBase {
               clearColorSource.K3 = sourceDescriptor.PrsT && sourceDescriptor.PrsT.v;
               layerIndex.zY.fill(0);
               layerIndex.zY.set(layerIndex.sV);
-              util9.v.blendLayersWithMode(heightOrMagnitude, entries, pixelStrideOrRowWidth, layerIndex.zY, layerIndex.contentRectBounds, layerIndex.contentRectBounds, rate, clearColorSource);
+              util12.pixelCompositor.blendLayersWithMode(heightOrMagnitude, entries, pixelStrideOrRowWidth, layerIndex.zY, layerIndex.contentRectBounds, layerIndex.contentRectBounds, rate, clearColorSource);
             }
           } else adjustmentTypeDefinitions3.applyToBuffer(sourceDescriptor, layerIndex.sV, layerIndex.zY, layerIndex.contentRectBounds);
         }
@@ -21767,7 +21792,7 @@ var FilterEditTool = class extends ToolBase {
   static createFilterEditRequest(input, metadataValue, auxiliaryValue, fallbackValue) {
     const lookupResult = filterCatalog4.X[input];
     if (lookupResult) return {
-      S: messageTypeCodes9.m.hF,
+      S: AppMessages12.m.hF,
       U: lookupResult,
       Cz: {
         activeDialogData: metadataValue,
@@ -21775,7 +21800,7 @@ var FilterEditTool = class extends ToolBase {
       }
     };
     else return {
-      S: messageTypeCodes9.m._a,
+      S: AppMessages12.m._a,
       dm: "afw_" + input,
       activeDialogData: metadataValue,
       AQ: fallbackValue
@@ -21799,9 +21824,9 @@ var FilterEditTool = class extends ToolBase {
       if (record.layerExtraData.SoLd && record.layerEditTargetMode <= 0 && flag.selectedExtraChannelIndices.length == 0) {
       } else if (!flag.validateSelectedLayersEditable(actionController, null, true)) return;
       toolId = bits.activeFilterCode;
-      if ((editorState[toolId] || filterCatalog4.X[toolId]) && bits.vm == null) {
+      if ((filterEditorPanelBridge[toolId] || filterCatalog4.X[toolId]) && bits.vm == null) {
         if (flag.selectedLayerIndices.length != 1) alert("Will be applied to " + flag.selectedLayerIndices.length + " layers.");
-        data = new stateEventPayload9(messageTypeCodes9.E.b, true);
+        data = new AppEvent12(AppMessages12.E.b, true);
         data.data = TransformTool.FilterEditTool.createFilterEditRequest(toolId, this.getSmartObjectFilterInsertionPoint(flag, toolId), bits.aIm);
         actionController.dispatchEvent(data);
       } else {
@@ -21828,8 +21853,8 @@ var FilterEditTool = class extends ToolBase {
     if (bits.S == "applylast" && this.lastAppliedFilterEntry != null) {
       toolId = this.lastAppliedFilterEntry[0];
       const toolParameter = this.lastAppliedFilterEntry[1];
-      if (capabilities.q(keyCodeHelper9.gq) && (editorState[toolId] || filterCatalog4.X[toolId])) {
-        data = new stateEventPayload9(messageTypeCodes9.E.b, true);
+      if (capabilities.q(KeyboardState12.ALT) && (filterEditorPanelBridge[toolId] || filterCatalog4.X[toolId])) {
+        data = new AppEvent12(AppMessages12.E.b, true);
         data.data = TransformTool.FilterEditTool.createFilterEditRequest(toolId, this.getSmartObjectFilterInsertionPoint(flag, toolId), null, toolParameter);
         actionController.dispatchEvent(data);
       } else {
@@ -21871,15 +21896,15 @@ var FilterEditTool = class extends ToolBase {
         let record = filterCatalog4.names[recordKey];
         if (record == null) record = adjustmentTypeDefinitions3.names[recordKey];
         if (recordKey == "blendOptions") record = [14, 10];
-        this.S = new HistoryRecord7(record, this);
+        this.S = new HistoryRecord10(record, this);
         this.S.data = {
           activeDialogData: index.activeDialogData,
-          a4l: util9.C(a2j.layerExtraData.SoLd)
+          a4l: util12.deepClone(a2j.layerExtraData.SoLd)
         };
       }
       if (!a2j.hasSmartFilterConfiguration()) {
         a2j.layerExtraData.SoLd.filterFX = filterCatalog4.createDefaultFilterFxStyle();
-        const filterEffect = this.S.data.BB = parsedDoc6.createPlacedEffectBuffer(a2j.layerExtraData.SoLd.placed.v, depth.depth);
+        const filterEffect = this.S.data.BB = EditorDocument6.createPlacedEffectBuffer(a2j.layerExtraData.SoLd.placed.v, depth.depth);
         depth.registerFilterEffectResource(filterEffect);
         if (depth.activeSelection) {
           filterEffect.userMask.G = depth.activeSelection.G.slice(0);
@@ -21899,7 +21924,7 @@ var FilterEditTool = class extends ToolBase {
         if (recordKey == "blendOptions") entries[index.activeDialogData.index].v.blendOptions.v = index.vm;
         else entries[index.activeDialogData.index].v.Fltr.v = index.vm;
       }
-      this.S.data.aAu = util9.C(a2j.layerExtraData.SoLd);
+      this.S.data.aAu = util12.deepClone(a2j.layerExtraData.SoLd);
       this.applyHistoryRedo(this.S.data, depth);
     }
     if (index.S == "cancel") {
@@ -21935,11 +21960,11 @@ var FilterEditTool = class extends ToolBase {
           };
           if (bits.activeFilterCode == "Avrg" && record.PS) {
             sourceRecord.buffer = record.sV.slice(0);
-            util9.multiplyRgbaAlphaByMaskValues(record.PS, sourceRecord.buffer);
+            util12.multiplyRgbaAlphaByMaskValues(record.PS, sourceRecord.buffer);
           }
-          filterCatalog4.applyToBuffer(bits.activeFilterCode, sourceRecord, bits.vm, util9.unpackInt24ToRgbObject(editOptions.strokeStepSpacing), util9.unpackInt24ToRgbObject(editOptions.strokeFillColor), buffer, [add.docExtraData.lnk2 ? add.docExtraData.lnk2 : [], add.layers[add.selectedLayerIndices[0]].getActiveMask(), add.docExtraChannels, add.collectLayerEntries()]);
+          filterCatalog4.applyToBuffer(bits.activeFilterCode, sourceRecord, bits.vm, util12.unpackInt24ToRgbObject(editOptions.strokeStepSpacing), util12.unpackInt24ToRgbObject(editOptions.strokeFillColor), buffer, [add.docExtraData.lnk2 ? add.docExtraData.lnk2 : [], add.layers[add.selectedLayerIndices[0]].getActiveMask(), add.docExtraChannels, add.collectLayerEntries()]);
           if (bits.activeFilterCode == "VaPo") {
-            util9.copyRgbaPixelsInRect(bits.rE[0], bits.rE[1], buffer.buffer, buffer.V);
+            util12.copyRgbaPixelsInRect(bits.rE[0], bits.rE[1], buffer.buffer, buffer.V);
           }
           if (bits.activeFilterCode == "Avrg" && record.PS) {
             const sourceLength = record.sV.length;
@@ -21974,7 +21999,7 @@ var FilterEditTool = class extends ToolBase {
       const record = alpha.layers[axb.activeDialogData.z];
       if (axb.BB) alpha.unregisterFilterEffectResource(axb.BB);
       if (axb.Vx) alpha.activeSelection = axb.Vx;
-      record.layerExtraData.SoLd = util9.C(axb.a4l);
+      record.layerExtraData.SoLd = util12.deepClone(axb.a4l);
       if (record.hasSmartFilterConfiguration()) record.applySmartFilters(alpha);
       else {
         record.renderSmartObjectLayer(alpha);
@@ -21990,7 +22015,7 @@ var FilterEditTool = class extends ToolBase {
       const record = alpha.layers[historyEntry.activeDialogData.z];
       if (historyEntry.BB) alpha.registerFilterEffectResource(historyEntry.BB);
       if (historyEntry.Vx) alpha.activeSelection = null;
-      record.layerExtraData.SoLd = util9.C(historyEntry.aAu);
+      record.layerExtraData.SoLd = util12.deepClone(historyEntry.aAu);
       if (record.hasSmartFilterConfiguration()) record.applySmartFilters(alpha);
       else record.renderSmartObjectLayer(alpha);
       if (!record.isEffectsListExpanded()) record.layerFlags += 32;
@@ -22080,6 +22105,7 @@ var registryEntries = {
   FilterEditTool
 };
 var TransformTool = Object.assign({}, registryEntries);
+registerToolRegistryBridge(TransformTool);
 
 // src/tools/overlay-controllers.ts
 var TransformBoxController = class _TransformBoxController {
@@ -22106,7 +22132,7 @@ var TransformBoxController = class _TransformBoxController {
     return [addr, base, Math.sqrt(scale * scale + thirdInputOffset * thirdInputOffset)];
   }
   static isConvexQuad(entries) {
-    return util10.R.isConvexPolygonPositiveWinding(entries) || util10.R.isConvexPolygonPositiveWinding([entries[6], entries[7], entries[4], entries[5], entries[2], entries[3], entries[0], entries[1]]);
+    return util13.vectorPathOps.isConvexPolygonPositiveWinding(entries) || util13.vectorPathOps.isConvexPolygonPositiveWinding([entries[6], entries[7], entries[4], entries[5], entries[2], entries[3], entries[0], entries[1]]);
   }
   constructor(sliceRange, inputFramesStart, inputFramesEnd, inputFramesStep, inputRotationAngle, inputAlpha, inputFrameCount, scale) {
     this.symmetryStateConfig = null;
@@ -22156,8 +22182,8 @@ var TransformBoxController = class _TransformBoxController {
     if (this.symmetrySegmentCount == 9) this.symmetryTransform = alpha.Y();
     else {
       const axmValue = this.getActiveTransformHandlePoint();
-      const transformMatrix = new matrixTransform7(1, 0, 0, 1, alpha.x - axmValue.x, alpha.y - axmValue.y);
-      util10.R.t(this.symmetryAxisPoints, transformMatrix, this.symmetryAxisPoints);
+      const transformMatrix = new Matrix2D9(1, 0, 0, 1, alpha.x - axmValue.x, alpha.y - axmValue.y);
+      util13.vectorPathOps.t(this.symmetryAxisPoints, transformMatrix, this.symmetryAxisPoints);
     }
   }
   setSwatchValue(initialKey) {
@@ -22182,15 +22208,15 @@ var TransformBoxController = class _TransformBoxController {
     } else {
       const originData = this.mapPointerToTransformSpace(frameX, this.symmetryAxisPoints);
       rotationDegrees = [135, 90, 45, 180, 0, 0, 225, 270, 315][moveAction] * Math.PI / 180;
-      const originPoint = util10.w.rectToQuadTransform(this.symmetryAxisPoints);
+      const originPoint = util13.imageWarp.rectToQuadTransform(this.symmetryAxisPoints);
       return _TransformBoxController.getTransformResizeCursor(originPoint[0], originPoint[3], rotationDegrees);
     }
   }
   mapPointerToTransformSpace(inputPoint, timeScale) {
-    const scaleFactor = util10.w.invertTransformOrBuffer(util10.w.rectToQuadTransform(timeScale));
+    const scaleFactor = util13.imageWarp.invertTransformOrBuffer(util13.imageWarp.rectToQuadTransform(timeScale));
     const entries = new Float64Array(2);
-    util10.w.applyHomogeneousPoint2D(inputPoint.x, inputPoint.y, scaleFactor, entries);
-    return new pointVector9(entries[0], entries[1]);
+    util13.imageWarp.applyHomogeneousPoint2D(inputPoint.x, inputPoint.y, scaleFactor, entries);
+    return new Point12(entries[0], entries[1]);
   }
   isPointInsideOverlay(timeScale) {
     const bits = this.mapPointerToTransformSpace(timeScale, this.symmetryAxisPoints);
@@ -22205,18 +22231,18 @@ var TransformBoxController = class _TransformBoxController {
     this.dragOriginAnchorPoint = alpha.Y();
     if (this.symmetryAxisPoints == null) {
       if (editOffset == null) editOffset = 0;
-      const angle = new matrixTransform7();
+      const angle = new Matrix2D9();
       angle.rotate(editOffset);
-      const offsetVector = angle.transformPoint(new pointVector9(1, 1));
+      const offsetVector = angle.transformPoint(new Point12(1, 1));
       this.dragOriginAnchorPoint.offset(offsetVector.x, offsetVector.y);
       const rate = blend == null ? 1 : 1 / blend;
       const transformParams = this.symmetryAxisPoints = [0, 0, 1, 0, 1, rate, 0, rate];
       angle.translate(alpha.x, alpha.y);
-      util10.R.t(this.symmetryAxisPoints, angle, this.symmetryAxisPoints);
+      util13.vectorPathOps.t(this.symmetryAxisPoints, angle, this.symmetryAxisPoints);
       selectedIndex = 8;
     } else {
       selectedIndex = this.hitTestTransformHandle(flag, alpha, snapState, previewInputValue);
-      const isSpecialAlphaCase = flag && flag.q(keyCodeHelper10.eO) && (selectedIndex == 1 || selectedIndex == 3 || selectedIndex == 5 || selectedIndex == 7);
+      const isSpecialAlphaCase = flag && flag.q(KeyboardState13.CTRL) && (selectedIndex == 1 || selectedIndex == 3 || selectedIndex == 5 || selectedIndex == 7);
       if (0 <= selectedIndex && selectedIndex <= 8 && !isSpecialAlphaCase) this.dragOriginAnchorPoint = this.computeTransformHandlePoints(this.symmetryAxisPoints)[selectedIndex];
       if (selectedIndex == 9) {
         this.symmetrySegmentCount = 9;
@@ -22233,7 +22259,7 @@ var TransformBoxController = class _TransformBoxController {
     return this.hitTestTransformHandle(primaryArgument, secondaryArgument, ifConfig.A.viewportZoomScale, finalArgument);
   }
   hitTestTransformHandle(timeScaleRef, inputTime, alpha, blend) {
-    const timeScaleValue = timeScaleRef && timeScaleRef.q(keyCodeHelper10.eO);
+    const timeScaleValue = timeScaleRef && timeScaleRef.q(KeyboardState13.CTRL);
     let result = -1;
     const entries = this.computeTransformHandlePoints();
     const entryOffset = [0, 2, 6, 8, 1, 3, 5, 7];
@@ -22242,19 +22268,19 @@ var TransformBoxController = class _TransformBoxController {
         viewportZoomScale: alpha
       }
     }, blend) : 8 * TransformTool.getDevicePixelRatio() / alpha;
-    const alphaX = pointVector9.euclideanDistance(entries[0], entries[2]);
-    const alphaY = pointVector9.euclideanDistance(entries[0], entries[6]);
+    const alphaX = Point12.euclideanDistance(entries[0], entries[2]);
+    const alphaY = Point12.euclideanDistance(entries[0], entries[6]);
     const frameTransform = this.mapPointerToTransformSpace(inputTime, this.symmetryAxisPoints);
     frameTransform.x *= alphaX;
     frameTransform.y *= alphaY;
-    const bits = new layoutRect10(0, 0, alphaX, alphaY);
+    const bits = new Rect12(0, 0, alphaX, alphaY);
     bits.inflate(bias, bias);
     if (result == -1) {
-      if (pointVector9.euclideanDistance(this.getActiveTransformHandlePoint(), inputTime) < bias) result = 9;
+      if (Point12.euclideanDistance(this.getActiveTransformHandlePoint(), inputTime) < bias) result = 9;
     }
     if (result == -1) {
       for (let item = 0; item < entryOffset.length; item++)
-        if (pointVector9.euclideanDistance(entries[entryOffset[item]], inputTime) < bias) result = entryOffset[item];
+        if (Point12.euclideanDistance(entries[entryOffset[item]], inputTime) < bias) result = entryOffset[item];
     }
     if (result == -1 && bits.containsPoint(frameTransform)) {
       if (Math.abs(frameTransform.y - 0) < bias) result = 1;
@@ -22262,7 +22288,7 @@ var TransformBoxController = class _TransformBoxController {
       if (Math.abs(frameTransform.y - alphaY) < bias) result = 7;
       if (Math.abs(frameTransform.x - alphaX) < bias) result = 5;
     }
-    if (result == -1 && timeScaleRef && timeScaleRef.q(keyCodeHelper10.gq)) result = 9;
+    if (result == -1 && timeScaleRef && timeScaleRef.q(KeyboardState13.ALT)) result = 9;
     if (result == -1 || this.symmetryAngleCount == 4) {
       if (this.isPointInsideOverlay(inputTime)) {
         if (this.allowInteriorDragMove) result = 10;
@@ -22286,9 +22312,9 @@ var TransformBoxController = class _TransformBoxController {
     let mappedX;
     if (this.activeControlHandle == -1) return;
     this.currentPointerState = alpha;
-    let mask = bits && bits.q(keyCodeHelper10.fr);
-    let valueForAlpha = bits && bits.q(keyCodeHelper10.gq);
-    let endAlpha = bits && bits.q(keyCodeHelper10.eO);
+    let mask = bits && bits.q(KeyboardState13.SHIFT);
+    let valueForAlpha = bits && bits.q(KeyboardState13.ALT);
+    let endAlpha = bits && bits.q(KeyboardState13.CTRL);
     const bias = appState.A.viewportZoomScale;
     const activeMatrix = this.dragOriginAnchorPoint;
     const snapMode = this.activeControlHandle;
@@ -22302,11 +22328,11 @@ var TransformBoxController = class _TransformBoxController {
       entries = this.computeTransformHandlePoints();
       let blend = -1;
       for (item = 0; item < entries.length; item++)
-        if (pointVector9.euclideanDistance(entries[item], endGuidedPoint) * bias < 10) blend = item;
+        if (Point12.euclideanDistance(entries[item], endGuidedPoint) * bias < 10) blend = item;
       this.symmetrySegmentCount = blend == -1 ? 9 : blend;
       this.symmetryTransform = mask ? TransformTool.GradientTool.snapGradientEndpoint(startGuidedPoint, endGuidedPoint) : endGuidedPoint.Y();
     } else if (snapMode == 10) {
-      offset = util10.R.computeBoundingBox(this.symmetryStateConfig);
+      offset = util13.vectorPathOps.computeBoundingBox(this.symmetryStateConfig);
       const xAxisOffset = offset.x;
       const yAxisOffset = offset.y;
       offset.offset(alpha.x - activeMatrix.x, alpha.y - activeMatrix.y);
@@ -22315,20 +22341,20 @@ var TransformBoxController = class _TransformBoxController {
         offset.y = Math.round(offset.y);
       }
       items = TransformTool.MoveTool.computeSnapOffsets(appState, offset, timeScale);
-      transformedVector = new matrixTransform7(1, 0, 0, 1, offset.x - xAxisOffset + items[0], offset.y - yAxisOffset + items[1]);
-      util10.R.t(this.symmetryStateConfig, transformedVector, this.symmetryAxisPoints);
+      transformedVector = new Matrix2D9(1, 0, 0, 1, offset.x - xAxisOffset + items[0], offset.y - yAxisOffset + items[1]);
+      util13.vectorPathOps.t(this.symmetryStateConfig, transformedVector, this.symmetryAxisPoints);
     } else if (snapMode == 11) {
       ratio = this.getActiveTransformHandlePoint(this.symmetryStateConfig);
       const xAxisRatioPoint = ratio.subtractPoint(alpha);
       const altAlphaVector = ratio.subtractPoint(activeMatrix);
       const angleFromFirstVector = Math.atan2(xAxisRatioPoint.y, xAxisRatioPoint.x);
       const angleFromSecondVector = Math.atan2(altAlphaVector.y, altAlphaVector.x);
-      transformedVector = new matrixTransform7(1, 0, 0, 1, -ratio.x, -ratio.y);
+      transformedVector = new Matrix2D9(1, 0, 0, 1, -ratio.x, -ratio.y);
       const angleStep = Math.PI / 12;
       if (mask) transformedVector.rotate(Math.round((angleFromSecondVector - angleFromFirstVector) / angleStep) * angleStep);
       else transformedVector.rotate(angleFromSecondVector - angleFromFirstVector);
       transformedVector.translate(ratio.x, ratio.y);
-      util10.R.t(this.symmetryStateConfig, transformedVector, this.symmetryAxisPoints);
+      util13.vectorPathOps.t(this.symmetryStateConfig, transformedVector, this.symmetryAxisPoints);
     } else {
       let flipFlagValue = mask;
       let map;
@@ -22379,17 +22405,17 @@ var TransformBoxController = class _TransformBoxController {
         if (Math.abs(guideXDelta) >= 1) index = (endGuidedPoint.x - currentSnapX) / guideXDelta;
         if (Math.abs(guideYDelta) >= 1) mappedX = (endGuidedPoint.y - currentSnapY) / guideYDelta;
         if (flipFlagValue) index = mappedX = (index + mappedX) / 2;
-        transformedVector = new matrixTransform7();
+        transformedVector = new Matrix2D9();
         transformedVector.translate(-currentSnapX, -currentSnapY);
         transformedVector.scale(index, mappedX);
         transformedVector.translate(currentSnapX, currentSnapY);
         map = slice.slice(0);
-        util10.R.t(map, transformedVector, map);
+        util13.vectorPathOps.t(map, transformedVector, map);
       } else if (!isSpecialMode && endAlpha && this.allowSkewTransform) {
         let alpha2 = function(kG, ge, sourcePoint) {
           const deltaX = ge[0] - kG[0];
           const deltaY = ge[1] - kG[1];
-          const geometryResult = util10.R.getLineIntersectionParameter(sourcePoint[0], sourcePoint[1], -deltaY, deltaX, kG[0], kG[1], deltaX, deltaY);
+          const geometryResult = util13.vectorPathOps.getLineIntersectionParameter(sourcePoint[0], sourcePoint[1], -deltaY, deltaX, kG[0], kG[1], deltaX, deltaY);
           return geometryResult;
         };
         const gain = [1, 5, 7, 3].indexOf(snapMode);
@@ -22399,7 +22425,7 @@ var TransformBoxController = class _TransformBoxController {
         let intermediateValuePoint = endGuidedPoint;
         if (mask) {
           const part = alpha2(alphaOffsetItems, targetPoint, [endGuidedPoint.x, endGuidedPoint.y]);
-          intermediateValuePoint = new pointVector9(endGuidedPoint.x - part * (targetPoint[1] - alphaOffsetItems[1]), endGuidedPoint.y + part * (targetPoint[0] - alphaOffsetItems[0]));
+          intermediateValuePoint = new Point12(endGuidedPoint.x - part * (targetPoint[1] - alphaOffsetItems[1]), endGuidedPoint.y + part * (targetPoint[0] - alphaOffsetItems[0]));
         }
         const scale = intermediateValuePoint.x - activeMatrix.x;
         const offsetY = intermediateValuePoint.y - activeMatrix.y;
@@ -22423,7 +22449,7 @@ var TransformBoxController = class _TransformBoxController {
         const indexValue = unit[(unit.indexOf(snapMode) + 4) % 8];
         const push = [];
         for (item = 0; item < 3; item++)
-          for (count = 0; count < 3; count++) push.push(new pointVector9(count / 2, item / 2));
+          for (count = 0; count < 3; count++) push.push(new Point12(count / 2, item / 2));
         ratio = this.gestureStartPivotPoint;
         const blueVertexValue = valueForAlpha && (this.symmetrySegmentCount == 4 || this.symmetrySegmentCount == 9) ? this.mapPointerToTransformSpace(ratio, slice) : push[indexValue];
         const blueEntryOrRatio = valueForAlpha && (this.symmetrySegmentCount == 4 || this.symmetrySegmentCount == 9) ? ratio : entries[indexValue];
@@ -22431,21 +22457,21 @@ var TransformBoxController = class _TransformBoxController {
           let alpha2 = function(kG, ge, targetVector) {
             const deltaX = ge[0] - kG[0];
             const deltaY = ge[1] - kG[1];
-            const perpendicularScale = util10.R.getLineIntersectionParameter(targetVector[0], targetVector[1], -deltaY, deltaX, kG[0], kG[1], deltaX, deltaY);
+            const perpendicularScale = util13.vectorPathOps.getLineIntersectionParameter(targetVector[0], targetVector[1], -deltaY, deltaX, kG[0], kG[1], deltaX, deltaY);
             return [targetVector[0] - deltaY * perpendicularScale, targetVector[1] + deltaX * perpendicularScale];
           };
           while (true) {
             let snappedVectorPoint = alpha2([blueEntryOrRatio.x, blueEntryOrRatio.y], [activeMatrix.x, activeMatrix.y], [endGuidedPoint.x, endGuidedPoint.y]);
-            snappedVectorPoint = new pointVector9(snappedVectorPoint[0], snappedVectorPoint[1]);
+            snappedVectorPoint = new Point12(snappedVectorPoint[0], snappedVectorPoint[1]);
             snappedVectorPoint = TransformTool.MoveTool.snapPointToGuides(appState, snappedVectorPoint, timeScale);
-            if (pointVector9.euclideanDistance(snappedVectorPoint, endGuidedPoint) < 1e-6) break;
+            if (Point12.euclideanDistance(snappedVectorPoint, endGuidedPoint) < 1e-6) break;
             endGuidedPoint = snappedVectorPoint;
           }
         }
         const minEndpointPoint = this.mapPointerToTransformSpace(endGuidedPoint, slice);
         const rightEndpointPoint = this.mapPointerToTransformSpace(activeMatrix, slice);
-        const stepScaleTransform = new matrixTransform7();
-        const skewTransform = new matrixTransform7();
+        const stepScaleTransform = new Matrix2D9();
+        const skewTransform = new Matrix2D9();
         index = (minEndpointPoint.x - blueVertexValue.x) / (rightEndpointPoint.x - blueVertexValue.x);
         if (index == 0) index = 1e-4;
         mappedX = (minEndpointPoint.y - blueVertexValue.y) / (rightEndpointPoint.y - blueVertexValue.y);
@@ -22468,15 +22494,15 @@ var TransformBoxController = class _TransformBoxController {
             else skewTransform.c = (minEndpointPoint.y - blueVertexValue.y) / (minEndpointPoint.x - blueVertexValue.x);
           }
         }
-        transformedVector = new matrixTransform7();
+        transformedVector = new Matrix2D9();
         transformedVector.translate(-blueVertexValue.x, -blueVertexValue.y);
         transformedVector.concat(stepScaleTransform);
         transformedVector.concat(skewTransform);
         transformedVector.translate(blueVertexValue.x, blueVertexValue.y);
         map = [0, 0, 1, 0, 1, 1, 0, 1];
-        util10.R.t(map, transformedVector, map);
-        guideGradient = util10.w.rectToQuadTransform(slice);
-        util10.w.t(guideGradient, map);
+        util13.vectorPathOps.t(map, transformedVector, map);
+        guideGradient = util13.imageWarp.rectToQuadTransform(slice);
+        util13.imageWarp.t(guideGradient, map);
       }
       if (_TransformBoxController.isConvexQuad(map)) this.symmetryAxisPoints = map;
     }
@@ -22497,8 +22523,8 @@ var TransformBoxController = class _TransformBoxController {
   handleOverlayKeyInput(appState, viewState, alpha) {
     const translationOffset = alpha.e5(appState ? appState.A.viewRotationRadians : 0);
     if (translationOffset.x || translationOffset.y) {
-      const translationMatrix = new matrixTransform7(1, 0, 0, 1, translationOffset.x, translationOffset.y);
-      util10.R.t(this.symmetryAxisPoints, translationMatrix, this.symmetryAxisPoints);
+      const translationMatrix = new Matrix2D9(1, 0, 0, 1, translationOffset.x, translationOffset.y);
+      util13.vectorPathOps.t(this.symmetryAxisPoints, translationMatrix, this.symmetryAxisPoints);
       this.renderOverlayHandles(appState, viewState);
       return true;
     }
@@ -22518,9 +22544,9 @@ var TransformBoxController = class _TransformBoxController {
       const startY = entry[entryOffset + 1];
       const endX = entry[entryOffset + 2];
       const endY = entry[entryOffset + 3];
-      push.push(new pointVector9(word, startY));
-      push.push(new pointVector9(word + (endX - word) / 2, startY + (endY - startY) / 2));
-      push.push(new pointVector9(endX, endY));
+      push.push(new Point12(word, startY));
+      push.push(new Point12(word + (endX - word) / 2, startY + (endY - startY) / 2));
+      push.push(new Point12(endX, endY));
     }
     return push;
   }
@@ -22540,21 +22566,21 @@ var TransformBoxController = class _TransformBoxController {
     };
     if (geometryMode == 0) appState.docOverlayState.rV = pathShape;
     else appState.docOverlayState.h$ = pathShape;
-    const pathIndex = util10.w.rectToQuadTransform([record.x, record.y, item.x, item.y, pixel.x, pixel.y, anchorPoint.x, anchorPoint.y]);
+    const pathIndex = util13.imageWarp.rectToQuadTransform([record.x, record.y, item.x, item.y, pixel.x, pixel.y, anchorPoint.x, anchorPoint.y]);
     pathShape.I.push("M", "L", "L", "L", "Z");
     pathShape.p.push(0, 0, 1, 0, 1, 1, 0, 1);
     const horizonSegments = this.overlayGridSubdivisions;
     if (horizonSegments > 1) {
-      appState.docOverlayState.menuItemsList = util10.C(pathShape);
-      util10.w.t(pathIndex, appState.docOverlayState.menuItemsList.p);
+      appState.docOverlayState.menuItemsList = util13.deepClone(pathShape);
+      util13.imageWarp.t(pathIndex, appState.docOverlayState.menuItemsList.p);
       for (blend = 1; blend < horizonSegments; blend++) {
         const rate = blend / horizonSegments;
         pathShape.I.push("M", "L", "M", "L");
         pathShape.p.push(0, rate, 1, rate, rate, 0, rate, 1);
       }
     }
-    util10.w.t(pathIndex, pathShape.p);
-    appState.A.selectionPreviewRect = new layoutRect10(0, 0, pointVector9.euclideanDistance(entries[0], entries[2]), pointVector9.euclideanDistance(entries[0], entries[6]));
+    util13.imageWarp.t(pathIndex, pathShape.p);
+    appState.A.selectionPreviewRect = new Rect12(0, 0, Point12.euclideanDistance(entries[0], entries[2]), Point12.euclideanDistance(entries[0], entries[6]));
     if (this.activeControlHandle != -1 && this.activeControlHandle < 9 && this.currentPointerState) {
       const dimensionFeedbackValue = appState.A.documentToViewportPoint(this.currentPointerState.x, this.currentPointerState.y);
       TransformTool.ToolBase.renderDimensionFeedback(dimensionFeedbackValue, appState.A.selectionPreviewRect, appState, feedbackInput);
@@ -22586,16 +22612,16 @@ var selectionChannel = class _selectionChannel {
     styleName = warpSpec.warpStyle.v.warpStyle;
     let warpControlPoints;
     if (styleName == "warpCustom" || styleName == "warpNone") return null;
-    const shapeTransform = util10.warpMeshEngine.buildWarpMeshDescriptor(warpSpec);
+    const shapeTransform = util13.warpMeshEngine.buildWarpMeshDescriptor(warpSpec);
     if (styleName == "warpCylinder") {
       const warpValueArray = warpSpec.warpValues.v;
       warpControlPoints = [0, 1, 1, 0, 0.5, 0, 0.5, 1, 0.75 - 0.25 * warpValueArray[6].v, 0.5];
     } else {
       const orientation = warpSpec.warpRotate.v.Ornt;
-      const sideOffsets = util10.warpMeshEngine.agn[styleName];
+      const sideOffsets = util13.warpMeshEngine.agn[styleName];
       warpControlPoints = orientation == "Hrzn" ? [sideOffsets[0], sideOffsets[1]] : [sideOffsets[1], sideOffsets[0]];
     }
-    util10.cR.t(shapeTransform, warpControlPoints, new layoutRect10(0, 0, 1, 1));
+    util13.cR.t(shapeTransform, warpControlPoints, new Rect12(0, 0, 1, 1));
     return warpControlPoints;
   }
   constructor(source) {
@@ -22609,10 +22635,10 @@ var selectionChannel = class _selectionChannel {
     this.setWarpGridPoints(source);
   }
   copyWarpGridPoints() {
-    return util10.C(this.warpDescriptorState);
+    return util13.deepClone(this.warpDescriptorState);
   }
   setWarpGridPoints(timeScale) {
-    this.warpDescriptorState = util10.C(timeScale);
+    this.warpDescriptorState = util13.deepClone(timeScale);
   }
   setWarpSplitOption(options) {
     this.warpSplitAxisMode = options;
@@ -22628,8 +22654,8 @@ var selectionChannel = class _selectionChannel {
   onGestureStart(frame, context, rect, source, bounds, focus, target) {
     if (this.warpSplitAxisMode != -1) return true;
     this.activeControlHandle = this.hitTestWarpControlPoint(source, frame.A.viewportZoomScale, target);
-    const normalizedRect = util10.warpMeshEngine.buildWarpMeshDescriptor(this.warpDescriptorState);
-    const dimensions = util10.cR.findClosestWarpMeshUV(normalizedRect, source);
+    const normalizedRect = util13.warpMeshEngine.buildWarpMeshDescriptor(this.warpDescriptorState);
+    const dimensions = util13.cR.findClosestWarpMeshUV(normalizedRect, source);
     const isValidRatio = 0 < dimensions[0] && dimensions[0] < 1 && 0 < dimensions[1] && dimensions[1] < 1;
     this.activeWarpSurfaceUV = isValidRatio ? dimensions : null;
     this.initialWarpMeshJson = JSON.stringify(normalizedRect);
@@ -22647,11 +22673,11 @@ var selectionChannel = class _selectionChannel {
     const objectResult = _selectionChannel.buildWarpControlPoints(canvasParams);
     let hitId = -1;
     if (objectResult) {
-      hitId = util10.R.findClosestPolylineVertexIndex(objectResult, frameIndexSource.x, frameIndexSource.y, computedScale);
+      hitId = util13.vectorPathOps.findClosestPolylineVertexIndex(objectResult, frameIndexSource.x, frameIndexSource.y, computedScale);
       if (hitId != -1) hitId += 1e6;
     } else {
-      const fallbackEntry = util10.warpMeshEngine.buildWarpMeshDescriptor(canvasParams);
-      hitId = util10.R.findClosestPolylineVertexIndex(fallbackEntry[3], frameIndexSource.x, frameIndexSource.y, computedScale);
+      const fallbackEntry = util13.warpMeshEngine.buildWarpMeshDescriptor(canvasParams);
+      hitId = util13.vectorPathOps.findClosestPolylineVertexIndex(fallbackEntry[3], frameIndexSource.x, frameIndexSource.y, computedScale);
       if (hitId != -1 && this.resolveQuiltWarpVertexAdjacency(fallbackEntry, hitId) == null) hitId = -1;
     }
     return hitId;
@@ -22670,7 +22696,7 @@ var selectionChannel = class _selectionChannel {
     const columnAnchorX = dimensions[3];
     if (warpStyle >= 1e6) {
       const topOffset = warpValues.warpStyle.v.warpStyle;
-      const warpMatrix = util10.warpMeshEngine.getBoundsRect(warpValues);
+      const warpMatrix = util13.warpMeshEngine.getBoundsRect(warpValues);
       if (topOffset == "warpCylinder") {
         this.warpDescriptorState = warpValues = JSON.parse(this.initialWarpDescriptorJson);
         const halfOffset = TransformTool.TransformTool.readTransformMatrix(warpValues.warpValues);
@@ -22702,13 +22728,13 @@ var selectionChannel = class _selectionChannel {
         if (warpStyle == 4) {
           halfOffset[6] = Math.max(0, Math.min(1, halfOffset[6] - 2 * warpScaleX / warpMatrix.width));
         }
-        const warpBox = util10.R.computeBoundingBox(halfOffset.slice(0, 4));
+        const warpBox = util13.vectorPathOps.computeBoundingBox(halfOffset.slice(0, 4));
         scaleX = warpBox.width / warpMatrix.width;
         const scaleZIndex = warpBox.height / warpMatrix.height;
         halfOffset[4] = warpValueOffset / warpBox.width;
         halfOffset[5] = secondAdjustment / warpBox.width;
         warpValues.warpValues = TransformTool.TransformTool.writeTransformMatrix(halfOffset);
-        const centerVertexX = new matrixTransform7();
+        const centerVertexX = new Matrix2D9();
         centerVertexX.translate(-warpMatrix.x, -warpMatrix.y);
         centerVertexX.scale(scaleX, scaleZIndex);
         centerVertexX.translate(warpBox.x, warpBox.y);
@@ -22716,7 +22742,7 @@ var selectionChannel = class _selectionChannel {
       } else {
         const centerVertexY = warpValues.warpRotate.v.Ornt;
         const isVerticalRotation = centerVertexY == "Vrtc";
-        const warpParams = util10.warpMeshEngine.agn[topOffset];
+        const warpParams = util13.warpMeshEngine.agn[topOffset];
         let warpValue = isVerticalRotation ? -pointer.x / warpMatrix.width : -pointer.y / warpMatrix.height;
         warpValue += warpParams[1];
         if (warpParams[1] > 0.5) warpValue = -warpValue;
@@ -22745,10 +22771,10 @@ var selectionChannel = class _selectionChannel {
         columnAnchorX[neighborBounds[resultTransform] * 2] += warpScaleX;
         columnAnchorX[neighborBounds[resultTransform] * 2 + 1] += neighborIndex;
       }
-      util10.warpMeshEngine.applyCustomEnvelopeWarpFromPe(warpValues, dimensions);
+      util13.warpMeshEngine.applyCustomEnvelopeWarpFromPe(warpValues, dimensions);
     } else if (warpPath) {
-      util10.cR.displaceWarpMeshControlPoints(dimensions, warpPath[0], warpPath[1], pointer.x - this.selectionPathBuffer.x, pointer.y - this.selectionPathBuffer.y);
-      util10.warpMeshEngine.applyCustomEnvelopeWarpFromPe(warpValues, dimensions);
+      util13.cR.displaceWarpMeshControlPoints(dimensions, warpPath[0], warpPath[1], pointer.x - this.selectionPathBuffer.x, pointer.y - this.selectionPathBuffer.y);
+      util13.warpMeshEngine.applyCustomEnvelopeWarpFromPe(warpValues, dimensions);
     }
   }
   onGestureEnd(target, unusedArgument, unusedValue, delimiter) {
@@ -22756,11 +22782,11 @@ var selectionChannel = class _selectionChannel {
     this.activeWarpSurfaceUV = null;
     this.warpSplitAxisMode = -1;
     if (result != -1) {
-      const text = util10.warpMeshEngine.buildWarpMeshDescriptor(this.warpDescriptorState);
-      const entries = util10.cR.findClosestWarpMeshUV(text, delimiter);
-      if (result == 0 || result == 1) util10.cR.split(text, 0, entries[0]);
-      if (result == 0 || result == 2) util10.cR.split(text, 1, entries[1]);
-      util10.warpMeshEngine.applyCustomEnvelopeWarpFromPe(this.warpDescriptorState, text);
+      const text = util13.warpMeshEngine.buildWarpMeshDescriptor(this.warpDescriptorState);
+      const entries = util13.cR.findClosestWarpMeshUV(text, delimiter);
+      if (result == 0 || result == 1) util13.cR.split(text, 0, entries[0]);
+      if (result == 0 || result == 2) util13.cR.split(text, 1, entries[1]);
+      util13.warpMeshEngine.applyCustomEnvelopeWarpFromPe(this.warpDescriptorState, text);
     }
     target.viewportRepaintNeeded = true;
     return result != -1;
@@ -22768,8 +22794,8 @@ var selectionChannel = class _selectionChannel {
   handleOverlayKeyInput(B, unusedBinding, translationSource) {
     const translation = translationSource.e5();
     if (translation.x || translation.y) {
-      const translationMatrix = new matrixTransform7(1, 0, 0, 1, translation.x, translation.y);
-      util10.R.t(this.symmetryAxisPoints, translationMatrix, this.symmetryAxisPoints);
+      const translationMatrix = new Matrix2D9(1, 0, 0, 1, translation.x, translation.y);
+      util13.vectorPathOps.t(this.symmetryAxisPoints, translationMatrix, this.symmetryAxisPoints);
       this.renderOverlayHandles(B);
     }
   }
@@ -22816,7 +22842,7 @@ var selectionChannel = class _selectionChannel {
     let segmentCommands;
     const sourcePoints = this.warpDescriptorState;
     const warpType = sourcePoints.warpStyle.v.warpStyle;
-    const warpOffsets = util10.warpMeshEngine.buildWarpMeshDescriptor(sourcePoints);
+    const warpOffsets = util13.warpMeshEngine.buildWarpMeshDescriptor(sourcePoints);
     const pointX = warpOffsets[0];
     const pointY = warpOffsets[1];
     const coordY = warpOffsets[3];
@@ -22870,7 +22896,7 @@ var selectionChannel = class _selectionChannel {
         else pathPoints.push(stepIndex / interpolationSteps, fixedCoordinate);
       }
     }
-    if (warpStyle) warpStyle = util10.cR.findClosestWarpMeshUV(warpOffsets, warpStyle);
+    if (warpStyle) warpStyle = util13.cR.findClosestWarpMeshUV(warpOffsets, warpStyle);
     for (let splineStepCount = 0; splineStepCount < 2; splineStepCount++) {
       const axisValues = warpOffsets[2][splineStepCount];
       const axisLength = splineStepCount == 0 ? pointX : pointY;
@@ -22885,8 +22911,8 @@ var selectionChannel = class _selectionChannel {
       const warpData = this.warpSplitAxisMode;
       if (warpStyle && warpData != -1 && (warpData == 0 || warpData - 1 == splineStepCount)) appendPathSegment(splineStepCount, warpStyle[splineStepCount], stride);
     }
-    util10.cR.t(warpOffsets, pathPoints, new layoutRect10(0, 0, 1, 1));
-    util10.R.concat(path, {
+    util13.cR.t(warpOffsets, pathPoints, new Rect12(0, 0, 1, 1));
+    util13.vectorPathOps.concat(path, {
       p: pathPoints,
       I: segmentCommands
     });
@@ -22913,14 +22939,14 @@ var selectionFlagState = class {
   onGestureStart(alpha) {
     this.isShiftLocked = true;
     this.hasGestureMoved = false;
-    this.wasShiftPressedAtStart = alpha.q(keyCodeHelper10.fr);
-    this.isAltModifierPressed = alpha.q(keyCodeHelper10.gq);
+    this.wasShiftPressedAtStart = alpha.q(KeyboardState13.SHIFT);
+    this.isAltModifierPressed = alpha.q(KeyboardState13.ALT);
     this.shiftRepressPhase = this.wasShiftPressedAtStart ? 0 : 1;
     this.altRepressPhase = this.isAltModifierPressed ? 0 : 1;
   }
   handleOverlayKeyInput(alpha) {
-    const bits = this.isShiftKeyCurrentlyPressed = alpha.q(keyCodeHelper10.fr);
-    const secondaryResult = this.isAltKeyCurrentlyPressed = alpha.q(keyCodeHelper10.gq);
+    const bits = this.isShiftKeyCurrentlyPressed = alpha.q(KeyboardState13.SHIFT);
+    const secondaryResult = this.isAltKeyCurrentlyPressed = alpha.q(KeyboardState13.ALT);
     if (this.hasGestureMoved) {
       if (this.shiftRepressPhase == 0 && !bits) this.shiftRepressPhase++;
       if (this.shiftRepressPhase == 1 && bits) this.shiftRepressPhase++;
