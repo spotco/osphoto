@@ -2,6 +2,7 @@
 import { productVariant } from "./core.js";
 import { AppEvent, AppMessages, EventDispatcher } from "./core.js";
 import { KeyboardState } from "./core.js";
+import { keybindingManager } from "./core.js";
 import { localizationTable } from "./core.js";
 import { Point } from "./core.js";
 import { downloadBufferBridge, setContextMenuCtorBridge, setDownloadBufferBridge } from "./core.js";
@@ -291,11 +292,17 @@ var ContextMenu = class _ContextMenu extends Widget {
       addEventListener.appendChild(textContent);
       this.submenuWidgets.push(textContent);
       if (menuItems[item]._b) this.rootDomElement.appendChild(dom.createElement("hr"));
-      if (menuItems[item].XS || menuItems[item].sub) {
+      if (menuItems[item].sub) {
         const innerHtmlValue = addEventListener.panelSectionDivEl = dom.createElement("span", "right");
         addEventListener.appendChild(innerHtmlValue);
-        if (menuItems[item].XS) innerHtmlValue.textContent = KeyboardState.formatShortcut(menuItems[item].XS);
-        else if (menuItems[item].sub) innerHtmlValue.innerHTML = "<svg height='10px' width='6px'  fill='none' stroke-width='1.35' stroke='currentColor'><path d='M 1 1 L 5 5 L 1 9'/></svg>";
+        innerHtmlValue.innerHTML = "<svg height='10px' width='6px'  fill='none' stroke-width='1.35' stroke='currentColor'><path d='M 1 1 L 5 5 L 1 9'/></svg>";
+      } else {
+        const shortcutText = this.resolveItemShortcutLabel(menuItems[item]);
+        if (shortcutText || menuItems[item].kbId) {
+          const innerHtmlValue = addEventListener.panelSectionDivEl = dom.createElement("span", "right");
+          addEventListener.appendChild(innerHtmlValue);
+          innerHtmlValue.textContent = shortcutText;
+        }
       }
       addEventListener.addEventListener(isDarkMode ? "mouseup" : "click", this.boundMenuItemClickHandler, false);
       addEventListener.addEventListener("mouseover", this.boundMenuItemMouseOverHandler, true);
@@ -316,12 +323,40 @@ var ContextMenu = class _ContextMenu extends Widget {
         if (childStates[childIndex2] != 1 && this.childSubmenus[childIndex2]) this.childSubmenus[childIndex2].applyMenuVisibilityMask(childStates[childIndex2]);
       }
   }
+  resolveItemShortcutLabel(menuItem) {
+    if (!menuItem) return "";
+    if (menuItem.kbId && keybindingManager.getAction(menuItem.kbId)) {
+      const dynamicShortcut = keybindingManager.getPrimaryDisplayShortcut(menuItem.kbId);
+      if (dynamicShortcut) return dynamicShortcut;
+      if (typeof menuItem.XS === "string" && menuItem.XS.startsWith(".")) return menuItem.XS;
+      return "";
+    }
+    if (menuItem.XS) return KeyboardState.formatShortcut(menuItem.XS);
+    return "";
+  }
+  syncItemShortcutLabel(itemIndex) {
+    const entry2 = this.contextMenuItems[itemIndex];
+    if (!entry2 || entry2.sub) return;
+    const rowEl = this.selectableItemElements[itemIndex];
+    if (!rowEl) return;
+    const shortcutText = this.resolveItemShortcutLabel(entry2);
+    if (shortcutText) {
+      if (!rowEl.panelSectionDivEl) {
+        const rightSpan = rowEl.panelSectionDivEl = dom.createElement("span", "right");
+        rowEl.appendChild(rightSpan);
+      }
+      rowEl.panelSectionDivEl.textContent = shortcutText;
+    } else if (rowEl.panelSectionDivEl) {
+      rowEl.panelSectionDivEl.textContent = "";
+    }
+  }
   updateLabels() {
     let item;
     const entries2 = this.contextMenuItems;
     for (item = 0; item < entries2.length; item++) {
       if (entries2[item].title) this.selectableItemElements[item].title = localizationTable.get(entries2[item].title);
       this.submenuWidgets[item].textContent = localizationTable.get(entries2[item].name) + (entries2[item].gV ? "..." : "");
+      this.syncItemShortcutLabel(item);
     }
     for (item = 0; item < this.childSubmenus.length; item++)
       if (this.childSubmenus[item]) this.childSubmenus[item].updateLabels();
@@ -336,7 +371,12 @@ var ContextMenu = class _ContextMenu extends Widget {
     let hasAnyCheckmark = false;
     for (optionIndex = 0; optionIndex < optionFactories.length; optionIndex++) {
       const display = this.selectableItemElements[optionIndex];
-      if (display.panelSectionDivEl && !this.childSubmenus[optionIndex]) display.panelSectionDivEl.style.display = displayMode;
+      if (!this.childSubmenus[optionIndex]) {
+        this.syncItemShortcutLabel(optionIndex);
+        if (display.panelSectionDivEl) {
+          display.panelSectionDivEl.style.display = display.panelSectionDivEl.textContent ? displayMode : "none";
+        }
+      }
       if (optionFactories[optionIndex].evaluateMenuState) {
         const optionState = optionFactories[optionIndex].evaluateMenuState(documentState, contextValue2, optionIndex);
         if (optionState.d != null) this.selectableItemElements[optionIndex].className = optionState.d ? "enab" : "disab";
@@ -1811,13 +1851,11 @@ var index = class extends Widget {
     this.indexFieldState = selectionModel;
     this.listDisplayMode = 0;
     this.activePresetData = null;
+    this.emptyStateMessage = null;
     this.lastPointerPosition = new Point2(0, 0);
     if (selectionModel != null) {
-      this.contextMenuWidget = new ContextMenu([{
-        name: [6, 37]
-      }, {
-        name: [5, 4]
-      }]);
+      const menuItems = selectionModel == toolIdentifiers.uI ? [{ name: "Edit..." }, { name: [6, 37] }, { name: [5, 4] }] : [{ name: [6, 37] }, { name: [5, 4] }];
+      this.contextMenuWidget = new ContextMenu(menuItems);
       this.contextMenuWidget.parent = this;
       this.contextMenuWidget.bindEventListener("select", this.handleImagesetContextMenuSelection, this);
     }
@@ -1828,8 +1866,24 @@ var index = class extends Widget {
     if (this.contextMenuWidget) this.contextMenuWidget.updateLabels();
   }
   handleImagesetContextMenuSelection(ignoredInput) {
-    const operationType = this.contextMenuWidget.getSelectedMenuPath()[0];
+    let operationType = this.contextMenuWidget.getSelectedMenuPath()[0];
     const message2 = new AppEvent(AppMessages.E.b, true);
+    if (this.indexFieldState == toolIdentifiers.uI) {
+      if (operationType == 0) {
+        if (this.j.length == 0) {
+          alert("No items selected");
+          return;
+        }
+        message2.data = {
+          S: AppMessages.m._a,
+          dm: "toolpreseteditor",
+          presetIndex: this.j[0]
+        };
+        this.dispatchEvent(message2);
+        return;
+      }
+      operationType -= 1;
+    }
     const operationData = {
       S: AppMessages.m.Am,
       GJ: this.indexFieldState,
@@ -1865,8 +1919,8 @@ var index = class extends Widget {
     this.listDisplayMode = alpha;
     if (this.activePresetData) this.renderPanelBody();
   }
-  setPresetListItems(frame, index6, alpha, source2) {
-    this.activePresetData = [frame, index6, alpha, source2];
+  setPresetListItems(frame, index6, alpha, source2, tooltips) {
+    this.activePresetData = [frame, index6, alpha, source2, tooltips];
     this.renderPanelBody();
   }
   renderPanelBody() {
@@ -1880,6 +1934,7 @@ var index = class extends Widget {
     const record = entries2[1];
     const item = entries2[2];
     const pixel = entries2[3];
+    const tooltips = entries2[4];
     this.panelChildItems = [];
     dom.clearChildNodes(appendChildValueValue);
     const handleMouseDown = this.handleImagesetItemMouseDown.bind(this);
@@ -1887,6 +1942,7 @@ var index = class extends Widget {
     if (renderMode == 0) dom.addCssClass(appendChildValueValue, "imageset");
     else dom.removeCssClass(appendChildValueValue, "imageset");
     const alpha = {};
+    let visibleCount = 0;
     for (itemIndex = 0; itemIndex < firstItemElement.length; itemIndex++) {
       const currentItem = firstItemElement[itemIndex];
       let domElement = null;
@@ -1895,6 +1951,7 @@ var index = class extends Widget {
         this.panelChildItems.push(null);
         continue;
       }
+      visibleCount++;
       if (typeof currentItem == "string") {
         domElement = dom.createElement("img", "image");
         domElement.setAttribute("src", currentItem);
@@ -1921,7 +1978,8 @@ var index = class extends Widget {
         appendChild2.appendChild(textContent);
         domElement = appendChild2;
       }
-      if (splitText) domElement.setAttribute("title", splitText);
+      const tooltipText = tooltips && tooltips[itemIndex] ? tooltips[itemIndex] : splitText;
+      if (tooltipText) domElement.setAttribute("title", tooltipText);
       domElement.addEventListener("mousedown", handleMouseDown, false);
       this.panelChildItems.push(domElement);
       appendChildValueValue.appendChild(domElement);
@@ -1941,6 +1999,14 @@ var index = class extends Widget {
         appendChildValueValue.appendChild(headerElement);
         for (itemIndex = 0; itemIndex < push.length; itemIndex++) appendChildValueValue.appendChild(this.panelChildItems[push[itemIndex]]);
       }
+    }
+    if (visibleCount === 0 && this.emptyStateMessage) {
+      const emptyEl = dom.createElement("div", "preset-empty-state");
+      emptyEl.textContent = this.emptyStateMessage;
+      appendChildValueValue.appendChild(emptyEl);
+    }
+    if (this.indexFieldState == toolIdentifiers.uI) {
+      this.j = this.j.filter((idx) => idx >= 0 && idx < this.panelChildItems.length && this.panelChildItems[idx] != null);
     }
     this.setValue(this.j);
   }
@@ -2371,11 +2437,13 @@ var PresetPickerBase = class extends Widget {
     this.itemGridWidget.rootDomElement.style.height = heightPx + "px";
     this.dropdownToggleButton = dom.createElement("button");
     this.dropdownToggleButton.textContent = "▼";
+    this.dropdownToggleButton.setAttribute("title", "Preset Options");
     dom.setStyle(this.dropdownToggleButton, "padding:3px");
     dom.addPointerDownListener(this.dropdownToggleButton, this.openPresetPickerMenu.bind(this));
     this.popupBodyContainer.appendChild(this.dropdownToggleButton);
     const textContent = dom.createElement("button");
     textContent.textContent = "↕";
+    textContent.setAttribute("title", "Toggle List Height");
     this.popupBodyContainer.appendChild(textContent);
     dom.setStyle(textContent, "position:absolute; bottom:2px; right:4px");
     dom.addPointerDownListener(textContent, function(unusedBinding) {
@@ -2404,13 +2472,25 @@ var PresetPickerBase = class extends Widget {
         "." + (record == "ICC" ? "icc .cube .look .3dl" : record)
       ]
     }, {
-      name: ["VAR0 ." + record, [1, 8]]
-    }, {
+      name: ["VAR0 ." + record, [1, 8]],
+      _b: heightValue == toolIdentifiers.uI
+    });
+    if (heightValue == toolIdentifiers.uI) {
+      push.push({
+        name: "Edit..."
+      });
+    }
+    push.push({
       name: [6, 37]
     }, {
       name: [5, 4],
-      _b: entries2.length != 0
+      _b: entries2.length != 0 || heightValue == toolIdentifiers.uI
     });
+    if (heightValue == toolIdentifiers.uI) {
+      push.push({
+        name: "Reset Defaults"
+      });
+    }
     for (let item = 0; item < entries2.length; item++) push.push({
       name: entries2[item].split("/").pop()
     });
@@ -2486,7 +2566,40 @@ var PresetPickerBase = class extends Widget {
         VV: profiles
       };
     } else if (actionIndex == 1) this.itemGridWidget.setListDisplayMode(1 - this.itemGridWidget.getListDisplayMode());
-    else if (actionIndex <= 5) this.dispatchPresetOrToolAction(actionIndex - 2);
+    else if (this.indexFieldState == toolIdentifiers.uI) {
+      if (actionIndex == 2) this.dispatchPresetOrToolAction(0);
+      else if (actionIndex == 3) this.dispatchPresetOrToolAction(1);
+      else if (actionIndex == 4) {
+        const selectedItems = this.itemGridWidget.getValue();
+        if (selectedItems.length == 0) {
+          alert("No items selected");
+          return;
+        }
+        request.data = {
+          S: AppMessages.m._a,
+          dm: "toolpreseteditor",
+          presetIndex: selectedItems[0]
+        };
+      } else if (actionIndex == 5) this.dispatchPresetOrToolAction(2);
+      else if (actionIndex == 6) this.dispatchPresetOrToolAction(3);
+      else if (actionIndex == 7) {
+        request.data = {
+          S: AppMessages.m._a,
+          dm: "confirm",
+          n: "Reset Tool Presets to OSPhoto Defaults? Any custom or edited tool presets will be lost.",
+          anM: "Reset Defaults",
+          dialogCallbackFn: () => {
+            const resetEvent = new AppEvent(AppMessages.E.b, true);
+            resetEvent.data = {
+              S: AppMessages.m.Am,
+              activeSmartObjectRef: "reset_defaults",
+              GJ: toolIdentifiers.uI
+            };
+            this.dispatchEvent(resetEvent);
+          }
+        };
+      }
+    } else if (actionIndex <= 5) this.dispatchPresetOrToolAction(actionIndex - 2);
     else {
       const resourceNames = this.getExtraResourceMenuPaths();
       request.data = {
@@ -3065,21 +3178,22 @@ var handleInput = class extends Widget {
 
 // src/ui/preset-and-color-widgets.ts
 import { productVariant as productVariant14 } from "./core.js";
-import { SwatchPaletteCodec as SwatchPaletteCodec2, colorTable, encodeOptions as encodeOptions10 } from "./codecs.js";
+import { SwatchPaletteCodec as SwatchPaletteCodec2, colorTable, encodeOptions as encodeOptions11 } from "./codecs.js";
 import { Rect as Rect18 } from "./core.js";
-import { localizationTable as localizationTable24 } from "./core.js";
+import { localizationTable as localizationTable23 } from "./core.js";
 import { Matrix2D as Matrix2D9 } from "./core.js";
+import { formatToolPresetTooltip } from "./core.js";
 import { brushPresetFactory as brushPresetFactory5 } from "./engine.js";
 import { BrushStrokeEngine as BrushStrokeEngine4 } from "./engine.js";
 import { cssColorUtil as cssColorUtil2 } from "./engine.js";
 import { layerEffectProcessor as layerEffectProcessor2 } from "./engine.js";
 import { EditorDocument as EditorDocument6 } from "./engine.js";
 import { sourceData as sourceData11 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers19 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers20 } from "./engine.js";
 import { util as util25 } from "./engine.js";
 import { webglState as webglState3 } from "./engine.js";
 import { effectCatalog as effectCatalog4 } from "./filters.js";
-import { TransformTool as TransformTool22 } from "./tools.js";
+import { TransformTool as TransformTool23 } from "./tools.js";
 
 // src/ui/dialog-gradient-and-color.ts
 import { encodeOptions as encodeOptions3 } from "./codecs.js";
@@ -6100,14 +6214,14 @@ import { localizationTable as localizationTable4 } from "./core.js";
 import { Point as Point4 } from "./core.js";
 import { TransformTool as TransformTool2 } from "./tools.js";
 var DialogBase = class _DialogBase extends Widget {
-  constructor(windowTitle2, windowId) {
+  constructor(windowTitle, windowId) {
     super();
     this.dialogTitle = null;
     this.dragStartPointerOffset = null;
     this.draggedWindowPosition = null;
-    if (windowTitle2 == null) return;
+    if (windowTitle == null) return;
     this.id = windowId ?? "";
-    this.dialogTitle = windowTitle2;
+    this.dialogTitle = windowTitle;
     this.dragStartPointerOffset = null;
     this.rootDomElement = dom.createElement("div", "window " + windowId);
     this.draggedWindowPosition = null;
@@ -6286,7 +6400,7 @@ var _DockedPanelBase = class _DockedPanelBase extends Widget {
     let textContent;
     let entries2 = localizationTable5.get(this.name);
     let hasTrailingAsterisk = false;
-    let displayLength = this.LE == 0 ? 22 : Math.round(2 + (this.LE + 4) / 50);
+    let displayLength = this.LE == 0 ? 22 : Math.round(2 + (this.LE + 44) / 50);
     if (entries2.endsWith(" *")) {
       hasTrailingAsterisk = true;
       entries2 = entries2.slice(0, entries2.length - 2);
@@ -6505,6 +6619,69 @@ import { entryCodes } from "./filters.js";
 import { TransformTool as TransformTool3 } from "./tools.js";
 import { ByteBufferWriter } from "./core.js";
 import { bufferToBase64, setClipboardWriteBridge, setDownloadBufferBridge as setDownloadBufferBridge2, setExportFormatLoadBridge, setLoadRemoteFileBridge } from "./core.js";
+function toDesktopUint8Array(input) {
+  if (input instanceof ArrayBuffer) {
+    const out2 = new Uint8Array(new ArrayBuffer(input.byteLength));
+    out2.set(new Uint8Array(input));
+    return out2;
+  }
+  if (ArrayBuffer.isView(input)) {
+    const out2 = new Uint8Array(new ArrayBuffer(input.byteLength));
+    out2.set(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
+    return out2;
+  }
+  const out = new Uint8Array(new ArrayBuffer(input.length));
+  for (let i = 0; i < input.length; i++) {
+    out[i] = input[i] & 255;
+  }
+  return out;
+}
+function createDesktopFileHandle(handleId, name, writeApprovedFile) {
+  return {
+    kind: "file",
+    name,
+    desktopHandleId: handleId,
+    async createWritable() {
+      const pendingChunks = [];
+      return {
+        write(data3) {
+          if (typeof data3 === "string") {
+            pendingChunks.push(toDesktopUint8Array(new TextEncoder().encode(data3)));
+            return;
+          }
+          if (typeof Blob !== "undefined" && data3 instanceof Blob) {
+            pendingChunks.push(data3.arrayBuffer().then((buf) => toDesktopUint8Array(buf)));
+            return;
+          }
+          if (data3 instanceof ArrayBuffer || ArrayBuffer.isView(data3)) {
+            pendingChunks.push(toDesktopUint8Array(data3));
+            return;
+          }
+          throw new TypeError("Unsupported writable chunk type for desktop file handle");
+        },
+        async close() {
+          const resolved = [];
+          let totalLength = 0;
+          for (let i = 0; i < pendingChunks.length; i++) {
+            const chunk = await pendingChunks[i];
+            resolved.push(chunk);
+            totalLength += chunk.byteLength;
+          }
+          const merged = new Uint8Array(new ArrayBuffer(totalLength));
+          let offset = 0;
+          for (let i = 0; i < resolved.length; i++) {
+            merged.set(resolved[i], offset);
+            offset += resolved[i].byteLength;
+          }
+          const ok = await writeApprovedFile(handleId, merged);
+          if (ok === false) {
+            throw new Error("Desktop bridge rejected approved file write for " + name);
+          }
+        }
+      };
+    }
+  };
+}
 var _FileIoController = class _FileIoController extends Widget {
   static createLayerClipboardSnapshot(sourceDocument, sourceDocumentIndex) {
     let layerIndex;
@@ -6543,6 +6720,29 @@ var _FileIoController = class _FileIoController extends Widget {
   }
   static writeClipboardItem(type) {
     try {
+      const desktopBridge = window.osphotoDesktop;
+      if (desktopBridge && type != null && typeof type.type === "string") {
+        if (type.type === "image/png" && typeof desktopBridge.clipboardWriteImage === "function" && typeof type.arrayBuffer === "function") {
+          const writeImage = desktopBridge.clipboardWriteImage.bind(desktopBridge);
+          void Promise.resolve(type.arrayBuffer()).then((buf) => writeImage(new Uint8Array(buf))).catch((clipboardWriteError) => {
+            console.warn(
+              "Native desktop clipboard image write failed; OSPhoto keeps its internal clipboard available.",
+              clipboardWriteError
+            );
+          });
+          return;
+        }
+        if (type.type === "text/plain" && typeof desktopBridge.clipboardWriteText === "function" && typeof type.text === "function") {
+          const writeText = desktopBridge.clipboardWriteText.bind(desktopBridge);
+          void Promise.resolve(type.text()).then((text) => writeText(text)).catch((clipboardWriteError) => {
+            console.warn(
+              "Native desktop clipboard text write failed; OSPhoto keeps its internal clipboard available.",
+              clipboardWriteError
+            );
+          });
+          return;
+        }
+      }
       const entries2 = {};
       entries2[type.type] = type;
       const writePromise = navigator.clipboard.write([new ClipboardItem(entries2)]);
@@ -6556,6 +6756,29 @@ var _FileIoController = class _FileIoController extends Widget {
     }
   }
   static readClipboardItems(clipboardSourceKey, clipboardTypeProvidersSelector) {
+    const desktopBridge = window.osphotoDesktop;
+    if (desktopBridge && typeof desktopBridge.clipboardRead === "function") {
+      desktopBridge.clipboardRead().then((data3) => {
+        if (!data3) return;
+        const frameBufferMap = {};
+        const encoder = new TextEncoder();
+        if (data3.png && data3.png.byteLength > 0) {
+          frameBufferMap["image/png"] = toDesktopUint8Array(data3.png).buffer;
+        }
+        if (typeof data3.text === "string" && data3.text.length > 0) {
+          frameBufferMap["text/plain"] = toDesktopUint8Array(encoder.encode(data3.text)).buffer;
+        }
+        if (typeof data3.html === "string" && data3.html.length > 0) {
+          frameBufferMap["text/html"] = toDesktopUint8Array(encoder.encode(data3.html)).buffer;
+        }
+        if (Object.keys(frameBufferMap).length > 0) {
+          _FileIoController.akD(frameBufferMap, clipboardSourceKey, clipboardTypeProvidersSelector);
+        }
+      }).catch((clipboardReadError) => {
+        console.warn("Native desktop clipboard read failed.", clipboardReadError);
+      });
+      return;
+    }
     navigator.clipboard.read().then(function(typeProviders) {
       let frameBufferMap;
       let requestedTypeCount;
@@ -6592,6 +6815,11 @@ var _FileIoController = class _FileIoController extends Widget {
     });
   }
   static queryClipboardReadPermission(handler2) {
+    const desktopBridge = window.osphotoDesktop;
+    if (desktopBridge && typeof desktopBridge.clipboardRead === "function") {
+      if (typeof handler2 === "function") handler2("granted");
+      return;
+    }
     const permDesc = {
       name: "clipboard-read"
     };
@@ -6719,6 +6947,7 @@ var _FileIoController = class _FileIoController extends Widget {
     super();
     _FileIoController.l1 = this;
     _FileIoController.Ol = fileInput;
+    setLoadRemoteFileBridge(fileInput);
     this.appSettings = null;
     this.hiddenFileInput = dom.createElement("input", "");
     this.hiddenFileInput.setAttribute("type", "file");
@@ -6769,6 +6998,34 @@ var _FileIoController = class _FileIoController extends Widget {
   openFileInputDialog(fileSelectionCallback, acceptedFileTypes, disableFilePicker) {
     let panel2;
     this.importAsLayerFlag = fileSelectionCallback;
+    const desktopBridge = window.osphotoDesktop;
+    if (!disableFilePicker && desktopBridge && typeof desktopBridge.openFilesDialog === "function" && typeof desktopBridge.writeApprovedFile === "function") {
+      const writeApprovedFile = desktopBridge.writeApprovedFile.bind(desktopBridge);
+      desktopBridge.openFilesDialog({
+        multiple: true,
+        accept: acceptedFileTypes || void 0
+      }).then((res) => {
+        if (res == null || res.canceled || !Array.isArray(res.files) || res.files.length === 0) {
+          this.importAsLayerFlag = null;
+          return;
+        }
+        const files = [];
+        const handles = [];
+        for (let i = 0; i < res.files.length; i++) {
+          const entry2 = res.files[i];
+          const bytes = toDesktopUint8Array(entry2.bytes);
+          files.push(new File([bytes], entry2.name));
+          handles.push(
+            entry2.handleId ? createDesktopFileHandle(entry2.handleId, entry2.name, writeApprovedFile) : null
+          );
+        }
+        this.enqueueDroppedFiles(files, null, this.importAsLayerFlag, null, handles);
+        this.importAsLayerFlag = null;
+      }).catch(() => {
+        this.importAsLayerFlag = null;
+      });
+      return;
+    }
     let showOpenFilePicker = window.showOpenFilePicker;
     if (disableFilePicker) showOpenFilePicker = null;
     if (dom.getShowOpenFilePickerIfSupported() && showOpenFilePicker && window.self == window.top) {
@@ -6786,6 +7043,8 @@ var _FileIoController = class _FileIoController extends Widget {
           } else tasks[items.length].getFile().then(processNextEntry);
         }
         tasks[items.length].getFile().then(processNextEntry);
+      }).catch(function() {
+        panel2.importAsLayerFlag = null;
       });
       return;
     }
@@ -6933,11 +7192,6 @@ exportFormatEncoder.encodeDocumentFromFormatSpecifier = function(cyan, split, so
   const result = encodeOptions2.encodeDocumentToFormat(cyan, upperCase.toUpperCase(), null, null, entries2, source2);
   return result;
 };
-exportFormatEncoder.encodeDocumentForOuterEnvironment = function(alpha, entries2, blend) {
-  const context = alpha.getCompositeBuffer();
-  const record = entries2[0];
-  return exportFormatEncoder.encodeDocumentFromFormatSpecifier(alpha, record, blend);
-};
 exportFormatEncoder.postMultiFormatExportVersions = function() {
   let encodedLength;
   let textPosition;
@@ -7033,14 +7287,6 @@ exportFormatEncoder.onMultiFormatExportSaveLoad = function(requestEvent) {
     responsePayload = JSON.parse(responsePayload);
     if (responsePayload.newSource) this.CQ.sourceUrl = responsePayload.newSource;
     if (responsePayload.message) alert(responsePayload.message, 2e3);
-    if (responsePayload.script) {
-      const scriptRequest = new AppEvent(AppMessages.E.b, true);
-      scriptRequest.data = {
-        S: AppMessages.m.ut,
-        t4: responsePayload.script
-      };
-      this.caller.dispatchEvent(scriptRequest);
-    }
   } else alert("Saved. Response: " + responsePayload, 1500);
 };
 exportFormatEncoder.encodeAndSaveToStorage = function(alpha) {
@@ -7234,17 +7480,10 @@ exportFormatEncoder.decodeAndDispatchImportedFile = function(sourceName, compres
       if (fileByteType) continue;
       const codecPropertyKey = zipEntryName.split("/").pop();
       exportFormatEncoder.Ol({
-        name: codecPropertyKey
+        name: codecPropertyKey,
+        a0e: sourceName.a0e
       }, typeKey[zipEntryName].buffer, targetContext, jobQueue, true);
     }
-  } else if (formatHint == "jsx" || displaySource && displaySource.toLowerCase().endsWith(".jsx")) {
-    if (formatDecision) targetContext.dispatchEvent(formatHandler);
-    sourcePreviewId = binaryReader.IK(new Uint8Array(compressedBytes));
-    iterationIndex.data = {
-      S: AppMessages.m.ut,
-      t4: sourcePreviewId
-    };
-    targetContext.dispatchEvent(iterationIndex);
   } else if (formatHint == "otf") {
     if (formatDecision) targetContext.dispatchEvent(formatHandler);
     groupIndexList = Typr.parse(compressedBytes);
@@ -7272,13 +7511,15 @@ exportFormatEncoder.decodeAndDispatchImportedFile = function(sourceName, compres
   } else if (formatHint == "tpl") {
     if (formatDecision) targetContext.dispatchEvent(formatHandler);
     groupIndexList = toolEncoder.parseFormatData(compressedBytes);
-    iterationIndex.data.GJ = toolIdentifiers4.jt;
-    iterationIndex.data.VV = {
-      brushPipelineSeed: groupIndexList.brushPipelineSeed,
-      brushConfigSeed: groupIndexList.brushConfigSeed,
-      list: []
-    };
-    targetContext.dispatchEvent(iterationIndex);
+    if (groupIndexList.brushPipelineSeed.length != 0 || groupIndexList.brushConfigSeed.length != 0) {
+      iterationIndex.data.GJ = toolIdentifiers4.jt;
+      iterationIndex.data.VV = {
+        brushPipelineSeed: groupIndexList.brushPipelineSeed,
+        brushConfigSeed: groupIndexList.brushConfigSeed,
+        list: []
+      };
+      targetContext.dispatchEvent(iterationIndex);
+    }
     if (groupIndexList.a3m.length != 0) {
       iterationIndex.data.GJ = toolIdentifiers4.q9;
       iterationIndex.data.VV = groupIndexList.a3m;
@@ -7369,7 +7610,7 @@ exportFormatEncoder.finalizeDecodedDocument = function(name, entries2, alpha) {
     eventDispatcher.dispatchEvent(message2);
   }
 };
-setLoadRemoteFileBridge(FileIoController.Ol);
+setLoadRemoteFileBridge(exportFormatEncoder.Ol);
 setExportFormatLoadBridge(exportFormatEncoder.Ol);
 setClipboardWriteBridge(FileIoController.writeClipboardItem);
 
@@ -9399,24 +9640,23 @@ var gradientControl = class _gradientControl extends Widget {
 
 // src/ui/dialog-layer-styles.ts
 import { productVariant as productVariant11 } from "./core.js";
-import { encodeOptions as encodeOptions8, binaryReader as binaryReader4 } from "./codecs.js";
-import { KeyboardState as KeyboardState14 } from "./core.js";
+import { encodeOptions as encodeOptions9 } from "./codecs.js";
 import { Rect as Rect15 } from "./core.js";
 import { localizationTable as localizationTable21 } from "./core.js";
-import { Point as Point17 } from "./core.js";
+import { Point as Point18 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory4 } from "./engine.js";
 import { adjustmentTypeDefinitions as adjustmentTypeDefinitions6 } from "./engine.js";
 import { layerEffectProcessor } from "./engine.js";
 import { EditorDocument as EditorDocument4 } from "./engine.js";
 import { sourceData as sourceData8 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers16 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers17 } from "./engine.js";
 import { util as util22 } from "./engine.js";
 import { filterCatalog as filterCatalog7 } from "./filters.js";
-import { TransformTool as TransformTool19 } from "./tools.js";
+import { TransformTool as TransformTool20 } from "./tools.js";
 
 // src/ui/canvas-and-dialog-primitives.ts
 import { productVariant as productVariant8 } from "./core.js";
-import { psdCodec, encodeOptions as encodeOptions4 } from "./codecs.js";
+import { psdCodec, encodeOptions as encodeOptions5 } from "./codecs.js";
 import { KeyboardState as KeyboardState7 } from "./core.js";
 import { Rect as Rect5 } from "./core.js";
 import { localizationTable as localizationTable10 } from "./core.js";
@@ -9432,6 +9672,7 @@ import { TransformTool as TransformTool7 } from "./tools.js";
 
 // src/ui/docked-panels-part2.ts
 import { productVariant as productVariant7 } from "./core.js";
+import { encodeOptions as encodeOptions4 } from "./codecs.js";
 import { Rect as Rect4 } from "./core.js";
 import { localizationTable as localizationTable9 } from "./core.js";
 import { Layer as Layer4 } from "./engine.js";
@@ -10507,7 +10748,7 @@ var toolOptionPanel = _toolOptionPanel;
 toolOptionPanel.prototype.dP = toolOptionPanel.tracePathToContext;
 
 // src/ui/docked-panels-part2.ts
-var _LayerCompsPanel = class _LayerCompsPanel extends DockedPanelBase {
+var LayerCompsPanel = class extends DockedPanelBase {
   constructor() {
     super([9, 7], false, "---panels/layercomps", DockedPanelBase.J_.agL);
     dom.setStyle(this.panelHeaderEl, "min-width:240px;");
@@ -10549,12 +10790,40 @@ var _LayerCompsPanel = class _LayerCompsPanel extends DockedPanelBase {
   handleLayerCompFooterClick(event) {
     const targetIndex = this.actionButtons.indexOf(event.currentTarget) - 1;
     if (targetIndex == -1) {
-      const request = new AppEvent(AppMessages.E.b, true);
-      request.data = {
-        S: AppMessages.m.ut,
-        t4: _LayerCompsPanel.aE_
+      const doc = this.currentDocument;
+      if (doc == null) return;
+      const comps = doc.layerCompsList && doc.layerCompsList.list && doc.layerCompsList.list.v ? doc.layerCompsList.list.v : [];
+      if (comps.length === 0) {
+        alert("No layer comps.");
+        return;
+      }
+      const savedHistoryIndex = doc.history.length - 1;
+      const virtualFs = {};
+      for (let i = 0; i < comps.length; i++) {
+        const comp = comps[i].v;
+        this.dispatchEffectEdit({
+          S: "setLC",
+          P8: comp.compID.v
+        });
+        if (doc.dirtyRenderBounds) doc.renderDirtyLayers();
+        const encoded = encodeOptions4.encodeDocumentToFormat(doc, "PNG", null, null, { qual: 100 });
+        let fileName = String(comp.Nm.v).replace(":", "").replace("~/", "");
+        if (!fileName.toLowerCase().endsWith(".png")) fileName += ".png";
+        virtualFs[fileName] = new Uint8Array(encoded);
+      }
+      const restoreEv = new AppEvent(AppMessages.E.B, true);
+      restoreEv.U = TransformTool6.historyPanelId;
+      restoreEv.data = {
+        S: "h_itemchange",
+        index: savedHistoryIndex
       };
-      this.dispatchEvent(request);
+      this.dispatchEvent(restoreEv);
+      const keys = Object.keys(virtualFs);
+      if (keys.length === 1) {
+        FileIoController.downloadBuffer(virtualFs[keys[0]].buffer, keys[0]);
+      } else {
+        FileIoController.downloadBuffer(UZIP.encode(virtualFs), "layer-comps.zip");
+      }
       return;
     }
     if (targetIndex != 1) {
@@ -10605,8 +10874,6 @@ var _LayerCompsPanel = class _LayerCompsPanel extends DockedPanelBase {
     this.updateView(this.currentDocument);
   }
 };
-_LayerCompsPanel.aE_ = 'var opts = new ExportOptionsSaveForWeb(); opts.format = SaveDocumentType.PNG; opts.PNG8 = false; opts.quality = 100; var doc = app.activeDocument;var lc = doc.layerComps;  if(lc.length==0) alert("No layer comps."); else { 	var stat = doc.historyStates.length - 1;		for(var i=0; i<lc.length; i++) {		lc[i].apply();		pngFile = new File(lc[i].name+".png");		app.activeDocument.exportDocument(pngFile, ExportType.SAVEFORWEB, opts);	}		doc.activeHistoryState = doc.historyStates[stat];}';
-var LayerCompsPanel = _LayerCompsPanel;
 var activate = class extends Widget {
   constructor(labelText, rowIndexParam, featureMask, checkedIndex, selectedIndexChannel) {
     super();
@@ -12561,7 +12828,7 @@ var previousPointValue = class extends Widget {
         imageBytes = dimensions.BY;
         height = dimensions.V;
       }
-      const pngDataUrl = encodeOptions4.encodeImageFrameBuffer(imageBytes.buffer, height.width, height.height, "png");
+      const pngDataUrl = encodeOptions5.encodeImageFrameBuffer(imageBytes.buffer, height.width, height.height, "png");
       const containerDiv = dom.createElement("div");
       dom.setStyle(containerDiv, "width:75px; margin:4px; cursor:pointer; display:inline-block; text-align:center;" + (frame.isLayerVisible() ? " box-shadow:0 0 0px 3px #00aaff;" : ""));
       const imgElement = dom.createElement("img");
@@ -14018,15 +14285,16 @@ FilterEditorPanel.Ctoa = class extends FilterEditorPanel {
 // src/ui/app-chrome-widgets.ts
 import { productVariant as productVariant10 } from "./core.js";
 import { KeyboardState as KeyboardState11 } from "./core.js";
+import { keybindingManager as keybindingManager3 } from "./core.js";
 import { localizationTable as localizationTable17 } from "./core.js";
-import { Point as Point13 } from "./core.js";
+import { Point as Point14 } from "./core.js";
 import { Layer as Layer10 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers14 } from "./engine.js";
-import { TransformTool as TransformTool15 } from "./tools.js";
+import { toolIdentifiers as toolIdentifiers15 } from "./engine.js";
+import { TransformTool as TransformTool16 } from "./tools.js";
 
 // src/ui/dialogs-base-and-account.ts
 import { localSettings as localSettings4 } from "./core.js";
-import { psdCodec as psdCodec2, createCubeLut, encodeOptions as encodeOptions5 } from "./codecs.js";
+import { psdCodec as psdCodec2, createCubeLut, encodeOptions as encodeOptions6 } from "./codecs.js";
 import { KeyboardState as KeyboardState8 } from "./core.js";
 import { Rect as Rect9 } from "./core.js";
 import { localizationTable as localizationTable13 } from "./core.js";
@@ -16663,9 +16931,9 @@ var pdfToolDefinitions = class extends DialogBase {
     this.pdfPageLayoutSelect = new DropdownSelect([12, 14, 0], ["A4 Portrait", "A4 Landscape", [12, 93, 3], "Adapt to images"]);
     this.sortByNameCheckbox = new CheckboxControl("Order images by name");
     this.sortByNameCheckbox.setValue(true);
-    const entries2 = this.exportFormatNames = encodeOptions5.getAvailableEncodeFormats();
+    const entries2 = this.exportFormatNames = encodeOptions6.getAvailableEncodeFormats();
     for (let item = 0; item < entries2.length; item++)
-      if (encodeOptions5.getCodec(entries2[item]).JO) {
+      if (encodeOptions6.getCodec(entries2[item]).JO) {
         entries2.splice(item, 1);
         item--;
       }
@@ -16788,7 +17056,7 @@ var pdfToolDefinitions = class extends DialogBase {
     const toPdfEngine = new ToPDF();
     const uiDocumentState = UDOC.getState();
     const currentSmartObject = this.exportFormatNames[this.exportFormatSelector.getValue()];
-    const smartObjectCodec = encodeOptions5.getCodec(currentSmartObject);
+    const smartObjectCodec = encodeOptions6.getCodec(currentSmartObject);
     const inputImageSource = this.exportOptionsPanel.getValue();
     const actionsByKey = {};
     let pdfOutputState = this.boundDocument;
@@ -16833,8 +17101,8 @@ var pdfToolDefinitions = class extends DialogBase {
         scaledDimensionValue = new Uint8Array(await sourceResourceDescriptor.loadStorageFileAsync(scaledDimensionValue[1]));
       }
       const forceDownscaleNeeded = scaledDimensionValue[0] == 255;
-      const imageDimensions = encodeOptions5.detectFileFormat(scaledDimensionValue.buffer);
-      const outputSmartObjectBytes = encodeOptions5.getCodec(imageDimensions);
+      const imageDimensions = encodeOptions6.detectFileFormat(scaledDimensionValue.buffer);
+      const outputSmartObjectBytes = encodeOptions6.getCodec(imageDimensions);
       let workItems = [{
         framePixelBounds: new Rect9(),
         data: new ArrayBuffer(0)
@@ -16854,7 +17122,7 @@ var pdfToolDefinitions = class extends DialogBase {
           }];
         }
       } else if (outputSmartObjectBytes.Oi) {
-        workItems = await encodeOptions5.decodeCodecFrameAsync(outputSmartObjectBytes, scaledDimensionValue.buffer);
+        workItems = await encodeOptions6.decodeCodecFrameAsync(outputSmartObjectBytes, scaledDimensionValue.buffer);
         console.log(workItems);
       } else {
         workItems = outputSmartObjectBytes.decode(scaledDimensionValue.buffer);
@@ -16864,7 +17132,7 @@ var pdfToolDefinitions = class extends DialogBase {
         const codecAdapter = new AppEvent(AppMessages.E.b, true);
         for (canvasTransformTool = 0; canvasTransformTool < workItems.length; canvasTransformTool++) {
           if (outputSmartObjectBytes.JO && smartObjectCodec.JO) {
-          } else actionEncodedBytes = encodeOptions5.resolveCodecPrefix(codecResultHelper, [workItems[canvasTransformTool]]);
+          } else actionEncodedBytes = encodeOptions6.resolveCodecPrefix(codecResultHelper, [workItems[canvasTransformTool]]);
           codecAdapter.data = {
             S: AppMessages.m.cY,
             currentDocument: actionEncodedBytes
@@ -16956,7 +17224,7 @@ var pdfToolDefinitions = class extends DialogBase {
         codecDecodedData.push(currentSmartObject.toLowerCase());
         if (smartObjectCodec.JO) {
           if (actionEncodedBytes == null) {
-            actionEncodedBytes = encodeOptions5.resolveCodecPrefix(codecResultHelper, workItems);
+            actionEncodedBytes = encodeOptions6.resolveCodecPrefix(codecResultHelper, workItems);
             actionEncodedBytes.Ji();
           }
           transformRectangle = smartObjectCodec.encode(actionEncodedBytes, actionEncodedBytes.docWidth, actionEncodedBytes.docHeight, inputImageSource, this.appSettings);
@@ -17337,7 +17605,7 @@ var previewContainer = class extends DialogBase {
   }
   addCapturedPictureToNewProject() {
     const camera = this.Vc();
-    const cameraData = encodeOptions5.resolveCodecPrefix("camera", [camera]);
+    const cameraData = encodeOptions6.resolveCodecPrefix("camera", [camera]);
     const cameraWidget = new AppEvent(AppMessages.E.b, true);
     cameraWidget.data = {
       S: AppMessages.m.cY,
@@ -18400,7 +18668,7 @@ var handleLayer = class extends DialogBase {
       rootProvider.invalidateRenderRegion();
       rootProvider.renderDirtyLayers();
       const lastElementKey = (mode == 0 ? itemTypeQueue : childNodes).join("-") + "." + storageIndex[0].toLowerCase();
-      resultMap[lastElementKey] = new Uint8Array(encodeOptions5.encodeDocumentToFormat(rootProvider, storageIndex[0], rootProvider.docWidth, rootProvider.docHeight, scaleFactor[0], this.appSettings));
+      resultMap[lastElementKey] = new Uint8Array(encodeOptions6.encodeDocumentToFormat(rootProvider, storageIndex[0], rootProvider.docWidth, rootProvider.docHeight, scaleFactor[0], this.appSettings));
       nameCache[8]++;
       nameCache[9] += resultMap[lastElementKey].length;
       elapsedMs += Date.now() - nodeIndex;
@@ -19219,9 +19487,8 @@ var editor = class extends DialogBase {
 };
 
 // src/ui/dialogs-file-and-export.ts
-import { encodeOptions as encodeOptions6, binaryReader as binaryReader3 } from "./codecs.js";
+import { encodeOptions as encodeOptions7, binaryReader as binaryReader3 } from "./codecs.js";
 import { KeyboardState as KeyboardState9 } from "./core.js";
-import { setScriptDialogCtorBridge } from "./core.js";
 import { Rect as Rect10 } from "./core.js";
 import { localizationTable as localizationTable14 } from "./core.js";
 import { Point as Point11 } from "./core.js";
@@ -19414,18 +19681,6 @@ var entries = class extends DialogBase {
     displayElements[5].setPresetEntries(displayState.nr);
   }
 };
-var windowTitle = class extends DialogBase {
-  constructor(unusedTarget, windowTitle2, windowBounds) {
-    super(windowTitle2, "cwindow");
-    this.initialDialogOrigin = new Point11(windowBounds[0], windowBounds[1] - 33);
-    this.contentWrapperEl = dom.createElement("div", "form");
-    dom.setStyle(this.contentWrapperEl, "width:" + (windowBounds[2] - windowBounds[0]) + "px; height:" + (windowBounds[3] - windowBounds[1]) + "px");
-    this.body.appendChild(this.contentWrapperEl);
-  }
-  getDialogPosition(ignoredInput, ignoredValue) {
-    return this.initialDialogOrigin.Y();
-  }
-};
 var toolConstructor = class extends DialogBase {
   constructor() {
     super("Make Selection", "makesel");
@@ -19510,7 +19765,7 @@ var source = class extends DialogBase {
     const recordFlag = this.minifyOptionCheckboxes[3].getValue();
     const record = entries2[3] = this.exportFormatSelector.getValue() == 1;
     const kind = name.name.slice(0, name.name.length - 3);
-    let byte = this.encodedArchiveBytes = encodeOptions6.getCodec("PSD").encode(name, 0, 0, entries2);
+    let byte = this.encodedArchiveBytes = encodeOptions7.getCodec("PSD").encode(name, 0, 0, entries2);
     let separator = this.encodedPsdFilename = kind + "ps" + (record ? "b" : "d");
     if (recordFlag) {
       const options = {};
@@ -19556,7 +19811,7 @@ var dialog = class extends DialogBase {
   updateView(ignoredInput, alpha) {
     if (alpha.awg || alpha.a6w) this.sizeSliderControl.innerHTML = alpha.n;
     else this.sizeSliderControl.textContent = alpha.n;
-    if (alpha.anM) this.confirmButton.setLabelText(alpha.anM);
+    this.confirmButton.setLabelText(alpha.anM || [1, 12, 1]);
     this.dialogCallbackFn = alpha.dialogCallbackFn;
     this.confirmButton.rootDomElement.focus();
     if (alpha.awg != null) this.rootDomElement.style.top = Math.random() * (window.innerHeight - 150) + "px";
@@ -19741,7 +19996,7 @@ var DOMUtils = class _DOMUtils extends DialogBase {
       alert("There are no data sets.");
       return;
     }
-    const zipBuffer = encodeOptions6.encodeDataSetsToZip(this.boundDocument, variables, dataSets, this.dataSetsPanelView.readDataSetSourceImages(), exportOptions[0], exportOptions[1], exportOptions[2], this.appSettings, this);
+    const zipBuffer = encodeOptions7.encodeDataSetsToZip(this.boundDocument, variables, dataSets, this.dataSetsPanelView.readDataSetSourceImages(), exportOptions[0], exportOptions[1], exportOptions[2], this.appSettings, this);
     if (zipBuffer != null) FileIoController.downloadBuffer(zipBuffer, this.boundDocument.name.split(".")[0] + ".zip");
   }
   applySelectedDataSet(ignoredInput) {
@@ -19757,7 +20012,7 @@ var DOMUtils = class _DOMUtils extends DialogBase {
       return;
     }
     this.clearDataSetHistory();
-    this.appliedDataSetStepCount += encodeOptions6.applyDataSetVariablesToLayers(this.boundDocument, this, variables, dataSets, this.dataSetsPanelView.readDataSetSourceImages(), stateReference);
+    this.appliedDataSetStepCount += encodeOptions7.applyDataSetVariablesToLayers(this.boundDocument, this, variables, dataSets, this.dataSetsPanelView.readDataSetSourceImages(), stateReference);
   }
   clearDataSetHistory() {
     const historyPanelBinding = new AppEvent(AppMessages.E.B, true);
@@ -20389,11 +20644,10 @@ var create = class extends DialogBase {
   handleDialogConfirm(ignoredInput) {
     const sourceLayers = this.transformModeIndex;
     const layerCount = this.subControls[sourceLayers];
-    let transformCommand = "";
     const transformParams = [];
     for (let scaleX = 0; scaleX < layerCount.length; scaleX++)
       if (layerCount[scaleX] != "-") transformParams.push(layerCount[scaleX].getValue());
-    console.log(transformParams);
+    const toolEvent = new AppEvent(AppMessages.E.B, true);
     if (sourceLayers == 0) {
       let scaleY = transformParams[0];
       let rotationAngleDegrees = transformParams[1];
@@ -20402,27 +20656,38 @@ var create = class extends DialogBase {
         scaleY = transformParams[2] * Math.cos(angleRadians);
         rotationAngleDegrees = -transformParams[2] * Math.sin(angleRadians);
       }
-      transformCommand = "translate(" + scaleY + "," + rotationAngleDegrees + ");";
+      toolEvent.U = TransformTool12.moveToolId;
+      toolEvent.data = {
+        S: "trsl",
+        KA: scaleY,
+        bU: rotationAngleDegrees
+      };
+    } else if (sourceLayers == 1) {
+      toolEvent.U = TransformTool12.Rz;
+      toolEvent.data = {
+        S: "rot",
+        FS: [2, 5],
+        n: transformParams[0][0] * Math.PI / 180
+      };
+    } else if (sourceLayers == 2) {
+      const resizeWidth = transformParams[0] == 0 ? 1 : -1;
+      const resizeHeight = transformParams[0] == 0 ? -1 : 1;
+      toolEvent.U = TransformTool12.Rz;
+      toolEvent.data = {
+        S: "scl",
+        FS: [2, 4],
+        n: new Point11(resizeWidth, resizeHeight)
+      };
+    } else if (sourceLayers == 3) {
+      toolEvent.U = TransformTool12.Rz;
+      toolEvent.data = {
+        S: "scl",
+        FS: [2, 4],
+        n: new Point11(transformParams[0] / 100, transformParams[1] / 100)
+      };
     }
-    if (sourceLayers == 1) transformCommand = "rotate(" + -transformParams[0][0] + ");";
-    if (sourceLayers == 2) {
-      let resizeWidth = 1;
-      let resizeHeight = 1;
-      if (transformParams[0] == 0) resizeHeight = -1;
-      else resizeWidth = -1;
-      transformCommand = "resize(" + resizeWidth * 100 + "," + resizeHeight * 100 + ");";
-    }
-    if (sourceLayers == 3) {
-      transformCommand = "resize(" + transformParams[0] + "," + transformParams[1] + ");";
-    }
-    console.log(transformCommand);
-    const actionDescriptor = new AppEvent(AppMessages.E.b, true);
-    actionDescriptor.data = {
-      S: AppMessages.m.ut,
-      t4: "app.activeDocument.activeLayer." + transformCommand
-    };
     this.close();
-    this.dispatchEvent(actionDescriptor);
+    if (toolEvent.data) this.dispatchEvent(toolEvent);
   }
 };
 var imageObjectUrl = class extends DialogBase {
@@ -20477,27 +20742,258 @@ var imageObjectUrl = class extends DialogBase {
     this.close();
   }
 };
-setScriptDialogCtorBridge(windowTitle);
+
+// src/ui/dialog-tool-preset-editor.ts
+import { Point as Point12 } from "./core.js";
+import {
+  cloneDescriptorWithColorOption,
+  formatToolPresetDescriptorJson,
+  getToolClassDisplayName,
+  parseToolPresetDescriptorJson,
+  summarizeToolPreset
+} from "./core.js";
+import { toolIdentifiers as toolIdentifiers12 } from "./engine.js";
+import { TransformTool as TransformTool13 } from "./tools.js";
+var ToolPresetEditorDialog = class extends DialogBase {
+  constructor() {
+    super("Edit Tool Preset", "toolpreseteditor");
+    this.appSettings = null;
+    this.presetIndex = -1;
+    const container = dom.createElement("div", "tpe-dialog");
+    this.body.appendChild(container);
+    const nameRow = dom.createElement("div", "tpe-field-row");
+    const nameLabel = dom.createElement("label", "tpe-label");
+    nameLabel.textContent = "Name";
+    this.nameInputEl = dom.createElement("input", "tpe-name-input");
+    this.nameInputEl.type = "text";
+    this.nameInputEl.placeholder = "Preset name";
+    this.nameInputEl.addEventListener("input", () => {
+      this.refreshLiveSummaryAndValidation();
+    });
+    nameRow.appendChild(nameLabel);
+    nameRow.appendChild(this.nameInputEl);
+    container.appendChild(nameRow);
+    const summaryWrap = dom.createElement("div", "tpe-summary-wrap");
+    const summaryLabel = dom.createElement("span", "tpe-summary-label");
+    summaryLabel.textContent = "Summary";
+    this.summaryEl = dom.createElement("div", "tpe-summary-value");
+    this.summaryEl.textContent = "—";
+    summaryWrap.appendChild(summaryLabel);
+    summaryWrap.appendChild(this.summaryEl);
+    container.appendChild(summaryWrap);
+    const captureRow = dom.createElement("div", "tpe-capture-row");
+    this.captureBtnEl = dom.createElement("button", "fitem bbtn tpe-capture-btn");
+    this.captureBtnEl.type = "button";
+    this.captureBtnEl.textContent = "Update from Current Tool";
+    this.captureBtnEl.addEventListener("click", () => this.captureFromActiveTool());
+    const includeColorLabel = dom.createElement("label", "tpe-checkbox-label");
+    this.includeColorCheckboxEl = dom.createElement("input", "tpe-include-color");
+    this.includeColorCheckboxEl.type = "checkbox";
+    this.includeColorCheckboxEl.checked = false;
+    const includeColorText = dom.createElement("span");
+    includeColorText.textContent = "Include Foreground Color";
+    includeColorLabel.appendChild(this.includeColorCheckboxEl);
+    includeColorLabel.appendChild(includeColorText);
+    this.statusEl = dom.createElement("span", "tpe-status");
+    this.statusEl.style.display = "none";
+    captureRow.appendChild(this.captureBtnEl);
+    captureRow.appendChild(includeColorLabel);
+    captureRow.appendChild(this.statusEl);
+    container.appendChild(captureRow);
+    const jsonGroup = dom.createElement("div", "tpe-json-group");
+    const jsonLabel = dom.createElement("label", "tpe-label");
+    jsonLabel.textContent = "Preset Data (JSON)";
+    this.jsonTextareaEl = dom.createElement("textarea", "tpe-json-textarea");
+    this.jsonTextareaEl.spellcheck = false;
+    this.jsonTextareaEl.rows = 14;
+    this.jsonTextareaEl.addEventListener("input", () => {
+      this.setStatus("");
+      this.refreshLiveSummaryAndValidation();
+    });
+    jsonGroup.appendChild(jsonLabel);
+    jsonGroup.appendChild(this.jsonTextareaEl);
+    container.appendChild(jsonGroup);
+    this.errorEl = dom.createElement("div", "tpe-error");
+    this.errorEl.setAttribute("role", "alert");
+    this.errorEl.style.display = "none";
+    container.appendChild(this.errorEl);
+    const footer = dom.createElement("div", "tpe-footer");
+    this.cancelBtnEl = dom.createElement("button", "fitem bbtn tpe-cancel-btn");
+    this.cancelBtnEl.type = "button";
+    this.cancelBtnEl.textContent = "Cancel";
+    this.cancelBtnEl.addEventListener("click", () => this.close());
+    this.saveBtnEl = dom.createElement("button", "fitem bbtn primary tpe-save-btn");
+    this.saveBtnEl.type = "button";
+    this.saveBtnEl.textContent = "Save";
+    this.saveBtnEl.addEventListener("click", () => this.handleSave());
+    footer.appendChild(this.cancelBtnEl);
+    footer.appendChild(this.saveBtnEl);
+    container.appendChild(footer);
+    container.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.handleSave();
+      }
+    });
+  }
+  getDialogPosition(viewWidth, viewHeight) {
+    const w = viewWidth ?? window.innerWidth;
+    const h = viewHeight ?? window.innerHeight;
+    return new Point12(Math.max(12, Math.round((w - 560) / 2)), Math.max(12, Math.round((h - 520) / 2)));
+  }
+  handleStateUpdate(appSettings, _eventType) {
+    this.appSettings = appSettings;
+  }
+  updateLabels() {
+    DialogBase.prototype.updateLabels.call(this);
+  }
+  setError(message2) {
+    if (message2) {
+      this.errorEl.textContent = message2;
+      this.errorEl.style.display = "block";
+      this.saveBtnEl.disabled = true;
+    } else {
+      this.errorEl.textContent = "";
+      this.errorEl.style.display = "none";
+      this.saveBtnEl.disabled = false;
+    }
+  }
+  setStatus(message2) {
+    if (message2) {
+      this.statusEl.textContent = message2;
+      this.statusEl.style.display = "inline";
+    } else {
+      this.statusEl.textContent = "";
+      this.statusEl.style.display = "none";
+    }
+  }
+  refreshLiveSummaryAndValidation() {
+    const parsed = parseToolPresetDescriptorJson(this.jsonTextareaEl.value);
+    if (!parsed.ok) {
+      this.summaryEl.textContent = "Invalid preset data";
+      this.setError(parsed.error);
+      return null;
+    }
+    const previewName = this.nameInputEl.value.trim();
+    const summary = summarizeToolPreset([previewName || "Preset", parsed.descriptor]);
+    this.summaryEl.textContent = summary || getToolClassDisplayName(parsed.descriptor.classID);
+    if (!previewName) {
+      this.setError("Preset name cannot be empty.");
+      return null;
+    }
+    this.setError("");
+    return parsed.descriptor;
+  }
+  syncCaptureButtonState() {
+    const settings = this.appSettings;
+    const activeCode = settings?.activeToolCode;
+    const tiMap = TransformTool13.ti;
+    const supported = activeCode != null && Boolean(tiMap[String(activeCode)]);
+    this.captureBtnEl.disabled = !supported;
+    this.captureBtnEl.title = supported ? "Replace preset data with the currently active tool's options" : "Switch to Brush, Pencil, Eraser, or Type tool to capture settings";
+  }
+  captureFromActiveTool() {
+    const settings = this.appSettings;
+    if (!settings || settings.activeToolCode == null || !settings.X?.map) {
+      this.setStatus("No active tool available.");
+      return;
+    }
+    const toolEntry2 = settings.X.map[settings.activeToolCode];
+    const optionsBar = toolEntry2?.hu;
+    if (!optionsBar || typeof optionsBar.buildToolPresetDescriptor !== "function") {
+      this.setStatus("Active tool does not support Tool Presets.");
+      return;
+    }
+    const captured = optionsBar.buildToolPresetDescriptor();
+    if (!captured || !Array.isArray(captured) || captured.length < 2) {
+      this.setStatus("Active tool does not support Tool Presets.");
+      return;
+    }
+    const descriptor2 = cloneDescriptorWithColorOption(captured[1], this.includeColorCheckboxEl.checked);
+    this.jsonTextareaEl.value = formatToolPresetDescriptorJson(descriptor2);
+    this.refreshLiveSummaryAndValidation();
+    const toolLabel = getToolClassDisplayName(descriptor2.classID);
+    this.setStatus(`Captured current ${toolLabel} settings.`);
+  }
+  updateView(_doc, viewState) {
+    this.setStatus("");
+    this.setError("");
+    this.includeColorCheckboxEl.checked = false;
+    const index6 = typeof viewState?.presetIndex === "number" ? viewState.presetIndex : -1;
+    this.presetIndex = index6;
+    let entry2 = null;
+    if (viewState?.presetEntry && Array.isArray(viewState.presetEntry)) {
+      entry2 = viewState.presetEntry;
+    } else if (this.appSettings?.jU && index6 >= 0 && index6 < this.appSettings.jU.length) {
+      entry2 = this.appSettings.jU[index6];
+    }
+    if (!entry2) {
+      this.nameInputEl.value = "";
+      this.jsonTextareaEl.value = "";
+      this.summaryEl.textContent = "Preset not found.";
+      this.setError("Selected tool preset could not be loaded.");
+      return;
+    }
+    const displayName = typeof entry2[0] === "string" ? entry2[0].split("=").pop() ?? entry2[0] : "";
+    this.nameInputEl.value = displayName;
+    this.includeColorCheckboxEl.checked = Object.prototype.hasOwnProperty.call(entry2[1], "FrgC");
+    this.jsonTextareaEl.value = formatToolPresetDescriptorJson(entry2[1]);
+    this.refreshLiveSummaryAndValidation();
+    this.syncCaptureButtonState();
+    this.nameInputEl.focus();
+    this.nameInputEl.select();
+  }
+  handleSave() {
+    const trimmedName = this.nameInputEl.value.trim();
+    if (!trimmedName) {
+      this.setError("Preset name cannot be empty.");
+      this.nameInputEl.focus();
+      return;
+    }
+    const descriptor2 = this.refreshLiveSummaryAndValidation();
+    if (!descriptor2) return;
+    const editEvent = new AppEvent(AppMessages.E.b, true);
+    editEvent.data = {
+      S: AppMessages.m.Am,
+      activeSmartObjectRef: "edit",
+      GJ: toolIdentifiers12.uI,
+      presetIndex: this.presetIndex,
+      name: trimmedName,
+      descriptor: descriptor2
+    };
+    editEvent.bypassModalLock = true;
+    this.dispatchEvent(editEvent);
+    this.close();
+  }
+  resizeLayout(width, _height) {
+    const dialogEl = this.body.querySelector(".tpe-dialog");
+    if (dialogEl && typeof width === "number" && width > 0) {
+      dialogEl.style.width = Math.max(320, Math.min(540, width - 32)) + "px";
+    }
+  }
+};
 
 // src/ui/workspace-chrome-and-views.ts
 import { productVariant as productVariant9 } from "./core.js";
 import { KeyboardState as KeyboardState10 } from "./core.js";
+import { keybindingManager as keybindingManager2 } from "./core.js";
 import { localizationTable as localizationTable16 } from "./core.js";
 import { Layer as Layer9 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers13 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers14 } from "./engine.js";
 import { util as util16 } from "./engine.js";
-import { TransformTool as TransformTool14 } from "./tools.js";
+import { TransformTool as TransformTool15 } from "./tools.js";
 
 // src/ui/tool-options-bars.ts
 import { localizationTable as localizationTable15 } from "./core.js";
 import { Matrix2D as Matrix2D6 } from "./core.js";
-import { Point as Point12 } from "./core.js";
+import { Point as Point13 } from "./core.js";
 import { blendModeHelper as blendModeHelper3 } from "./engine.js";
 import { sourceData as sourceData5 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine4 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers12 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers13 } from "./engine.js";
 import { util as util15 } from "./engine.js";
-import { TransformTool as TransformTool13 } from "./tools.js";
+import { TransformTool as TransformTool14 } from "./tools.js";
 var toolIcon = class extends Widget {
   constructor() {
     super();
@@ -20511,7 +21007,7 @@ var toolIcon = class extends Widget {
   initializeToolOptionBar(blend, alpha) {
     this.U = blend;
     this.toolOptionId = alpha;
-    if (TransformTool13.ti[blend]) {
+    if (TransformTool14.ti[blend]) {
       const widget = this.toolPresetPicker = new previousRenderingState(blend);
       this.rootDomElement.appendChild(widget.rootDomElement);
       widget.parent = this;
@@ -20527,7 +21023,7 @@ var toolIcon = class extends Widget {
   buildToolPresetDescriptor(ignoredInput) {
   }
   handleStateUpdate(event, eventType) {
-    if (eventType == toolIdentifiers12.uW || eventType == toolIdentifiers12.uI) {
+    if (eventType == toolIdentifiers13.uW || eventType == toolIdentifiers13.uI) {
       if (this.toolPresetPicker) this.toolPresetPicker.setPresetEntries(event.jU);
     }
   }
@@ -20697,16 +21193,19 @@ var descriptor = class extends toolIcon {
   applyToolPresetOptions(propertyDescriptor, renderContext) {
     propertyDescriptor = propertyDescriptor[1];
     const toolState2 = this.childControlList;
-    if (propertyDescriptor.Md) toolState2.bmode.setValue(blendModeHelper3.getBlendModeIndex(propertyDescriptor.Md.v.BlnM));
-    if (propertyDescriptor.Opct) toolState2.opacity.setValue(propertyDescriptor.Opct.v);
-    if (propertyDescriptor.flow) toolState2.flow.setValue(propertyDescriptor.flow.v);
-    if (propertyDescriptor.Brsh) toolState2.brush.setValue(propertyDescriptor, renderContext.w7.brushPipelineSeed, renderContext.w7.brushConfigSeed);
+    if (propertyDescriptor.Md?.v?.BlnM && toolState2.bmode) {
+      const modeIndex = blendModeHelper3.getBlendModeIndex(propertyDescriptor.Md.v.BlnM);
+      if (modeIndex >= 0) toolState2.bmode.setValue(modeIndex);
+    }
+    if (propertyDescriptor.Opct && toolState2.opacity) toolState2.opacity.setValue(propertyDescriptor.Opct.v);
+    if (propertyDescriptor.flow && toolState2.flow) toolState2.flow.setValue(propertyDescriptor.flow.v);
+    if (propertyDescriptor.Brsh && toolState2.brush) toolState2.brush.setValue(propertyDescriptor, renderContext.w7.brushPipelineSeed, renderContext.w7.brushConfigSeed);
     if (propertyDescriptor.FrgC) {
       const colorChannels = util15.gradientRenderer.resolveRgbColor(propertyDescriptor.FrgC.v);
       const colorRecord = new AppEvent(AppMessages.E.b, true);
       colorRecord.data = {
         S: AppMessages.m.Am,
-        GJ: toolIdentifiers12.jZ,
+        GJ: toolIdentifiers13.jZ,
         yR: 0,
         n: colorChannels.o << 16 | colorChannels.f << 8 | colorChannels.c
       };
@@ -20716,11 +21215,11 @@ var descriptor = class extends toolIcon {
     this.dispatchToolOptions();
   }
   buildToolPresetDescriptor() {
-    if (TransformTool13.ti[this.U] == null) return null;
+    if (TransformTool14.ti[this.U] == null) return null;
     const brushState = this.childControlList;
     let brushClassId;
-    for (const classIdKey in TransformTool13.Y1)
-      if (TransformTool13.Y1[classIdKey] == this.U) brushClassId = classIdKey;
+    for (const classIdKey in TransformTool14.Y1)
+      if (TransformTool14.Y1[classIdKey] == this.U) brushClassId = classIdKey;
     const descriptor2 = util15.deepClone(brushState.brush.getValue());
     descriptor2.classID = brushClassId;
     if (brushState.bmode) descriptor2.Md = {
@@ -20767,8 +21266,8 @@ var descriptor = class extends toolIcon {
     this.appSettings = alpha;
     const brush2 = this.childControlList.brush;
     if (brush2 == null) return;
-    if (brushCommand == toolIdentifiers12.uW || brushCommand == toolIdentifiers12.jt) brush2.setPresetEntries(alpha.w7);
-    if (brushCommand == toolIdentifiers12.ME) {
+    if (brushCommand == toolIdentifiers13.uW || brushCommand == toolIdentifiers13.jt) brush2.setPresetEntries(alpha.w7);
+    if (brushCommand == toolIdentifiers13.ME) {
       brush2.setValue(alpha.w7.Ks, alpha.w7.brushPipelineSeed, alpha.w7.brushConfigSeed);
     }
   }
@@ -20776,7 +21275,7 @@ var descriptor = class extends toolIcon {
     const frame = new AppEvent(AppMessages.E.b, true);
     frame.data = {
       S: AppMessages.m.Am,
-      GJ: toolIdentifiers12.ME,
+      GJ: toolIdentifiers13.ME,
       selectedPresetItem: this.childControlList.brush.getValue()
     };
     this.dispatchEvent(frame);
@@ -20803,7 +21302,7 @@ var toolSettingsPanel = class _toolSettingsPanel extends toolIcon {
     const isMatchingTarget = event.target == this.childControlList.sesu;
     const toolConfig2 = new AppEvent(isMatchingTarget ? AppMessages.E.B : AppMessages.E.b, true);
     if (isMatchingTarget) {
-      toolConfig2.U = TransformTool13.marqueeRectToolId;
+      toolConfig2.U = TransformTool14.marqueeRectToolId;
       toolConfig2.data = {
         S: "bgrm",
         n: 2
@@ -21118,16 +21617,16 @@ var toolClass = class extends toolIcon {
   }
   handleStateUpdate(gradientParameters, alpha) {
     toolIcon.prototype.handleStateUpdate.call(this, gradientParameters, alpha);
-    const shouldApplyGradient = alpha == toolIdentifiers12.jZ;
+    const shouldApplyGradient = alpha == toolIdentifiers13.jZ;
     const gradValue = this.gradientFillControl.propertyControlsByKey.Grad;
     gradValue.setForegroundBackgroundColors(gradientParameters.strokeStepSpacing, gradientParameters.strokeFillColor);
-    if (shouldApplyGradient || alpha == toolIdentifiers12.s7 || alpha == toolIdentifiers12.uW) gradValue.setPresetEntries(gradientParameters.X4);
+    if (shouldApplyGradient || alpha == toolIdentifiers13.s7 || alpha == toolIdentifiers13.uW) gradValue.setPresetEntries(gradientParameters.X4);
   }
   emitValueChange(event) {
     let action;
     if (event.target == this.actionButton) {
       action = new AppEvent(AppMessages.E.FB, true);
-      action.data = TransformTool13.ShapeToolBase.buildShapeLayerAction(1);
+      action.data = TransformTool14.ShapeToolBase.buildShapeLayerAction(1);
       this.dispatchEvent(action);
       return;
     }
@@ -21241,15 +21740,15 @@ var commitTarget = class extends toolIcon {
   }
   applyToolPresetOptions(textToolOptions, textState) {
     textToolOptions = textToolOptions[1];
-    const characterOptions = textToolOptions.textToolCharacterOptions.v.TxtS.v;
-    const paragraphStyle = textToolOptions.textToolParagraphOptions.v.paragraphStyle.v;
+    const characterOptions = textToolOptions?.textToolCharacterOptions?.v?.TxtS?.v;
+    const paragraphStyle = textToolOptions?.textToolParagraphOptions?.v?.paragraphStyle?.v;
     const textProperties = util15.deepClone(textState.textEditorStyleSpec);
-    textLayoutEngine4.applyDescriptorPropertiesToStyleRun(characterOptions, textProperties.textCharStyleData, textProperties, 72);
-    textLayoutEngine4.applyDescriptorPropertiesToStyleRun(paragraphStyle, textProperties.textParaStyleData, textProperties, 72);
+    if (characterOptions) textLayoutEngine4.applyDescriptorPropertiesToStyleRun(characterOptions, textProperties.textCharStyleData, textProperties, 72);
+    if (paragraphStyle) textLayoutEngine4.applyDescriptorPropertiesToStyleRun(paragraphStyle, textProperties.textParaStyleData, textProperties, 72);
     const textOperation = new AppEvent(AppMessages.E.b, true);
     textOperation.data = {
       S: AppMessages.m.Am,
-      GJ: toolIdentifiers12.kV,
+      GJ: toolIdentifiers13.kV,
       textEditorStyleSpec: textProperties
     };
     this.dispatchEvent(textOperation);
@@ -21317,7 +21816,7 @@ var commitTarget = class extends toolIcon {
       }];
       let actions = [{
         s: AppMessages.E.B,
-        U: TransformTool13.typeCreateOrEditToolId,
+        U: TransformTool14.typeCreateOrEditToolId,
         M: {
           S: "editCurr",
           U$: alpha.U$
@@ -21335,7 +21834,7 @@ var commitTarget = class extends toolIcon {
         }];
         actions = [{
           s: AppMessages.E.FB,
-          M: TransformTool13.SelectionToolBase.buildSelectAllAction(true)
+          M: TransformTool14.SelectionToolBase.buildSelectAllAction(true)
         }];
         const entries2 = toolContext.buildClipboardEditMenuEntries();
         push = push.concat(entries2[0]);
@@ -21369,7 +21868,7 @@ var commitTarget = class extends toolIcon {
   handleStateUpdate(alpha, bits) {
     this.appSettings = alpha;
     toolIcon.prototype.handleStateUpdate.call(this, alpha, bits);
-    if (bits != toolIdentifiers12.uW && bits != toolIdentifiers12.kV && bits != toolIdentifiers12.MK && bits != toolIdentifiers12.Eh) return;
+    if (bits != toolIdentifiers13.uW && bits != toolIdentifiers13.kV && bits != toolIdentifiers13.MK && bits != toolIdentifiers13.Eh) return;
     this.characterStyleControls.setValue(alpha.textEditorStyleSpec, alpha.jC, alpha.Ae);
   }
   handleCommitOrCancel(target) {
@@ -21508,7 +22007,7 @@ var renderer = class extends descriptor {
 };
 var createTool = class extends descriptor {
   constructor(mode) {
-    const concatValue = mode == TransformTool13.aL0 ? [] : ["bmode"];
+    const concatValue = mode == TransformTool14.aL0 ? [] : ["bmode"];
     super(concatValue.concat(["opacity", "wconf", "sall"]));
   }
 };
@@ -21560,14 +22059,14 @@ var actionHandler = class extends toolIcon {
       scaleEvent.data = {
         S: AppMessages.m._a,
         dm: "measscale",
-        segmentPointCount: Point12.euclideanDistance(measurementContext.a9o, measurementContext.leftBoundIndex)
+        segmentPointCount: Point13.euclideanDistance(measurementContext.a9o, measurementContext.leftBoundIndex)
       };
       this.dispatchEvent(scaleEvent);
       return;
     }
     if (targetIndex == 9) {
       if (this.navigatorPanelFieldState == 0) return;
-      toolEvent.U = TransformTool13.Rz;
+      toolEvent.U = TransformTool14.Rz;
       toolEvent.data = {
         S: "rot",
         FS: [2, 5],
@@ -21575,7 +22074,7 @@ var actionHandler = class extends toolIcon {
       };
     }
     if (targetIndex == 10) {
-      toolEvent.U = TransformTool13.rulerToolId;
+      toolEvent.U = TransformTool14.rulerToolId;
       toolEvent.data = {
         S: "reset"
       };
@@ -21586,9 +22085,9 @@ var actionHandler = class extends toolIcon {
   }
   applyToolConfig(alpha) {
     function blend(firstPoint, vertexPoint, thirdPoint) {
-      const firstSide = Point12.euclideanDistance(firstPoint, vertexPoint);
-      const secondSide = Point12.euclideanDistance(vertexPoint, thirdPoint);
-      const oppositeSide = Point12.euclideanDistance(firstPoint, thirdPoint);
+      const firstSide = Point13.euclideanDistance(firstPoint, vertexPoint);
+      const secondSide = Point13.euclideanDistance(vertexPoint, thirdPoint);
+      const oppositeSide = Point13.euclideanDistance(firstPoint, thirdPoint);
       return Math.acos((secondSide * secondSide + firstSide * firstSide - oppositeSide * oppositeSide) / (2 * secondSide * firstSide));
     }
     if (alpha == null) return;
@@ -21605,10 +22104,10 @@ var actionHandler = class extends toolIcon {
     entries2[2].setValue(this.formatRulerMeasurementValue(alpha, horizontalDelta));
     entries2[3].setValue(this.formatRulerMeasurementValue(alpha, verticalDelta));
     entries2[4].setValue((this.navigatorPanelFieldState * 180 / Math.PI).toFixed(2));
-    entries2[5].setValue(this.formatRulerMeasurementValue(alpha, Point12.euclideanDistance(middlePoint, ratio)));
+    entries2[5].setValue(this.formatRulerMeasurementValue(alpha, Point13.euclideanDistance(middlePoint, ratio)));
     this.isActionHandlerFlag = middlePoint.equals(ratio);
     if (alpha.rightSpanIndexRef) {
-      entries2[6].setValue(this.formatRulerMeasurementValue(alpha, Point12.euclideanDistance(middlePoint, alpha.rightSpanIndexRef)));
+      entries2[6].setValue(this.formatRulerMeasurementValue(alpha, Point13.euclideanDistance(middlePoint, alpha.rightSpanIndexRef)));
     } else entries2[6].setValue("");
     entries2[8].setLabelText("Define");
     const unitInfo = alpha.activeArtboardBounds;
@@ -21662,7 +22161,7 @@ var brushTool = class extends descriptor {
   }
   dispatchContentAwareFill(ignoredInput) {
     const fillAction = new AppEvent(AppMessages.E.FB, true);
-    fillAction.data = TransformTool13.BrushToolBase.createFillAction("contentAware");
+    fillAction.data = TransformTool14.BrushToolBase.createFillAction("contentAware");
     this.dispatchEvent(fillAction);
   }
 };
@@ -21716,7 +22215,7 @@ var toolHandler = class extends toolIcon {
   }
   dispatchZoomAdapt(event) {
     const zoomTool = new AppEvent(AppMessages.E.B, true);
-    zoomTool.U = TransformTool13.zoomToolId;
+    zoomTool.U = TransformTool14.zoomToolId;
     zoomTool.data = {
       S: "adapt",
       n: event.target == this.pixelToPixelZoomButton ? "pixel" : "fitscr"
@@ -21880,14 +22379,14 @@ var toolState = class _toolState extends toolIcon {
         evaluateMenuState: isActionEnabled
       }], [{
         s: AppMessages.E.B,
-        U: TransformTool13.directSelectToolId,
+        U: TransformTool14.directSelectToolId,
         M: {
           S: "remove",
           $O: true
         }
       }, {
         s: AppMessages.E.B,
-        U: TransformTool13.pathComponentSelectToolId,
+        U: TransformTool14.pathComponentSelectToolId,
         M: {
           S: "remove"
         }
@@ -21899,7 +22398,7 @@ var toolState = class _toolState extends toolIcon {
         }
       }, {
         s: AppMessages.E.FB,
-        M: TransformTool13.PathToolBase.buildStrokePathAction(null)
+        M: TransformTool14.PathToolBase.buildStrokePathAction(null)
       }, {
         s: AppMessages.E.b,
         M: {
@@ -21932,7 +22431,7 @@ var toolState = class _toolState extends toolIcon {
     const toolState2 = this.sampleEntries;
     if (target.target == toolState2.binop && target.target.getValue() == 5) {
       const toolCommand = new AppEvent(AppMessages.E.B, true);
-      toolCommand.U = TransformTool13.pathComponentSelectToolId;
+      toolCommand.U = TransformTool14.pathComponentSelectToolId;
       toolCommand.data = {
         S: "setboolop",
         n: 4
@@ -21942,13 +22441,13 @@ var toolState = class _toolState extends toolIcon {
     }
     if (target.target == toolState2.crnr) {
       data3 = new AppEvent(AppMessages.E.B, true);
-      data3.U = TransformTool13.directSelectToolId;
+      data3.U = TransformTool14.directSelectToolId;
       data3.data = {
         S: "crnr"
       };
     } else if (target.target == toolState2.smplp) {
       data3 = new AppEvent(AppMessages.E.B, true);
-      data3.U = TransformTool13.pathComponentSelectToolId;
+      data3.U = TransformTool14.pathComponentSelectToolId;
       data3.data = {
         S: "smplp"
       };
@@ -21961,7 +22460,7 @@ var toolState = class _toolState extends toolIcon {
       };
       else {
         data3 = new AppEvent(AppMessages.E.B, true);
-        data3.U = TransformTool13.rectangleToolId;
+        data3.U = TransformTool14.rectangleToolId;
         data3.data = {
           S: "newfill",
           EX: 0
@@ -21970,19 +22469,19 @@ var toolState = class _toolState extends toolIcon {
     } else if (target.target == toolState2.fstyle) {
       data3.data = {
         S: AppMessages.m.Am,
-        GJ: toolIdentifiers12.Rh,
+        GJ: toolIdentifiers13.Rh,
         n: toolState2.fstyle.getValue()
       };
     } else if (target.target == toolState2.sstyle) {
       data3.data = {
         S: AppMessages.m.Am,
-        GJ: toolIdentifiers12.aG,
+        GJ: toolIdentifiers13.aG,
         n: toolState2.sstyle.getValue()
       };
     } else if (target.target == toolState2.vmode || target.target == toolState2.pmode) {
       data3.data = {
         S: AppMessages.m.Am,
-        GJ: target.target == toolState2.vmode ? toolIdentifiers12.We : toolIdentifiers12.T8,
+        GJ: target.target == toolState2.vmode ? toolIdentifiers13.We : toolIdentifiers13.T8,
         n: target.target.getValue()
       };
     } else {
@@ -22033,18 +22532,18 @@ var toolState = class _toolState extends toolIcon {
     const pmode = this.sampleEntries.pmode;
     if (fillStyle) fillStyle.handleStateUpdate(alpha, modeFactor);
     if (strokeStyle) strokeStyle.handleStateUpdate(alpha, modeFactor);
-    if (modeFactor == toolIdentifiers12.uW || modeFactor == toolIdentifiers12.q9) {
+    if (modeFactor == toolIdentifiers13.uW || modeFactor == toolIdentifiers13.q9) {
       if (alpha.sq.length != 0 && this.sampleEntries.shape) {
         this.sampleEntries.shape.setPresetEntries(alpha.sq);
       }
     }
-    if (modeFactor == toolIdentifiers12.uW || modeFactor == toolIdentifiers12.Rh) {
+    if (modeFactor == toolIdentifiers13.uW || modeFactor == toolIdentifiers13.Rh) {
       if (fillStyle) fillStyle.setValue(null, alpha.wo, alpha.avw);
     }
-    if (modeFactor == toolIdentifiers12.uW || modeFactor == toolIdentifiers12.aG) {
+    if (modeFactor == toolIdentifiers13.uW || modeFactor == toolIdentifiers13.aG) {
       if (strokeStyle) strokeStyle.setValue(null, alpha.zL, alpha.an7);
     }
-    if (modeFactor == toolIdentifiers12.uW || modeFactor == toolIdentifiers12.We || modeFactor == toolIdentifiers12.T8) {
+    if (modeFactor == toolIdentifiers13.uW || modeFactor == toolIdentifiers13.We || modeFactor == toolIdentifiers13.T8) {
       const viewModeSetting = alpha.jO;
       let paintModeCode = alpha.RN;
       if (this.disablePixelPaintMode && paintModeCode == 2) paintModeCode = 0;
@@ -22128,7 +22627,7 @@ var toolOptionKey = class extends toolState {
   }
   handlePathBooleanAndOrderClick(event) {
     const command = new AppEvent(AppMessages.E.B, true);
-    command.U = TransformTool13.pathComponentSelectToolId;
+    command.U = TransformTool14.pathComponentSelectToolId;
     if (event.target == this.pathBooleanOpSelect) {
       const operationIndex = this.pathBooleanOpSelect.getValue();
       command.data = {
@@ -22272,7 +22771,7 @@ var toolType = class extends toolIcon {
       };
     } else {
       actionRequest = new AppEvent(AppMessages.E.B, true);
-      actionRequest.U = TransformTool13.sliceToolId;
+      actionRequest.U = TransformTool14.sliceToolId;
       actionRequest.data = {
         S: targetIndex == 2 ? "delete" : "reorder",
         curveSegmentDirection: targetIndex == 0 ? -1 : 1
@@ -22348,7 +22847,7 @@ var getTransform = class _getTransform extends toolIcon {
     }];
   }
   static buildTransformSubmenuItems(transformTarget) {
-    if (transformTarget == null) transformTarget = TransformTool13.Rz;
+    if (transformTarget == null) transformTarget = TransformTool14.Rz;
     return [{
       s: AppMessages.E.B,
       U: transformTarget,
@@ -22411,19 +22910,19 @@ var getTransform = class _getTransform extends toolIcon {
       }
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool13.TransformTool.buildTransformEvent(true, 90, true)
+      M: TransformTool14.TransformTool.buildTransformEvent(true, 90, true)
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool13.TransformTool.buildTransformEvent(true, -90, true)
+      M: TransformTool14.TransformTool.buildTransformEvent(true, -90, true)
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool13.TransformTool.buildTransformEvent(true, -180, true)
+      M: TransformTool14.TransformTool.buildTransformEvent(true, -180, true)
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool13.TransformTool.buildTransformEvent(false, "Hrzn", true)
+      M: TransformTool14.TransformTool.buildTransformEvent(false, "Hrzn", true)
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool13.TransformTool.buildTransformEvent(false, "Vrtc", true)
+      M: TransformTool14.TransformTool.buildTransformEvent(false, "Vrtc", true)
     }];
   }
   constructor(skipInitialization, isReadOnly) {
@@ -22514,7 +23013,7 @@ var getTransform = class _getTransform extends toolIcon {
       rotate.rotate(rotationAngle);
       concat.concat(rotate);
       let anchor = alpha.transformInputControls.viewportPanOffset;
-      if (anchor == null) anchor = new Point12();
+      if (anchor == null) anchor = new Point13();
       display.CX.setValue(alpha.transformInputControls.aOO);
       display.inputPointXControl.setValue(alpha.transformInputControls.AC.x - anchor.x);
       display.inputPointYControl.setValue(alpha.transformInputControls.AC.y - anchor.y);
@@ -22572,8 +23071,8 @@ var getTransform = class _getTransform extends toolIcon {
         iterationKey.push(bits);
       }
     let radiusOrCenterX = this.activeTransformState.transformInputControls.viewportPanOffset;
-    if (radiusOrCenterX == null) radiusOrCenterX = new Point12();
-    const originOffset = new Point12(iterationKey[0] + radiusOrCenterX.x, iterationKey[1] + radiusOrCenterX.y);
+    if (radiusOrCenterX == null) radiusOrCenterX = new Point13();
+    const originOffset = new Point13(iterationKey[0] + radiusOrCenterX.x, iterationKey[1] + radiusOrCenterX.y);
     if (event.target == ayw.CX) {
       this.dispatchToolActionEvent({
         oC: "ctyp",
@@ -22911,7 +23410,7 @@ var toolOptionHandler = class extends toolSettingsPanel {
   handleActionButtonClick(event) {
     if (event.target == this.undoButton) {
       const historyBackControl = new AppEvent(AppMessages.E.B, true);
-      historyBackControl.U = TransformTool14.historyPanelId;
+      historyBackControl.U = TransformTool15.historyPanelId;
       historyBackControl.data = {
         S: "h_stepbck"
       };
@@ -22951,7 +23450,13 @@ var showNotification = class _showNotification extends Widget {
       nameNode.push(nameMapResult);
       indexBuffer.push(startIndex);
       if (entity.sub) _showNotification.buildNotificationActions(entity.sub, nameNode, indexBuffer, output, context, options, matchingIndices ? matchingIndices[startIndex] : null);
-      else output.push([nameNode, indexBuffer, entity.XS]);
+      else {
+        let resolvedShortcut = entity.XS;
+        if (entity.kbId && keybindingManager2.getAction(entity.kbId)) {
+          resolvedShortcut = keybindingManager2.getPrimaryDisplayShortcut(entity.kbId) || null;
+        }
+        output.push([nameNode, indexBuffer, resolvedShortcut]);
+      }
     }
   }
   constructor() {
@@ -23022,11 +23527,16 @@ var showNotification = class _showNotification extends Widget {
     for (elementWrapper = 0; elementWrapper < dataSource.n6.length; elementWrapper++) {
       const toolsGroup = dataSource.n6[elementWrapper];
       const permissions = dataSource.keys[elementWrapper];
-      for (let toolIndex = 0; toolIndex < toolsGroup.length; toolIndex++) inputItems.push([
-        ["Tools", localizationTable16.get(toolsGroup[toolIndex].U.name)],
-        [-1, toolsGroup[toolIndex].U.id],
-        permissions ? permissions.VM : null
-      ]);
+      for (let toolIndex = 0; toolIndex < toolsGroup.length; toolIndex++) {
+        const toolDef = toolsGroup[toolIndex].U;
+        const toolKbId = "tool:" + toolDef.id;
+        const shortcutText = keybindingManager2.getAction(toolKbId) ? keybindingManager2.getPrimaryDisplayShortcut(toolKbId) || null : permissions ? permissions.VM : null;
+        inputItems.push([
+          ["Tools", localizationTable16.get(toolDef.name)],
+          [-1, toolDef.id],
+          shortcutText
+        ]);
+      }
     }
     this.rootDomElement.appendChild(this.rightAlertContainer);
     const focusTarget = this.inputElement;
@@ -23089,8 +23599,10 @@ var showNotification = class _showNotification extends Widget {
         if (fieldIndex < fieldValue.length - 1) labelHtml += " ﹥ ";
       }
       let shortcutHtml = "";
-      if (currentItem[2] && (typeof currentItem[2] != "string" || currentItem[2].length == 1)) {
-        shortcutHtml = '<kbd class="cmd-kbd">' + KeyboardState10.formatShortcut(currentItem[2]) + "</kbd>";
+      const shortcutValue = currentItem[2];
+      const isNonShortcutMeta = typeof shortcutValue === "string" && (shortcutValue.startsWith(".") || /^[a-z]{2}(-[A-Z]{2})?$/.test(shortcutValue));
+      if (shortcutValue && !isNonShortcutMeta) {
+        shortcutHtml = '<kbd class="cmd-kbd">' + dom.escapeHtml(KeyboardState10.formatShortcut(shortcutValue)) + "</kbd>";
       }
       elementNode.innerHTML = '<span class="cmd-label">' + labelHtml + "</span>" + shortcutHtml;
     }
@@ -23353,7 +23865,7 @@ var toolconfPanel = class extends Widget {
     const targetCount = targetBinding.target.getValue();
     if (targetBinding.target == this.opacityRangeControl) {
       panelMessage = new AppEvent(AppMessages.E.B, true);
-      panelMessage.U = TransformTool14.layersPanelId;
+      panelMessage.U = TransformTool15.layersPanelId;
       panelMessage.data = {
         S: Layer9.t_,
         nR: Math.round(255 * targetCount / 100)
@@ -23401,7 +23913,7 @@ var toolconfPanel = class extends Widget {
     panelMessage = new AppEvent(AppMessages.E.b, true);
     panelMessage.data = {
       S: AppMessages.m.Am,
-      GJ: toolIdentifiers13.aY,
+      GJ: toolIdentifiers14.aY,
       n: previewState
     };
     this.dispatchEvent(panelMessage);
@@ -23866,7 +24378,7 @@ var messageQueue = class extends contentViews {
     const nameWindowMessage = new AppEvent(AppMessages.E.b, true);
     const nameWindowConfig2 = {
       s: AppMessages.E.B,
-      U: TransformTool14.layersPanelId,
+      U: TransformTool15.layersPanelId,
       M: {
         S: Layer9.m_
       }
@@ -23888,7 +24400,7 @@ var nameWindowConfig = class extends Widget {
     if (shouldSkip) return;
     themeVars.applyThemeCssVariables(1);
     this.rootDomElement = dom.createElement("div", "flexrow app");
-    this.appShellContainer = dom.createElement("div");
+    this.appShellContainer = dom.createElement("div", "app-shell");
     this.rootDomElement.appendChild(this.appShellContainer);
     setTimeout(function() {
       const hideCapCallback = window.hideCap;
@@ -23923,8 +24435,22 @@ var nameWindowConfig = class extends Widget {
     if (window.scrollX !== 0 || window.scrollY !== 0) {
       window.scrollTo(0, 0);
     }
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
+    if (document.documentElement && (document.documentElement.scrollLeft !== 0 || document.documentElement.scrollTop !== 0)) {
+      document.documentElement.scrollLeft = 0;
+      document.documentElement.scrollTop = 0;
+    }
+    if (document.body && (document.body.scrollLeft !== 0 || document.body.scrollTop !== 0)) {
+      document.body.scrollLeft = 0;
+      document.body.scrollTop = 0;
+    }
+    if (this.rootDomElement && (this.rootDomElement.scrollLeft !== 0 || this.rootDomElement.scrollTop !== 0)) {
+      this.rootDomElement.scrollLeft = 0;
+      this.rootDomElement.scrollTop = 0;
+    }
+    const rootWidth = this.rootDomElement ? this.rootDomElement.clientWidth : 0;
+    const rootHeight = this.rootDomElement ? this.rootDomElement.clientHeight : 0;
+    const viewportWidth = rootWidth > 0 ? rootWidth : document.documentElement.clientWidth || window.innerWidth;
+    const viewportHeight = rootHeight > 0 ? rootHeight : document.documentElement.clientHeight || window.innerHeight;
     this.resizeLayout(viewportWidth, viewportHeight);
   }
   resizeLayout(frame, options) {
@@ -24043,7 +24569,12 @@ var _ResizablePanel = class _ResizablePanel extends scrollbarPanel {
   updatePanelSizeFromDrag(pointerEvent) {
     const bodyCoordinates = dom.getElementRelativePointerCoords(pointerEvent, document.body);
     if (this.isSidebarExpanded()) {
-      this.dockedPanelWidth = this.dragStartPanelWidth + this.resizeDragStartPoint.x - bodyCoordinates.x;
+      const rawWidth = this.dragStartPanelWidth + this.resizeDragStartPoint.x - bodyCoordinates.x;
+      const appEl = document.querySelector(".app");
+      const viewportWidth = appEl && appEl.clientWidth > 0 ? appEl.clientWidth : document.documentElement.clientWidth || window.innerWidth;
+      const siblingPanelsWidth = this.parent && this.parent.rootDomElement ? Math.max(0, this.parent.rootDomElement.offsetWidth - this.rootDomElement.offsetWidth) : 0;
+      const maxWidth = Math.max(160, viewportWidth - siblingPanelsWidth - 160);
+      this.dockedPanelWidth = Math.max(160, Math.min(maxWidth, rawWidth));
       this.applyPanelWidthStyle();
     } else {
       const activeCoordinates = this.floatingPanelSizes[this.activeFloatingPanelIndex];
@@ -24139,6 +24670,14 @@ var _ResizablePanel = class _ResizablePanel extends scrollbarPanel {
         borderBottom.resizeLayout(itemBounds ? itemBounds[0] : borderBottom.useWideFloatingWidth ? maxValue : this.dockedPanelWidth, itemBounds ? itemBounds[1] : addr, layoutContext);
       }
     } else {
+      if (typeof layoutWidth === "number" && layoutWidth > 0) {
+        const siblingPanelsWidth = this.parent && this.parent.rootDomElement ? Math.max(0, this.parent.rootDomElement.offsetWidth - this.rootDomElement.offsetWidth) : 0;
+        const maxWidth = Math.max(160, layoutWidth - siblingPanelsWidth - 120);
+        if (this.dockedPanelWidth > maxWidth) {
+          this.dockedPanelWidth = maxWidth;
+          this.applyPanelWidthStyle();
+        }
+      }
       let details = layoutHeight;
       for (item = 0; item < ratio; item++) {
         borderBottom = this.panelViewBlocks[item];
@@ -24232,7 +24771,7 @@ var highlightValue = class extends Widget {
     dom.addPointerMoveListener(getBoundingClientRect, this.boundScrollDragMove);
     dom.addPointerUpListener(getBoundingClientRect, this.boundEndScrollDrag);
     getBoundingClientRect = this.headerBarEl;
-    this.highlightValueFieldState = new Point13(parseInt(getBoundingClientRect.style.left), parseInt(getBoundingClientRect.style.top));
+    this.highlightValueFieldState = new Point14(parseInt(getBoundingClientRect.style.left), parseInt(getBoundingClientRect.style.top));
     this.scrollDragStartPoint = dom.getElementRelativePointerCoords(stopPropagation, this.rootDomElement);
     this.dragContentBoundsRect = getBoundingClientRect.getBoundingClientRect();
   }
@@ -24274,7 +24813,7 @@ var highlightValue = class extends Widget {
   resizeLayout(layoutWidth, kind) {
     this.containerWidthPx = layoutWidth;
     this.cachedLayoutHeight = kind;
-    dom.setStyle(this.rootDomElement, "position:relative; width: " + layoutWidth + "px; height: " + kind + "px; overflow:hidden; white-space: nowrap; app-region:drag;");
+    dom.setStyle(this.rootDomElement, "position:relative; width: " + layoutWidth + "px; height: " + kind + "px; overflow:hidden; overflow:clip; overflow-anchor:none; white-space: nowrap; app-region:drag;");
     const firstChild = this.headerBarEl.firstChild;
     const entries2 = this.chromeLinksContainer;
     let contentWidth = firstChild ? firstChild.firstChild.getBoundingClientRect().width : 1e9;
@@ -24343,7 +24882,7 @@ var _pluginEntry = class _pluginEntry extends Widget {
     this.appSettings = appStateObj;
     const childItems = this.dockablePanelRecords;
     for (let item = 0; item < childItems.length; item++) childItems[item].NX.handleStateUpdate(appStateObj, eventCode);
-    if (eventCode == toolIdentifiers14.o7 || eventCode == toolIdentifiers14.fR || eventCode == toolIdentifiers14.uW) this.renderPanelBody();
+    if (eventCode == toolIdentifiers15.o7 || eventCode == toolIdentifiers15.fR || eventCode == toolIdentifiers15.uW) this.renderPanelBody();
   }
   postPluginMessage(frame) {
     const entries2 = this.dockablePanelRecords;
@@ -24451,15 +24990,34 @@ var _pluginEntry = class _pluginEntry extends Widget {
 };
 _pluginEntry.Jx = [];
 var pluginEntry = _pluginEntry;
-var onRangeAppend = class extends scrollbarPanel {
+var _onRangeAppend = class _onRangeAppend extends scrollbarPanel {
   constructor(toolbarState, toolbarOptions) {
     super("toolbar");
-    this.rootDomElement.removeChild(this.yf);
+    this.isFullWorkspaceToolbar = toolbarOptions;
+    this.hasSavedColumnPreference = false;
+    this.isTwoColumnMode = false;
+    this.lastViewportWidth = typeof window !== "undefined" ? window.innerWidth : 1280;
+    if (this.isFullWorkspaceToolbar) {
+      const savedColumns = typeof window !== "undefined" && window.appLocalStorage ? window.appLocalStorage.getItem(_onRangeAppend.STORAGE_KEY) : null;
+      if (savedColumns == "2" || savedColumns == "1") {
+        this.hasSavedColumnPreference = true;
+        this.isTwoColumnMode = savedColumns == "2";
+      } else {
+        this.isTwoColumnMode = this.lastViewportWidth >= _onRangeAppend.NARROW_VIEWPORT_BREAKPOINT;
+      }
+      const toggleBtn = dom.createElement("button", "top toolbar-toggle");
+      toggleBtn.setAttribute("type", "button");
+      toggleBtn.addEventListener("click", this.toggleToolbarColumns.bind(this), false);
+      this.rootDomElement.replaceChild(toggleBtn, this.yf);
+      this.yf = toggleBtn;
+      dom.addCssClass(this.rootDomElement, "toolbar-managed");
+    } else {
+      this.rootDomElement.removeChild(this.yf);
+    }
     this.toolButtonsContainer = dom.createElement("div", "tools");
     this.rootDomElement.appendChild(this.toolButtonsContainer);
     this.visibleToolIds = null;
     this.activeToolCode = null;
-    this.isFullWorkspaceToolbar = toolbarOptions;
     this.activeKeyState = null;
     this.patternResourceMapColorTriplet = null;
     this.visibleToolSlotCapacity = -1;
@@ -24471,10 +25029,15 @@ var onRangeAppend = class extends scrollbarPanel {
     this.visibleGroupButtons = null;
     this.groupFlyoutMenuSpecs = null;
     this.historyPanelFieldState = new colorTriplet();
-    this.historyPanelFieldState.rootDomElement.style.margin = "6px auto 4px auto";
-    this.historyPanelFieldState.rootDomElement.style.display = "block";
+    if (this.isFullWorkspaceToolbar) {
+      dom.addCssClass(this.historyPanelFieldState.rootDomElement, "toolbar-swatches");
+    } else {
+      this.historyPanelFieldState.rootDomElement.style.margin = "6px auto 4px auto";
+      this.historyPanelFieldState.rootDomElement.style.display = "block";
+    }
     this.historyPanelFieldState.parent = this;
     this.quickMaskToggleButton = new ActionButton(dom.buildIconImageHtml("lrs/mask"), false, [6, 6, 1]);
+    if (this.isFullWorkspaceToolbar) dom.addCssClass(this.quickMaskToggleButton.rootDomElement, "tb-util-btn");
     this.quickMaskToggleButton.bindEventListener("click", function(eventData) {
       let event;
       if (Date.now() - this.lastTimestampMs < 300) {
@@ -24486,7 +25049,7 @@ var onRangeAppend = class extends scrollbarPanel {
         this.dispatchEvent(event);
       } else {
         event = new AppEvent(AppMessages.E.B, true);
-        event.U = TransformTool15.marqueeRectToolId;
+        event.U = TransformTool16.marqueeRectToolId;
         event.data = {
           S: "qmask"
         };
@@ -24501,6 +25064,7 @@ var onRangeAppend = class extends scrollbarPanel {
     const appendChild2 = this.rootDomElement;
     this.virtualModifierStates = [false, false, false, false];
     this.virtualKeysToggleButton = new ActionButton(dom.buildIconImageHtml("kb"), false, "Virtual Keys");
+    if (this.isFullWorkspaceToolbar) dom.addCssClass(this.virtualKeysToggleButton.rootDomElement, "tb-util-btn");
     this.virtualKeysToggleButton.bindEventListener("click", function(unusedParam) {
       if (dom.isNodeInDocument(rangeContainer)) {
         dom.hidePanelWithFadeScaleOut({
@@ -24513,6 +25077,62 @@ var onRangeAppend = class extends scrollbarPanel {
         });
       }
     }, this);
+    if (this.isFullWorkspaceToolbar) this.syncToolbarColumnState();
+  }
+  syncToolbarColumnState() {
+    if (!this.isFullWorkspaceToolbar) return;
+    const twoCols = this.isTwoColumnMode;
+    this.Rb = twoCols ? 1 : 0;
+    if (twoCols) {
+      dom.addCssClass(this.rootDomElement, "toolbar-dual");
+      dom.removeCssClass(this.rootDomElement, "toolbar-single");
+    } else {
+      dom.addCssClass(this.rootDomElement, "toolbar-single");
+      dom.removeCssClass(this.rootDomElement, "toolbar-dual");
+    }
+    this.rootDomElement.setAttribute("data-toolbar-columns", twoCols ? "2" : "1");
+    if (this.yf) {
+      const label = twoCols ? "Collapse toolbar to 1 column" : "Expand toolbar to 2 columns";
+      this.yf.textContent = twoCols ? "«" : "»";
+      this.yf.setAttribute("title", label);
+      this.yf.setAttribute("aria-label", label);
+      this.yf.setAttribute("aria-expanded", twoCols ? "true" : "false");
+    }
+    this.historyPanelFieldState.setDisplaySize(twoCols ? _onRangeAppend.DUAL_SWATCH_SIZE_PX : _onRangeAppend.SINGLE_SWATCH_SIZE_PX);
+  }
+  setToolbarColumns(twoColumns, persist = true, notifyLayout = true) {
+    if (!this.isFullWorkspaceToolbar) return;
+    const nextTwoCols = Boolean(twoColumns);
+    if (persist) {
+      this.hasSavedColumnPreference = true;
+      if (typeof window !== "undefined" && window.appLocalStorage) {
+        window.appLocalStorage.setItem(_onRangeAppend.STORAGE_KEY, nextTwoCols ? "2" : "1");
+      }
+    }
+    const changed = this.isTwoColumnMode !== nextTwoCols;
+    this.isTwoColumnMode = nextTwoCols;
+    this.syncToolbarColumnState();
+    if (changed && notifyLayout) this.notifySidebarLayoutChanged();
+  }
+  toggleToolbarColumns() {
+    this.setToolbarColumns(!this.isTwoColumnMode, true, true);
+  }
+  toggleSidebarExpanded(_unusedParam) {
+    if (this.isFullWorkspaceToolbar) {
+      this.toggleToolbarColumns();
+      return;
+    }
+    super.toggleSidebarExpanded(_unusedParam);
+  }
+  Q2(sourceState) {
+    if (this.isFullWorkspaceToolbar) {
+      this.setToolbarColumns(true, Boolean(sourceState), Boolean(sourceState));
+    }
+  }
+  collapse(targetNode) {
+    if (this.isFullWorkspaceToolbar) {
+      this.setToolbarColumns(false, Boolean(targetNode), Boolean(targetNode));
+    }
   }
   onVirtualKeyStateChange(inputEvent) {
     const modifierState = inputEvent.target.getValue();
@@ -24602,7 +25222,8 @@ var onRangeAppend = class extends scrollbarPanel {
         let record = recordId != null ? keysValue.keys[recordId] : void 0;
         if (record == KeyboardState11.Kb && bits == 1) record = KeyboardState11.J_;
         this.X.push(entityKey);
-        const pixel = new toolbarButton(entityKey.name, record, entityKey.toolIconPath, this.panelChildItems.length, item, groupKeys[item].length > 1);
+        const toolKbId = this.isFullWorkspaceToolbar ? "tool:" + entityKey.id : void 0;
+        const pixel = new toolbarButton(entityKey.name, record, entityKey.toolIconPath, this.panelChildItems.length, item, groupKeys[item].length > 1, toolKbId);
         this.panelChildItems.push(pixel);
         let alpha = this.recentToolIds.indexOf(entityKey.id);
         if (alpha == -1) alpha = 0;
@@ -24615,15 +25236,33 @@ var onRangeAppend = class extends scrollbarPanel {
         items.push({
           name: entityKey.name,
           fj: entityKey.toolIconPath,
-          XS: record ? record.VM : ""
+          XS: record ? record.VM : "",
+          kbId: toolKbId
         });
       }
       this.visibleGroupButtons.push(selectedIndex);
       this.groupFlyoutMenuSpecs.push(items.length == 1 ? null : [items, itemsLength]);
     }
   }
-  resizeLayout(_width, layoutHeight) {
+  resizeLayout(layoutWidth, layoutHeight) {
     let contentWidth = this.Gl = layoutHeight;
+    if (this.isFullWorkspaceToolbar) {
+      if (typeof layoutWidth == "number" && layoutWidth > 0) {
+        this.lastViewportWidth = layoutWidth;
+        if (!this.hasSavedColumnPreference) {
+          this.isTwoColumnMode = layoutWidth >= _onRangeAppend.NARROW_VIEWPORT_BREAKPOINT;
+        }
+      }
+      this.syncToolbarColumnState();
+      if (this.X == null) {
+        this.visibleToolSlotCapacity = this.toolGroupRegistry.n6.length;
+        this.rebuildToolbarButtons();
+        this.selectAndPromoteToolbarTool();
+      }
+      dom.setStyle(this.toolButtonsContainer, "");
+      dom.setStyle(this.rootDomElement, "height:" + Math.max(0, layoutHeight) + "px;");
+      return;
+    }
     let bias = 20;
     if (1 < dom.getDevicePixelRatio() && dom.getDevicePixelRatio() < 1.5) bias = 20 / dom.getDevicePixelRatio();
     bias += 12.7;
@@ -24680,11 +25319,13 @@ var onRangeAppend = class extends scrollbarPanel {
     selectedItem.parent = this;
     selectedItem.updateLabels();
     const top = getBoundingClientRect.rootDomElement.getBoundingClientRect();
+    const toolbarRect = this.rootDomElement.getBoundingClientRect();
+    const flyoutX = this.isFullWorkspaceToolbar ? Math.max(top.right + 4, toolbarRect.right + 4) : top.left + top.width + 8;
     menuEvent2 = new AppEvent(AppMessages.E.b, true);
     menuEvent2.data = {
       S: AppMessages.m.ag,
       NX: selectedItem,
-      x: top.left + top.width + 8,
+      x: flyoutX,
       y: top.top
     };
     if (currentState == null || !(currentState.q(KeyboardState11.SPACE) || currentState.q(KeyboardState11.CTRL))) this.dispatchEvent(menuEvent2);
@@ -24709,33 +25350,44 @@ var onRangeAppend = class extends scrollbarPanel {
     this.visibleGroupButtons[this.panelChildItems[selectedItemIndex].toolGroupIndex] = this.panelChildItems[selectedItemIndex];
     dom.clearChildNodes(this.toolButtonsContainer);
     const entries2 = this.visibleGroupButtons;
+    const showGroupSeparators = this.isFullWorkspaceToolbar && productVariant10 == 0 && entries2.length == 19;
     for (item = 0; item < entries2.length; item++) {
       this.toolButtonsContainer.appendChild(entries2[item].rootDomElement);
+      if (showGroupSeparators && (item == 5 || item == 12)) {
+        this.toolButtonsContainer.appendChild(dom.createElement("hr", "tb-sep"));
+      }
     }
     if (!this.isFullWorkspaceToolbar) return;
+    this.toolButtonsContainer.appendChild(dom.createElement("hr", "tb-sep tb-swatch-sep"));
     this.toolButtonsContainer.appendChild(this.historyPanelFieldState.rootDomElement);
-    if (this.Gl > 640 && productVariant10 == 0) this.toolButtonsContainer.appendChild(this.quickMaskToggleButton.rootDomElement);
+    this.toolButtonsContainer.appendChild(dom.createElement("hr", "tb-sep tb-util-sep"));
+    if (productVariant10 == 0) this.toolButtonsContainer.appendChild(this.quickMaskToggleButton.rootDomElement);
     this.toolButtonsContainer.appendChild(this.virtualKeysToggleButton.rootDomElement);
   }
   handleStateUpdate(appStateObj, compareKey) {
-    if (compareKey == toolIdentifiers14.uW && appStateObj.visibleToolIds) {
+    if (compareKey == toolIdentifiers15.uW && appStateObj.visibleToolIds) {
       this.visibleToolIds = appStateObj.visibleToolIds;
       this.rebuildToolbarButtons();
       this.selectAndPromoteToolbarTool();
     }
     this.historyPanelFieldState.setPackedForegroundBackgroundColors(appStateObj.strokeStepSpacing, appStateObj.strokeFillColor);
-    if (productVariant10 == 1 && (compareKey == toolIdentifiers14.aY || compareKey == toolIdentifiers14.uW)) {
+    if (productVariant10 == 1 && (compareKey == toolIdentifiers15.aY || compareKey == toolIdentifiers15.uW)) {
       this.historyPanelFieldState.syncVectorColorSwatchState(appStateObj, this.patternResourceMapColorTriplet);
     }
   }
 };
+_onRangeAppend.STORAGE_KEY = "_tbcols";
+_onRangeAppend.NARROW_VIEWPORT_BREAKPOINT = 768;
+_onRangeAppend.DUAL_SWATCH_SIZE_PX = 48;
+_onRangeAppend.SINGLE_SWATCH_SIZE_PX = 34;
+var onRangeAppend = _onRangeAppend;
 var toolbarButton = class _toolbarButton extends Widget {
   static stopAndPreventEvent(event) {
     event.stopPropagation();
     event.preventDefault();
     return false;
   }
-  constructor(primaryValue, secondaryValue, buttonLabel, buttonState, buttonAction, showCornerIcon) {
+  constructor(primaryValue, secondaryValue, buttonLabel, buttonState, buttonAction, showCornerIcon, kbId) {
     super();
     this.delayedActionTimerId = 0;
     this.toolOptionPanelFieldState = this.dispatchToolbarButtonContextMenu.bind(this);
@@ -24744,6 +25396,7 @@ var toolbarButton = class _toolbarButton extends Widget {
     this.widgetLabelText = primaryValue;
     this.pressureControlBindingFieldState = secondaryValue;
     this.hasFlyoutCornerIndicator = showCornerIcon;
+    this.kbId = kbId ?? null;
     this.toolOptionId = buttonLabel;
     this.rootDomElement = dom.createElement("button", "");
     this.rootDomElement.innerHTML = dom.buildIconImageHtml(this.toolOptionId);
@@ -24761,7 +25414,13 @@ var toolbarButton = class _toolbarButton extends Widget {
     this.rootDomElement.addEventListener("contextmenu", _toolbarButton.stopAndPreventEvent, false);
   }
   updateLabels() {
-    const separator = this.pressureControlBindingFieldState ? " (" + this.pressureControlBindingFieldState.VM + ")" : "";
+    let shortcutLabel = "";
+    if (this.kbId && keybindingManager3.getAction(this.kbId)) {
+      shortcutLabel = keybindingManager3.getPrimaryDisplayShortcut(this.kbId);
+    } else if (this.pressureControlBindingFieldState) {
+      shortcutLabel = this.pressureControlBindingFieldState.VM || "";
+    }
+    const separator = shortcutLabel ? " (" + shortcutLabel + ")" : "";
     this.rootDomElement.setAttribute("title", localizationTable17.get(this.widgetLabelText) + separator);
   }
   scheduleContextMenuOnPress(unusedParam) {
@@ -24916,10 +25575,10 @@ var _toolContext = class _toolContext extends Widget {
     }];
     let toolMenuIndex = [{
       s: AppMessages.E.FB,
-      M: TransformTool15.SelectionToolBase.buildSelectAllAction(true)
+      M: TransformTool16.SelectionToolBase.buildSelectAllAction(true)
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool15.SelectionToolBase.buildSelectAllAction()
+      M: TransformTool16.SelectionToolBase.buildSelectAllAction()
     }, {
       s: AppMessages.E.FB,
       M: {
@@ -24927,7 +25586,7 @@ var _toolContext = class _toolContext extends Widget {
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool15.marqueeRectToolId,
+      U: TransformTool16.marqueeRectToolId,
       M: {
         S: "bgrm",
         n: 1
@@ -24946,7 +25605,7 @@ var _toolContext = class _toolContext extends Widget {
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool15.marqueeRectToolId,
+      U: TransformTool16.marqueeRectToolId,
       M: {
         S: "bgrm",
         n: 2
@@ -25029,11 +25688,11 @@ var _toolContext = class _toolContext extends Widget {
       s: AppMessages.E.b,
       M: {
         S: AppMessages.m.hF,
-        U: TransformTool15.LK
+        U: TransformTool16.LK
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool15.marqueeRectToolId,
+      U: TransformTool16.marqueeRectToolId,
       M: {
         S: "qmask"
       }
@@ -25058,7 +25717,7 @@ var _toolContext = class _toolContext extends Widget {
           evaluateMenuState: nonNullChildPredicate
         }, {
           s: AppMessages.E.FB,
-          M: TransformTool15.SelectionToolBase.buildMakeWorkPathAction()
+          M: TransformTool16.SelectionToolBase.buildMakeWorkPathAction()
         }],
         b: [{
           name: [6, 49, 0],
@@ -25082,7 +25741,7 @@ var _toolContext = class _toolContext extends Widget {
           name: [6, 13]
         }, {
           s: AppMessages.E.B,
-          U: TransformTool15.layersPanelId,
+          U: TransformTool16.layersPanelId,
           M: {
             S: Layer10.makeLayer
           }
@@ -25094,7 +25753,7 @@ var _toolContext = class _toolContext extends Widget {
           s: AppMessages.E.b,
           M: {
             S: AppMessages.m.hF,
-            U: TransformTool15.Rz
+            U: TransformTool16.Rz
           }
         }],
         f: [{
@@ -25159,7 +25818,7 @@ var _toolContext = class _toolContext extends Widget {
   static isTypeLayerWithTypeTool(docModel, appStateObj) {
     if (docModel == null || docModel.selectedLayerIndices.length == 0) return false;
     const toolId2 = docModel.layers[docModel.selectedLayerIndices[0]];
-    return toolId2.layerExtraData.TySh != null && appStateObj.activeToolCode == TransformTool15.typeCreateOrEditToolId;
+    return toolId2.layerExtraData.TySh != null && appStateObj.activeToolCode == TransformTool16.typeCreateOrEditToolId;
   }
   static buildClipboardEditMenuEntries(ignoredParam) {
     const alpha = KeyboardState11;
@@ -25271,7 +25930,7 @@ var _toolContext = class _toolContext extends Widget {
       });
       layerQueue.push({
         s: AppMessages.E.B,
-        U: TransformTool15.layersPanelId,
+        U: TransformTool16.layersPanelId,
         M: {
           S: Layer10.z$,
           nR: entries2[item]
@@ -25373,7 +26032,7 @@ var _toolContext = class _toolContext extends Widget {
         sub: layerQueue
       }, {
         s: AppMessages.E.B,
-        U: TransformTool15.layersPanelId,
+        U: TransformTool16.layersPanelId,
         M: {
           S: Layer10.atj
         }
@@ -25450,7 +26109,7 @@ var _toolContext = class _toolContext extends Widget {
   }
   handleStateUpdate(appStateObj, mode) {
     this.appSettings = appStateObj;
-    if (mode == toolIdentifiers14.uW) {
+    if (mode == toolIdentifiers15.uW) {
       const entries2 = appStateObj.aeD;
       dom.clearChildNodes(this.menuButtonsContainer);
       for (let item = 0; item < this.selectableItemElements.length; item++) {
@@ -25549,7 +26208,7 @@ var contextValue = class extends Widget {
     const ignoredValue = Date.now();
     let definitions = [];
     if (slice == "-") {
-      definitions = [new iframeOptions(), new pdfToolDefinitions("pdfpres"), new pdfToolDefinitions("cformat"), new pdfToolDefinitions("batch"), new pdfToolDefinitions("mockups"), new pdfToolDefinitions("resize"), new filterInfoPanel(), new callerQueue(), new SaveForWebDialog(), new layoutData(), new layoutData(true), new styleElement(), new panelContainer(), new previewContainer(), new containerFactory(), new menuHtml(), new currentColor(), new editor(), new GradientEditorDialog(), new ToolWindow(), new applyLayerEffects(), new CropTransformToolBase("isize"), new CropTransformToolBase("csize"), new CropTrimmingAction(), new imageRenderer(), new layerChooser(), new warpFormEl(), new applyTransform(), new toolRoot(), new brushIndex(), new stroke(), new sourceMetadata(false), new sourceMetadata(true), new toolInstance(0), new toolInstance(1), new handleLayer(), new shaderProgramCache(), new ColorPicker(), new controls(), new fileDialog(), new entries(), new toolConstructor(), new source(), new AboutDialog(), new dialog(), new selection(), new activeTool(), new DOMUtils(), new entry(), new imageObjectUrl(), new appendChild(0), new appendChild(1), new ToolOptionPanel("border", [7, 9], "px"), new ToolOptionPanel("smoothness", [19, 3, 0], "px"), new ToolOptionPanel("expand", [7, 4], "px"), new ToolOptionPanel("contract", [7, 5], "px"), new ToolOptionPanel("feather", [7, 6], "px"), new quantityInput(0, "namewindow", [12, 48]), new quantityInput(1, "cornerradius", [12, 94, 0], "px", true, true), new quantityInput(1, "scaleeffects", [6, 30, 1], "%", true), new quantityInput(1, "doczoom", "Zoom", "%", true), new quantityInput(1, "setFPS", "Set FPS", "fps,120", false), new quantityInput(1, "simplifypath", [12, 94, 2], "%,100", true, true), new create()];
+      definitions = [new iframeOptions(), new pdfToolDefinitions("pdfpres"), new pdfToolDefinitions("cformat"), new pdfToolDefinitions("batch"), new pdfToolDefinitions("mockups"), new pdfToolDefinitions("resize"), new filterInfoPanel(), new callerQueue(), new SaveForWebDialog(), new layoutData(), new layoutData(true), new styleElement(), new previewContainer(), new containerFactory(), new menuHtml(), new currentColor(), new editor(), new GradientEditorDialog(), new ToolWindow(), new applyLayerEffects(), new CropTransformToolBase("isize"), new CropTransformToolBase("csize"), new CropTrimmingAction(), new imageRenderer(), new layerChooser(), new warpFormEl(), new applyTransform(), new toolRoot(), new brushIndex(), new stroke(), new sourceMetadata(false), new sourceMetadata(true), new toolInstance(0), new toolInstance(1), new handleLayer(), new shaderProgramCache(), new ColorPicker(), new controls(), new fileDialog(), new entries(), new toolConstructor(), new source(), new AboutDialog(), new dialog(), new selection(), new activeTool(), new DOMUtils(), new entry(), new imageObjectUrl(), new appendChild(0), new appendChild(1), new ToolOptionPanel("border", [7, 9], "px"), new ToolOptionPanel("smoothness", [19, 3, 0], "px"), new ToolOptionPanel("expand", [7, 4], "px"), new ToolOptionPanel("contract", [7, 5], "px"), new ToolOptionPanel("feather", [7, 6], "px"), new quantityInput(0, "namewindow", [12, 48]), new quantityInput(1, "cornerradius", [12, 94, 0], "px", true, true), new quantityInput(1, "scaleeffects", [6, 30, 1], "%", true), new quantityInput(1, "doczoom", "Zoom", "%", true), new quantityInput(1, "setFPS", "Set FPS", "fps,120", false), new quantityInput(1, "simplifypath", [12, 94, 2], "%,100", true, true), new create(), new ToolPresetEditorDialog()];
       if (productVariant10 == 0) {
         definitions.push(new StrokePathTool());
       }
@@ -25565,7 +26224,7 @@ var contextValue = class extends Widget {
       this.registeredPanels.push(child);
       this.layoutOverlayChildPanel(child);
       child.updateLabels();
-      if (initializationContext) child.handleStateUpdate(initializationContext, toolIdentifiers14.uW);
+      if (initializationContext) child.handleStateUpdate(initializationContext, toolIdentifiers15.uW);
       child.bindEventListener(AppMessages.E.bG, this.dy, this);
       dom.hidePanelWithFadeScaleOut(child);
     }
@@ -25629,12 +26288,12 @@ var contextValue = class extends Widget {
     if (alpha != null) {
       layoutOffset = alpha;
     } else {
-      alpha = new Point13(0, 0);
+      alpha = new Point14(0, 0);
       layoutOffset = top.getDraggedWindowPosition();
       if (layoutOffset == null) {
         const bias = this.Iy.indexOf(top) + 1;
-        if (width < 450 || height < 450) layoutOffset = new Point13(0, 0);
-        else layoutOffset = new Point13(bias * 150, bias * 150);
+        if (width < 450 || height < 450) layoutOffset = new Point14(0, 0);
+        else layoutOffset = new Point14(bias * 150, bias * 150);
       }
     }
     top.rootDomElement.style.left = this.rootDomElement.offsetLeft + layoutOffset.x + "px";
@@ -25661,18 +26320,18 @@ var contextValue = class extends Widget {
     this.syncModalScrim();
   }
 };
-contextValue.blockingScrimModalIds = /* @__PURE__ */ new Set(["newproject", "csize", "isize", "about", "preferences", "shortcuts"]);
+contextValue.blockingScrimModalIds = /* @__PURE__ */ new Set(["newproject", "csize", "isize", "about", "preferences", "shortcuts", "toolpreseteditor"]);
 
 // src/ui/filter-liquify-panel.ts
 import { parseBuffer } from "./codecs.js";
 import { KeyboardState as KeyboardState12 } from "./core.js";
 import { Rect as Rect11 } from "./core.js";
-import { Point as Point14 } from "./core.js";
+import { Point as Point15 } from "./core.js";
 import { brushPresetFactory as brushPresetFactory2 } from "./engine.js";
 import { BrushStrokeEngine as BrushStrokeEngine2 } from "./engine.js";
 import { util as util17 } from "./engine.js";
 import { filterCatalog as filterCatalog3 } from "./filters.js";
-import { TransformTool as TransformTool16 } from "./tools.js";
+import { TransformTool as TransformTool17 } from "./tools.js";
 FilterEditorPanel.LqFy = class extends FilterEditorPanel {
   constructor() {
     super("LqFy");
@@ -25828,7 +26487,7 @@ FilterEditorPanel.LqFy = class extends FilterEditorPanel {
   }
   handleOverlayKeyInput(eventChannel) {
     this.isAltModifierPressed = eventChannel.q(KeyboardState12.ALT);
-    const normalizedBrushSettings = TransformTool16.BrushToolBase.normalizeBrushSettings(this.liquifyBrushPreset, eventChannel);
+    const normalizedBrushSettings = TransformTool17.BrushToolBase.normalizeBrushSettings(this.liquifyBrushPreset, eventChannel);
     if (normalizedBrushSettings != null) {
       this.liquifyBrushPreset = normalizedBrushSettings;
       this.updateBrushCursorOverlay();
@@ -25889,13 +26548,13 @@ FilterEditorPanel.LqFy = class extends FilterEditorPanel {
   }
   startLiquifyBrushStroke(ignoredInput) {
     this.currentPointerState = this.view.mapPointerToCanvasPoint();
-    this.widgetFieldStateSecondary = new Point14(0, 0);
+    this.widgetFieldStateSecondary = new Point15(0, 0);
     this.isLiquifyStrokeActive = true;
     window.requestAnimationFrame(this.boundBrushFrameTick);
   }
   onDragPointerMove(ignoredInput) {
     const currentViewPosition = this.view.mapPointerToCanvasPoint();
-    const viewPositionDelta = new Point14(currentViewPosition.x - this.currentPointerState.x, currentViewPosition.y - this.currentPointerState.y);
+    const viewPositionDelta = new Point15(currentViewPosition.x - this.currentPointerState.x, currentViewPosition.y - this.currentPointerState.y);
     if (this.U == 0 || this.U == 6) this.applyLiquifyBrushStrokeAlongDelta(viewPositionDelta);
     this.currentPointerState = currentViewPosition;
   }
@@ -25904,7 +26563,7 @@ FilterEditorPanel.LqFy = class extends FilterEditorPanel {
     this.isLiquifyStrokeActive = false;
   }
   applyStationaryLiquifyBrushFrame(ignoredInput) {
-    if (this.U != 0 && this.U != 6) this.applyLiquifyBrushStrokeAlongDelta(new Point14(0, 0));
+    if (this.U != 0 && this.U != 6) this.applyLiquifyBrushStrokeAlongDelta(new Point15(0, 0));
     if (this.isLiquifyStrokeActive) window.requestAnimationFrame(this.boundBrushFrameTick);
   }
   applyLiquifyBrushStrokeAlongDelta(point) {
@@ -26041,7 +26700,7 @@ FilterEditorPanel.LqFy = class extends FilterEditorPanel {
 };
 
 // src/ui/filter-gallery-panel.ts
-import { encodeOptions as encodeOptions7 } from "./codecs.js";
+import { encodeOptions as encodeOptions8 } from "./codecs.js";
 import { Rect as Rect12 } from "./core.js";
 import { localizationTable as localizationTable18 } from "./core.js";
 import { util as util18 } from "./engine.js";
@@ -26072,7 +26731,7 @@ FilterEditorPanel.GEfc = class extends FilterEditorPanel {
     dom.setStyle(scrollableForm, "width:" + this.effectCatalogColumnWidth + "px;");
     const formContainer = this.storageSpanEl = dom.createElement("div", "form");
     rootElement.appendChild(formContainer);
-    dom.setStyle(formContainer, "width:230px;  margin:0 10px");
+    dom.setStyle(formContainer, "width:230px; margin:0 10px; display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden;");
     this.effectControlsPanelMap = {};
     for (const nameKey in effectCatalog2.names) {
       const nameEntry = new FilterEditorPanel.GEfc.zB(nameKey);
@@ -26084,18 +26743,22 @@ FilterEditorPanel.GEfc = class extends FilterEditorPanel {
     this.optionsMenuButton = new ActionButton("Menu", null, null, true);
     this.optionsMenuButton.bindEventListener("click", this.toggleFilterGalleryPanels, this);
     rootElement.appendChild(this.optionsMenuButton.rootDomElement);
+    const headerRow = dom.createElement("div");
+    dom.setStyle(headerRow, "flex:0 0 auto; margin-bottom:8px;");
+    formContainer.appendChild(headerRow);
     this.catalogColumnToggleButton = new ActionButton(">>", null, null, true);
     this.catalogColumnToggleButton.bindEventListener("click", this.toggleScrollableFormColumn, this);
-    formContainer.appendChild(this.catalogColumnToggleButton.rootDomElement);
+    headerRow.appendChild(this.catalogColumnToggleButton.rootDomElement);
     this.actionControlSlot = dom.createElement("div");
-    dom.setStyle(this.actionControlSlot, "margin-bottom:1.5em;  display:inline-block;  width:calc(100% - 40px);");
-    formContainer.appendChild(this.actionControlSlot);
+    dom.setStyle(this.actionControlSlot, "display:inline-block; width:calc(100% - 40px);");
+    headerRow.appendChild(this.actionControlSlot);
     this.CA = dom.createElement("div");
-    this.CA.style.minHeight = "14em";
-    this.CA.style.marginBottom = "1em";
+    dom.setStyle(this.CA, "flex:0 1 auto; min-height:0; overflow-y:auto; margin-bottom:8px;");
     formContainer.appendChild(this.CA);
     this.eventTargetItemsList = dom.createElement("div", "lpbody scrollable");
+    dom.setStyle(this.eventTargetItemsList, "flex:1 1 0; min-height:72px;");
     this.panelFooterBar = dom.createElement("div", "lpfoot");
+    dom.setStyle(this.panelFooterBar, "flex:0 0 auto;");
     formContainer.appendChild(this.eventTargetItemsList);
     formContainer.appendChild(this.panelFooterBar);
     this.bindEventListener("click", this.handleEffectLayerRowClick, this);
@@ -26151,14 +26814,15 @@ FilterEditorPanel.GEfc = class extends FilterEditorPanel {
       this.zg.appendChild(this.effectCatalogScrollContainer);
       this.zg.appendChild(this.storageSpanEl);
     }
-    this.effectCatalogScrollContainer.style.height = height + "px";
-    this.view.resizeLayout(width - rightOffset, height);
-    this.eventTargetItemsList.style.height = height - Math.max(this.CA.getBoundingClientRect().height, 186) - 96 + "px";
+    const panelHeight = Math.max(200, height - 6);
+    this.effectCatalogScrollContainer.style.height = panelHeight + "px";
+    this.storageSpanEl.style.height = panelHeight + "px";
+    this.view.resizeLayout(width - rightOffset, panelHeight);
     dom.setStyle(this.optionsMenuButton.rootDomElement, "position:absolute; top:46px;  right:" + (rightOffset + 16) + "px");
   }
   buildFilterGalleryEffectPreviews() {
     let elementKey;
-    const sourceBitmap = encodeOptions7.bindb.get("img/beach", true)[0];
+    const sourceBitmap = encodeOptions8.bindb.get("img/beach", true)[0];
     const sourceCanvas = sourceBitmap.framePixelBounds;
     const imageYCenter = this.effectCatalogScrollContainer;
     const canvasWidth = Math.floor(dom.getDevicePixelRatio() * (this.effectCatalogColumnWidth - 44) / 3);
@@ -27022,12 +27686,12 @@ import { KeyboardState as KeyboardState13 } from "./core.js";
 import { Rect as Rect14 } from "./core.js";
 import { localizationTable as localizationTable20 } from "./core.js";
 import { Matrix2D as Matrix2D7 } from "./core.js";
-import { Point as Point15 } from "./core.js";
+import { Point as Point16 } from "./core.js";
 import { brushPresetFactory as brushPresetFactory3 } from "./engine.js";
 import { sourceData as sourceData6 } from "./engine.js";
 import { util as util20 } from "./engine.js";
 import { TransformBoxController } from "./tools.js";
-import { TransformTool as TransformTool17 } from "./tools.js";
+import { TransformTool as TransformTool18 } from "./tools.js";
 FilterEditorPanel.VaPo = class extends FilterEditorPanel {
   constructor() {
     super("VaPo");
@@ -27224,7 +27888,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       let brushValues = toolSettings.Brsh.v;
       brushValues.Dmtr.v.val = brushSettings[0].getValue();
       brushValues.Hrdn.v.val = brushSettings[1].getValue();
-      toolSettings = TransformTool17.BrushToolBase.normalizeBrushSettings(toolSettings, event);
+      toolSettings = TransformTool18.BrushToolBase.normalizeBrushSettings(toolSettings, event);
       if (toolSettings) {
         brushValues = toolSettings.Brsh.v;
         brushSettings[0].setValue(brushValues.Dmtr.v.val);
@@ -27363,7 +28027,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       positionBuffer = this.restoreVanishingPointPlanesFromHistory();
       const hitCandidate = util20.vanishingPointCodec.findPlaneVertexHit(positionBuffer, positionIndex.x, positionIndex.y, this.getVanishingPointWorkspaceCenter());
       if (hitCandidate) {
-        const targetPoint = new Point15(hitCandidate[2][0], hitCandidate[2][1]);
+        const targetPoint = new Point16(hitCandidate[2][0], hitCandidate[2][1]);
         const anchorPosition = util20.vanishingPointCodec.vl(positionBuffer, positionBuffer[hitCandidate[0]][1][hitCandidate[1]], this.getVanishingPointWorkspaceCenter());
         const scaleFactor = anchorPosition[1];
         const worldPosition = util20.imageWarp.rectToQuadTransform(anchorPosition[0], scaleFactor);
@@ -27387,7 +28051,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       const computedBox = util20.vanishingPointCodec.findPlaneVertexHit(initialResult, viewSource.x, viewSource.y, this.getVanishingPointWorkspaceCenter());
       if (computedBox) {
         if (viewState == 3 && this.stampSourceToDestOffset && this.toolOptionControlGroups[2][3].getValue()) {
-          const offsetPair = new Point15(computedBox[2][0], computedBox[2][1]);
+          const offsetPair = new Point16(computedBox[2][0], computedBox[2][1]);
           this.stampCurrentSourcePoint = offsetPair.subtractPoint(this.stampSourceToDestOffset);
           this.renderPanelBody();
         }
@@ -27417,7 +28081,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
     const hitResult = this.activeControlHandle = this.hitTestNearestPlaneControl(null);
     viewportBounds = this.view.mapPointerToCanvasPoint();
     const dragState = util20.vanishingPointCodec.findPlaneVertexHit(actionSource, viewportBounds.x, viewportBounds.y, this.getVanishingPointWorkspaceCenter());
-    const destinationPoint = dragState ? new Point15(dragState[2][0], dragState[2][1]) : null;
+    const destinationPoint = dragState ? new Point16(dragState[2][0], dragState[2][1]) : null;
     if (util20.vanishingPointCodec.isStandalonePlaneCornerHandle(actionSource, hitResult)) {
       const sourceTransform = actionSource[hitResult[1]][1][hitResult[2]];
       actionSource.splice(hitResult[1], 1);
@@ -27466,7 +28130,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
               return;
             }
           }
-          this.marqueeMoveGrabOffset = new Point15(destinationPoint.x - flag.x, destinationPoint.y - flag.y);
+          this.marqueeMoveGrabOffset = new Point16(destinationPoint.x - flag.x, destinationPoint.y - flag.y);
         } else {
           this.marqueeDragCoords = dragState[2].concat(dragState[2]);
           this.activePlaneHitLocation = dragState;
@@ -27497,7 +28161,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       }
     } else if (selectionIndex == 5) {
       if (dragState) {
-        const callbackResult = new Point15(dragState[2][0], dragState[2][1]);
+        const callbackResult = new Point16(dragState[2][0], dragState[2][1]);
         const ignoredInput = this.activeTransformBoxOverlay.onGestureStart({
           A: this.view.getViewportTransform()
         }, {}, currentView, callbackResult);
@@ -27562,7 +28226,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       if (handlePoints) {
         if (geometryState == 3) {
           const referencePoint = this.stampSourceToDestOffset;
-          this.stampCurrentSourcePoint = new Point15(handlePoints[2][0] - referencePoint.x, handlePoints[2][1] - referencePoint.y);
+          this.stampCurrentSourcePoint = new Point16(handlePoints[2][0] - referencePoint.x, handlePoints[2][1] - referencePoint.y);
         }
         updateResult = this.computeStrokeStepBounds(this.activePlaneHitLocation[2], handlePoints[2]);
         this.activeEditDirtyRect = this.activeEditDirtyRect.unionWith(updateResult);
@@ -27575,7 +28239,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       viewport = this.view.mapPointerToCanvasPoint();
       handlePoints = util20.vanishingPointCodec.findPlaneVertexHit(anchorPoint, viewport.x, viewport.y, this.getVanishingPointWorkspaceCenter(), this.activePlaneHitLocation);
       if (handlePoints) {
-        const offsetPoint = new Point15(handlePoints[2][0], handlePoints[2][1]);
+        const offsetPoint = new Point16(handlePoints[2][0], handlePoints[2][1]);
         this.activeTransformBoxOverlay.onGestureMove({
           A: this.view.getViewportTransform()
         }, {}, this.activeKeyState, offsetPoint);
@@ -27589,9 +28253,9 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
     }
   }
   computeStrokeStepBounds(startPointPair, endPointPair) {
-    startPointPair = new Point15(startPointPair[0], startPointPair[1]);
-    endPointPair = new Point15(endPointPair[0], endPointPair[1]);
-    const stepCount = Math.max(1e-5, Point15.euclideanDistance(startPointPair, endPointPair));
+    startPointPair = new Point16(startPointPair[0], startPointPair[1]);
+    endPointPair = new Point16(endPointPair[0], endPointPair[1]);
+    const stepCount = Math.max(1e-5, Point16.euclideanDistance(startPointPair, endPointPair));
     const sampleStride = this.cachedGuideOverlay.contentRectBounds.width * 0.2;
     let result = new Rect14();
     for (let offset = 0; offset < stepCount; offset += sampleStride) {
@@ -27603,7 +28267,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       anchorPoint.y = Math.round(pointY - anchorPoint.height / 2);
       if (this.U == 3) {
         let xOffset = this.stampSourceToDestOffset;
-        if (xOffset == null) xOffset = new Point15(pointX, pointY).subtractPoint(this.stampCurrentSourcePoint);
+        if (xOffset == null) xOffset = new Point16(pointX, pointY).subtractPoint(this.stampCurrentSourcePoint);
         const localPosition = this.planeMarqueeRect = anchorPoint.clone();
         localPosition.x = Math.round(localPosition.x - xOffset.x);
         localPosition.y = Math.round(localPosition.y - xOffset.y);
@@ -28055,7 +28719,7 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
       const geometryPathStart = ["M"];
       for (pointBatch = 0; pointBatch < edgeCandidate.length - 2; pointBatch += 2) geometryPathStart.push("L");
       geometryPathStart.push("Z");
-      const tiltDenominator = TransformTool17.CropTransformToolBase.calculatePerspectiveRatio(edgeCandidate, segmentCount.width / 2, segmentCount.height / 2);
+      const tiltDenominator = TransformTool18.CropTransformToolBase.calculatePerspectiveRatio(edgeCandidate, segmentCount.width / 2, segmentCount.height / 2);
       if (isNaN(tiltDenominator) || tiltDenominator == Infinity || tiltDenominator == -Infinity || !TransformBoxController.isConvexQuad(edgeCandidate)) {
         if (leftTransform == null) leftTransform = {
           I: [],
@@ -28094,14 +28758,14 @@ FilterEditorPanel.VaPo = class extends FilterEditorPanel {
 };
 
 // src/ui/adjustment-editor-panels.ts
-import { Point as Point16 } from "./core.js";
+import { Point as Point17 } from "./core.js";
 import { adjustmentTypeDefinitions as adjustmentTypeDefinitions5 } from "./engine.js";
 import { blendModeHelper as blendModeHelper4 } from "./engine.js";
 import { sourceData as sourceData7 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers15 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers16 } from "./engine.js";
 import { util as util21 } from "./engine.js";
 import { absoluteColorMethod, adjustmentBuilder as adjustmentBuilder2, curveUtil as curveUtil2, filterCatalog as filterCatalog6, filterEffectBuffer } from "./filters.js";
-import { TransformTool as TransformTool18 } from "./tools.js";
+import { TransformTool as TransformTool19 } from "./tools.js";
 FilterEditorPanel.blnc = class blnc extends FilterEditorPanel {
   constructor() {
     super();
@@ -28200,7 +28864,7 @@ FilterEditorPanel.curv = class extends FilterEditorPanel {
     return this.editorWidget.getSelectedCurvePointOutput() < 128 ? 1 : 2;
   }
   handleStateUpdate(alpha, presetMode) {
-    if (presetMode == toolIdentifiers15.uW || presetMode == toolIdentifiers15.Ir) {
+    if (presetMode == toolIdentifiers16.uW || presetMode == toolIdentifiers16.Ir) {
       const presetFiles = alpha.xA;
       const push = ["Default"];
       for (let item = 0; item < presetFiles.length; item++) push.push(presetFiles[item].presetFileName.v);
@@ -28268,7 +28932,7 @@ FilterEditorPanel.curv = class extends FilterEditorPanel {
     const previousValue = this.value;
     this.value = filterCatalog6.createDefaultConfig("curv");
     this.syncEditorControlChange();
-    const sampledColor = TransformTool18.EyedropperTool.samplePixelColor(eventSource, pixelPoint, 1, null, true);
+    const sampledColor = TransformTool19.EyedropperTool.samplePixelColor(eventSource, pixelPoint, 1, null, true);
     const ignoredState = this.componentFieldStateSecondary = [sampledColor >>> 16 & 255, sampledColor >>> 8 & 255, sampledColor & 255];
     this.curveDragStartY = pixelPoint.y;
     this.setValue(previousValue);
@@ -28399,7 +29063,7 @@ FilterEditorPanel.grdm = class extends FilterEditorPanel {
   }
   handleStateUpdate(object, option) {
     this.panelChildren[0].setForegroundBackgroundColors(object.strokeStepSpacing, object.strokeFillColor);
-    if (option == toolIdentifiers15.uW || option == toolIdentifiers15.jZ || option == toolIdentifiers15.s7) this.panelChildren[0].setPresetEntries(object.X4);
+    if (option == toolIdentifiers16.uW || option == toolIdentifiers16.jZ || option == toolIdentifiers16.s7) this.panelChildren[0].setPresetEntries(object.X4);
   }
 };
 FilterEditorPanel.selc = class extends FilterEditorPanel {
@@ -28739,7 +29403,7 @@ FilterEditorPanel.hue2 = class extends FilterEditorPanel {
     const currentValue = this.value;
     this.value = filterCatalog6.createDefaultConfig("hue2");
     this.syncEditorControlChange();
-    const channelMin = TransformTool18.EyedropperTool.samplePixelColor(sourcePoint, cursorPosition, 1, null, true);
+    const channelMin = TransformTool19.EyedropperTool.samplePixelColor(sourcePoint, cursorPosition, 1, null, true);
     this.setValue(currentValue);
     const channelMax = [channelMin >>> 16 & 255, channelMin >>> 8 & 255, channelMin & 255];
     const hueLowerBound = util21.convertRgbToHsl(channelMax[0] / 255, channelMax[1] / 255, channelMax[2] / 255);
@@ -28804,7 +29468,7 @@ FilterEditorPanel.levl = /* @__PURE__ */ (function() {
       super();
       this.value = null;
       this.channelRangeState = null;
-      this.levelHandlePoints = [new Point16(0, 0), new Point16(0, 0), new Point16(0, 0), new Point16(0, 0), new Point16(0, 0)];
+      this.levelHandlePoints = [new Point17(0, 0), new Point17(0, 0), new Point17(0, 0), new Point17(0, 0), new Point17(0, 0)];
       this.draggedHandleIndex = -1;
       this.lastInputHandleIndex = 0;
       this.boundCanvasDragMoveSelf = this.onCanvasDragMove.bind(this);
@@ -28829,14 +29493,14 @@ FilterEditorPanel.levl = /* @__PURE__ */ (function() {
       this.renderCanvasEl = dom.createElement("canvas");
       primaryPanel.appendChild(this.renderCanvasEl);
       this.renderContext2d = this.renderCanvasEl.getContext("2d");
-      this.histogramCanvasSize = new Point16(256, 120);
+      this.histogramCanvasSize = new Point17(256, 120);
       dom.setStyle(this.renderCanvasEl, "display:block");
       dom.preventTouchAndGestureDefaults(this.renderCanvasEl);
       dom.addPointerDownListener(this.renderCanvasEl, this.onCanvasDragStart.bind(this));
       this.secondaryCanvas = dom.createElement("canvas", "");
       secondaryPanel.appendChild(this.secondaryCanvas);
       this.secondaryCanvasContext = this.secondaryCanvas.getContext("2d");
-      this.outputBarCanvasSize = new Point16(this.histogramCanvasSize.x, 40);
+      this.outputBarCanvasSize = new Point17(this.histogramCanvasSize.x, 40);
       dom.setStyle(this.secondaryCanvas, "display:block");
       dom.preventTouchAndGestureDefaults(this.secondaryCanvas);
       dom.addPointerDownListener(this.secondaryCanvas, this.onOutputBarDragStart.bind(this));
@@ -29195,7 +29859,7 @@ FilterEditorPanel.clrL = class extends FilterEditorPanel {
     for (const propertyKey in sourceObject) targetObject[propertyKey] = sourceObject[propertyKey];
   }
   handleStateUpdate(target, mode) {
-    if (mode == toolIdentifiers15.uW || mode == toolIdentifiers15.PM) this.panelChildren[0].setPresetEntries(target.tB);
+    if (mode == toolIdentifiers16.uW || mode == toolIdentifiers16.PM) this.panelChildren[0].setPresetEntries(target.tB);
   }
 };
 FilterEditorPanel.rplc = class extends FilterEditorPanel {
@@ -29499,19 +30163,19 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
     return {
       sub: [{
         s: AppMessages.E.B,
-        U: TransformTool19.vs,
+        U: TransformTool20.vs,
         M: {
           S: "st_copy"
         }
       }, {
         s: AppMessages.E.B,
-        U: TransformTool19.vs,
+        U: TransformTool20.vs,
         M: {
           S: "st_paste"
         }
       }, {
         s: AppMessages.E.B,
-        U: TransformTool19.vs,
+        U: TransformTool20.vs,
         M: {
           S: "st_clear"
         }
@@ -29591,7 +30255,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
           bE: 100,
           JX: {
             s: AppMessages.E.B,
-            U: TransformTool19.vs,
+            U: TransformTool20.vs,
             M: {
               S: "scaleeffects"
             }
@@ -29654,7 +30318,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
     if (includeDefaultActions) {
       push.push({
         s: AppMessages.E.B,
-        U: TransformTool19.rectangleToolId,
+        U: TransformTool20.rectangleToolId,
         M: {
           S: "newfill",
           EX: 0
@@ -29662,7 +30326,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
       });
       for (let count = 1; count < 3; count++) push.push({
         s: AppMessages.E.FB,
-        M: TransformTool19.ShapeToolBase.buildShapeLayerAction(count)
+        M: TransformTool20.ShapeToolBase.buildShapeLayerAction(count)
       });
     }
     for (const nameKey in adjustmentTypeDefinitions6.names) {
@@ -29767,7 +30431,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
     addMessage.data = {
       S: AppMessages.m.Am,
       activeSmartObjectRef: "add",
-      GJ: toolIdentifiers16.DG,
+      GJ: toolIdentifiers17.DG,
       VV: [util22.deepClone(convertedValue)]
     };
     this.dispatchEvent(addMessage);
@@ -29789,7 +30453,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
     const dataSource = this.currentDocument;
     if (dataSource) {
       const selectedValue = dataSource.layers[this.data.z];
-      this.effectRowElements[0].update(dataSource, TransformTool19.Hn.serializeLayerStyleBlendingState(dataSource, selectedValue));
+      this.effectRowElements[0].update(dataSource, TransformTool20.Hn.serializeLayerStyleBlendingState(dataSource, selectedValue));
       const updateMap = selectedValue.layerExtraData.lmfx;
       if (updateMap == null) return;
       for (componentIndex = 0; componentIndex < sourceData8.order.length; componentIndex++) {
@@ -29835,7 +30499,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
       }
     }
     this.updateLabels();
-    this.updateAllEffectControls(this.appSettings, toolIdentifiers16.uW);
+    this.updateAllEffectControls(this.appSettings, toolIdentifiers17.uW);
     for (levelGrid = 0; levelGrid < this.effectRowElements.length; levelGrid++) {
       this.effectRowElements[levelGrid].parent = this;
       this.effectRowElements[levelGrid].appendEffectListItems(this.leftColumnContainer);
@@ -29857,10 +30521,10 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
   handleStateUpdate(alpha, flagValue) {
     this.appSettings = alpha;
     this.updateAllEffectControls(alpha, flagValue);
-    if (flagValue == toolIdentifiers16.DG || flagValue == toolIdentifiers16.uW) {
+    if (flagValue == toolIdentifiers17.DG || flagValue == toolIdentifiers17.uW) {
       this.layerStylePresetPicker.setPresetEntries([alpha.layerCountMeta, alpha.tt]);
     }
-    if (flagValue == toolIdentifiers16.q9) {
+    if (flagValue == toolIdentifiers17.q9) {
     }
   }
   updateAllEffectControls(parameterA, parameterB) {
@@ -29881,7 +30545,7 @@ var applyLayerEffects = class _applyLayerEffects extends DialogBase {
     payload.z = this.data.z;
     const request = new AppEvent(AppMessages.E.B, true);
     request.data = payload;
-    request.U = TransformTool19.vs;
+    request.U = TransformTool20.vs;
     request.bypassModalLock = true;
     this.dispatchEvent(request);
     this.refreshLayerStylePreview();
@@ -29942,158 +30606,6 @@ var callerQueue = class extends DialogBase {
     this.close();
   }
 };
-var _panelContainer = class _panelContainer extends DialogBase {
-  static expandScriptIncludes(sourceText, localStorageMap) {
-    const lines = sourceText.split("\n");
-    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-      const lineText = lines[lineIndex].trim();
-      if (lineText.startsWith("#include")) {
-        const includeKey = lineText.slice(lineText.indexOf('"') + 1, lineText.lastIndexOf('"'));
-        const storedBytes = localStorageMap[includeKey];
-        if (storedBytes == null) alert('"' + includeKey + '" not found in the Local Storage');
-        lines[lineIndex] = _panelContainer.expandScriptIncludes(binaryReader4.IK(new Uint8Array(storedBytes)), localStorageMap);
-      }
-    }
-    return lines.join("\n");
-  }
-  constructor() {
-    super([1, 10], "script");
-    const appendChild2 = dom.createElement("div", "form");
-    this.body.appendChild(appendChild2);
-    this.appSettings = null;
-    this.actionButtons = [];
-    this.panelContainerItemsList = [];
-    this.activeScriptFileName;
-    appendChild2.appendChild(new LabelWidget("Demos:").rootDomElement);
-    this.demoScriptButtons = [];
-    const entries2 = _panelContainer.Rv;
-    for (let item = 0; item < entries2.length; item++) {
-      const record = new ActionButton(entries2[item].VM, false, null, true);
-      this.demoScriptButtons.push(record);
-      appendChild2.appendChild(record.rootDomElement);
-      record.bindEventListener("click", this.loadDemoScript, this);
-    }
-    this.panelTitleHeaderEl = dom.createElement("div");
-    appendChild2.appendChild(this.panelTitleHeaderEl);
-    this.monospaceTextarea = dom.createElement("textarea");
-    dom.attachKeydownStopPropagationUnlessAlt(this.monospaceTextarea);
-    this.monospaceTextarea.setAttribute("rows", 16);
-    dom.setStyle(this.monospaceTextarea, "display:block;tab-size:4; font-family:monospace;width:40em;");
-    appendChild2.appendChild(this.monospaceTextarea);
-    this.monospaceTextarea.addEventListener("keydown", this.handleScriptTextareaKeydown.bind(this), false);
-    const jsReferenceButton = new ActionButton("JS Reference", false, null, true);
-    jsReferenceButton.bindEventListener("click", this.openPhotoshopScriptingReference, this);
-    appendChild2.appendChild(jsReferenceButton.rootDomElement);
-    const pixel = this.saveButton = new ActionButton([1, 2], false, null, true);
-    pixel.bindEventListener("click", this.openSaveScriptDialog, this);
-    appendChild2.appendChild(pixel.rootDomElement);
-    const runButton = new ActionButton("Run", true, null, true);
-    runButton.bindEventListener("click", this.handleDialogConfirm, this);
-    appendChild2.appendChild(runButton.rootDomElement);
-  }
-  handleScriptTextareaKeydown(keyboardEvent) {
-    if ((keyboardEvent.ctrlKey || keyboardEvent.metaKey) && keyboardEvent.key.toUpperCase() == "S") keyboardEvent.preventDefault();
-    const ignoredValue = KeyboardState14.matchesCode(keyboardEvent.code, KeyboardState14.ESCAPE);
-    const isKqShortcutKey = KeyboardState14.matchesCode(keyboardEvent.code, KeyboardState14.ENTER);
-    const isIiShortcutKey = KeyboardState14.matchesCode(keyboardEvent.code, KeyboardState14.ub);
-    if (isKqShortcutKey && keyboardEvent.ctrlKey) this.handleDialogConfirm();
-    if (isIiShortcutKey && keyboardEvent.ctrlKey) this.openSaveScriptDialog();
-  }
-  updateLabels() {
-    this.saveButton.updateLabels();
-  }
-  openSaveScriptDialog() {
-    let scriptFileName = this.activeScriptFileName;
-    if (scriptFileName == null) scriptFileName = "script.jsx";
-    const scriptWindow = new AppEvent(AppMessages.E.b, true);
-    scriptWindow.data = {
-      S: AppMessages.m._a,
-      dm: "namewindow",
-      bE: scriptFileName.slice(0, scriptFileName.length - 4),
-      dialogCallbackFn: this.saveScriptToStorage.bind(this)
-    };
-    this.dispatchEvent(scriptWindow);
-  }
-  saveScriptToStorage(fileBaseName) {
-    const sourceContent = this.monospaceTextarea.value;
-    const decodedBuffer = binaryReader4.i1(sourceContent);
-    const jsxFile = new AppEvent(AppMessages.E.b, true);
-    jsxFile.data = {
-      S: AppMessages.m.es,
-      encodedOutputBytes: decodedBuffer.buffer,
-      UD: fileBaseName + ".jsx",
-      a2_: true
-    };
-    this.dispatchEvent(jsxFile);
-  }
-  loadSavedScriptFromStorage(eventInput) {
-    const targetIndexValue = this.actionButtons.indexOf(eventInput.target);
-    const selectedEntry = this.activeScriptFileName = this.panelContainerItemsList[targetIndexValue];
-    const byteLengthValue = this.appSettings.as.CV[selectedEntry];
-    const byteArray = new Uint8Array(byteLengthValue);
-    const processedValue = binaryReader4.IK(byteArray, 0, byteArray.length);
-    this.monospaceTextarea.value = processedValue;
-  }
-  updateView(ignoredValue, ignoredInput) {
-    this.monospaceTextarea.value = _panelContainer.Rv[0].JD;
-    this.refreshSavedScriptList();
-  }
-  refreshSavedScriptList() {
-    const savedScripts = this.appSettings.as;
-    const appendChild2 = this.panelTitleHeaderEl;
-    dom.clearChildNodes(appendChild2);
-    this.actionButtons = [];
-    this.panelContainerItemsList = [];
-    appendChild2.textContent = "Saved scripts: ";
-    for (const scriptPath in savedScripts.CV) {
-      if (scriptPath.endsWith(".jsx")) {
-        const savedScriptItem = new ActionButton(scriptPath, false, null, true);
-        this.actionButtons.push(savedScriptItem);
-        this.panelContainerItemsList.push(scriptPath);
-        savedScriptItem.bindEventListener("click", this.loadSavedScriptFromStorage, this);
-        appendChild2.appendChild(savedScriptItem.rootDomElement);
-      }
-    }
-  }
-  handleStateUpdate(alpha, conditionValue) {
-    this.appSettings = alpha;
-    if (conditionValue == toolIdentifiers16.kN) this.refreshSavedScriptList();
-  }
-  openPhotoshopScriptingReference(ignoredInput) {
-    const config = new AppEvent(AppMessages.E.b, true);
-    config.data = {
-      S: AppMessages.m.d3,
-      link: "https://github.com/Adobe-CEP/CEP-Resources/blob/master/Documentation/Product%20specific%20Documentation/Photoshop%20Scripting/photoshop-javascript-ref-2020.pdf"
-    };
-    this.dispatchEvent(config);
-  }
-  handleDialogConfirm(ignoredInput) {
-    let transformedValue = this.monospaceTextarea.value;
-    const conversionContext = this.appSettings.as.CV;
-    transformedValue = _panelContainer.expandScriptIncludes(transformedValue, conversionContext);
-    const message2 = new AppEvent(AppMessages.E.b, true);
-    message2.data = {
-      S: AppMessages.m.ut,
-      t4: transformedValue
-    };
-    this.dispatchEvent(message2);
-  }
-  loadDemoScript(event) {
-    const targetIndex = this.demoScriptButtons.indexOf(event.currentTarget);
-    this.monospaceTextarea.value = _panelContainer.Rv[targetIndex].JD;
-  }
-};
-_panelContainer.Rv = [{
-  VM: "Hello",
-  JD: '\nalert("Hello OSPhoto!");\n'
-}, {
-  VM: "Process Layers",
-  JD: '\nvar lays = app.activeDocument.layers;\n\nfor(var i=0; i<lays.length; i++)\n{\n	//lays[i].visible = false;\n	//lays[i].opacity = 50;\n	lays[i].name = "My Layer "+i;\n}'
-}, {
-  VM: "Clone Layers",
-  JD: "\nvar orig = app.activeDocument.activeLayer;\nvar cnt = 12;\nvar angle = Math.floor(360 / cnt);\n\nfor(var i=1; i<cnt; i++)\n{\n	var nlay = orig.duplicate();\n	//nlay.translate(30*i, 20*i);\n	nlay.rotate(angle * i, AnchorPosition.BOTTOMCENTER);\n}"
-}];
-var panelContainer = _panelContainer;
 var _styleElement = class _styleElement extends DialogBase {
   static renderPreviewOrTree(kind, canvasWidth, blend, imageSize) {
     let labelText;
@@ -30121,7 +30633,7 @@ var _styleElement = class _styleElement extends DialogBase {
     const ratio = (availableHeight - record * minValue) / 2;
     getImageData.strokeRect(Math.round(rate) + 0.5, Math.round(ratio) + 0.5, Math.round(imageWidth * minValue), Math.round(record * minValue));
     const buffer = getImageData.getImageData(0, 0, canvasWidth, blend).data;
-    return encodeOptions8.encodeImageFrameBuffer(buffer.buffer, canvasWidth, blend, null, null, true);
+    return encodeOptions9.encodeImageFrameBuffer(buffer.buffer, canvasWidth, blend, null, null, true);
   }
   constructor() {
     super([11, 7], "newproject");
@@ -30136,15 +30648,16 @@ var _styleElement = class _styleElement extends DialogBase {
     formContainer.appendChild(this.sizeSliderControl.rootDomElement);
     dom.appendLineBreak(formContainer);
     this.dimensionsInputControl = new scrollTop(true, null, null, productVariant11 == 1, true);
-    this.dimensionsInputControl.setValue(new Point17(1280, 720), 72);
+    this.dimensionsInputControl.setValue(new Point18(1280, 720), 72);
     if (productVariant11 == 1) {
-      this.dimensionsInputControl.setValue(new Point17(8.3 * 72, 11.7 * 72), 72);
+      this.dimensionsInputControl.setValue(new Point18(8.3 * 72, 11.7 * 72), 72);
       this.dimensionsInputControl.setSizeUnitIndex(4);
     }
     this.dimensionsInputControl.setResampleMode(true, true);
     formContainer.appendChild(this.dimensionsInputControl.rootDomElement);
     this.backgroundFillControl = new artboardBackgroundRenderer();
     this.backgroundFillControl.parent = this;
+    this.backgroundFillControl.setValue([2]);
     if (productVariant11 == 0) {
       dom.appendLineBreak(formContainer);
       formContainer.appendChild(this.backgroundFillControl.rootDomElement);
@@ -30194,7 +30707,7 @@ var _styleElement = class _styleElement extends DialogBase {
     this.resizeLayout(this.LE, this.Gl - 1e-3);
   }
   getDialogPosition(value, item) {
-    return new Point17(Math.max(0, Math.min(70, (value - 690) / 2)), value > item ? Math.max(0, Math.min(50, (item - 400) / 2)) : 0);
+    return new Point18(Math.max(0, Math.min(70, (value - 690) / 2)), value > item ? Math.max(0, Math.min(50, (item - 400) / 2)) : 0);
   }
   resizeLayout(bits, alpha) {
     if (this.LE == bits && this.Gl == alpha) return;
@@ -30247,7 +30760,7 @@ var _styleElement = class _styleElement extends DialogBase {
     const unitConversion = [1, 1, 25.4 / dpScale, 1 / dpScale][unitTypeIndex];
     width /= unitConversion;
     height /= unitConversion;
-    this.dimensionsInputControl.setValue(productVariant11 == 0 ? new Point17(Math.round(width), Math.round(height)) : new Point17(width, height), dpScale);
+    this.dimensionsInputControl.setValue(productVariant11 == 0 ? new Point18(Math.round(width), Math.round(height)) : new Point18(width, height), dpScale);
     this.dimensionsInputControl.setSizeUnitIndex(unitTypeIndex);
     if (Date.now() - this.lastTimestampMs < 300) this.handleDialogConfirm();
     this.lastTimestampMs = Date.now();
@@ -30307,7 +30820,7 @@ var _styleElement = class _styleElement extends DialogBase {
     this.caller = alpha;
     if (bits != null && bits.activeSelection != null) {
       const transformedBounds = new Rect15(0, 0, bits.docWidth, bits.docHeight).intersectRect(bits.activeSelection.V);
-      this.dimensionsInputControl.setValue(new Point17(transformedBounds.width, transformedBounds.height));
+      this.dimensionsInputControl.setValue(new Point18(transformedBounds.width, transformedBounds.height));
     }
     this.data = blend;
     if (dom.isAsyncClipboardSupported()) FileIoController.queryClipboardReadPermission(this.handleClipboardPermission.bind(this));
@@ -30316,7 +30829,7 @@ var _styleElement = class _styleElement extends DialogBase {
     if (permissionStatus == "granted") FileIoController.readClipboardItems(this, this.setDocumentSize.bind(this));
   }
   setDocumentSize(ignoredInput, config) {
-    this.dimensionsInputControl.setValue(new Point17(config.width, config.height));
+    this.dimensionsInputControl.setValue(new Point18(config.width, config.height));
   }
 };
 _styleElement.activePresetData = [{
@@ -30452,7 +30965,7 @@ var ToolOptionPanel = class extends DialogBase {
   }
   requestUndoRedoPanelRefresh() {
     const historyPanelRequest = new AppEvent(AppMessages.E.B, true);
-    historyPanelRequest.U = TransformTool19.historyPanelId;
+    historyPanelRequest.U = TransformTool20.historyPanelId;
     historyPanelRequest.data = {
       S: "h_undoredo"
     };
@@ -30461,7 +30974,7 @@ var ToolOptionPanel = class extends DialogBase {
   handleControlChange(ignoredInput, selection2, isFinal) {
     if (selection2 == null) this.requestUndoRedoPanelRefresh();
     const selectionBorderAction = new AppEvent(AppMessages.E.FB, true);
-    selectionBorderAction.data = TransformTool19.SelectionToolBase.buildSelectionBorderAction(this.S, this.sizeSliderControl.getValue(), this.applyAtCanvasBoundsCheckbox.getValue());
+    selectionBorderAction.data = TransformTool20.SelectionToolBase.buildSelectionBorderAction(this.S, this.sizeSliderControl.getValue(), this.applyAtCanvasBoundsCheckbox.getValue());
     selectionBorderAction.bypassModalLock = true;
     if (isFinal != true) selectionBorderAction.data.asm = true;
     this.dispatchEvent(selectionBorderAction);
@@ -30503,7 +31016,7 @@ var quantityInput = class extends DialogBase {
     this.bindEventListener("closebtn", this.emitCancelOnClose, this);
   }
   getDialogPosition(horizontalCoordinate, verticalCoordinate) {
-    return new Point17(Math.max(0, Math.min(150, (horizontalCoordinate - 250) / 2)), Math.max(0, Math.min(150, (verticalCoordinate - 120) / 2)));
+    return new Point18(Math.max(0, Math.min(150, (horizontalCoordinate - 250) / 2)), Math.max(0, Math.min(150, (verticalCoordinate - 120) / 2)));
   }
   isModalDialog() {
     return this.isModalFlag;
@@ -30634,7 +31147,7 @@ var containerFactory = class extends DialogBase {
     const settingsMessage = new AppEvent(AppMessages.E.b, true);
     settingsMessage.data = {
       S: AppMessages.m.Am,
-      GJ: toolIdentifiers16.Jv,
+      GJ: toolIdentifiers17.Jv,
       nR: settingsValue
     };
     this.dispatchEvent(settingsMessage);
@@ -30643,18 +31156,25 @@ var containerFactory = class extends DialogBase {
 
 // src/ui/dialog-save-for-web.ts
 import { productVariant as productVariant12 } from "./core.js";
-import { encodeOptions as encodeOptions9, binaryReader as binaryReader5 } from "./codecs.js";
-import { KeyboardState as KeyboardState15 } from "./core.js";
+import { encodeOptions as encodeOptions10, binaryReader as binaryReader4 } from "./codecs.js";
+import { KeyboardState as KeyboardState14 } from "./core.js";
+import {
+  comboFromKeyEvent,
+  formatComboForDisplay,
+  getBrowserReservedWarning,
+  keybindingManager as keybindingManager4,
+  normalizeShortcutCombo,
+  parseShortcutCombo
+} from "./core.js";
 import { formatByteSize } from "./core.js";
 import { Rect as Rect16 } from "./core.js";
-import { localizationTable as localizationTable22 } from "./core.js";
-import { Point as Point18 } from "./core.js";
+import { Point as Point19 } from "./core.js";
 import { blendModeHelper as blendModeHelper5 } from "./engine.js";
 import { EditorDocument as EditorDocument5 } from "./engine.js";
 import { sourceData as sourceData9 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers17 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers18 } from "./engine.js";
 import { util as util23 } from "./engine.js";
-import { TransformTool as TransformTool20 } from "./tools.js";
+import { TransformTool as TransformTool21 } from "./tools.js";
 import { xmpMetadataHelper as xmpMetadataHelper2 } from "./codecs.js";
 var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
   static formatByteSize(byteCount) {
@@ -30690,7 +31210,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     this.widgetLabelText = new TextInputControl([12, 48], null, 7.6);
     this.widgetLabelText.setCompactLayout();
     appendChildValueValue.appendChild(this.widgetLabelText.rootDomElement);
-    const entries2 = encodeOptions9.getAvailableEncodeFormats();
+    const entries2 = encodeOptions10.getAvailableEncodeFormats();
     entries2[entries2.indexOf("WEBP")] = "webP";
     this.formatSelect = new DropdownSelect([12, 50], entries2);
     this.formatSelect.rootDomElement.style.marginRight = "0";
@@ -30739,9 +31259,9 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     let outputBytes;
     let assetZipBytes;
     const trimmedSourcePath = this.widgetLabelText.getValue().trim();
-    const imageCodecKey = encodeOptions9.getAvailableEncodeFormats()[this.formatSelect.getValue()];
+    const imageCodecKey = encodeOptions10.getAvailableEncodeFormats()[this.formatSelect.getValue()];
     const isRasterFormat = imageCodecKey == "JPG" || imageCodecKey == "PNG" || imageCodecKey == "GIF" || imageCodecKey == "SVG" || imageCodecKey == "WEBP";
-    const codec = encodeOptions9.getCodec(imageCodecKey);
+    const codec = encodeOptions10.getCodec(imageCodecKey);
     const fileExtension = "." + imageCodecKey.toLowerCase();
     let zipArchiveBytes = this.encodedExportBuffer;
     let archiveFilename = trimmedSourcePath + fileExtension;
@@ -30754,7 +31274,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
       slicesDictionary = {};
       sourceArea = new Rect16(0, 0, children.docWidth, children.docHeight);
       samplingCanvas = util23.convertBufferToBitDepth(children.getCompositeBuffer(), 8);
-      for (slicesHtmlRows = 0; slicesHtmlRows < sourceRect.length; slicesHtmlRows++) sliceFilenamePrefix.push(TransformTool20.SliceToolBase.readSliceBounds(sourceRect, slicesHtmlRows));
+      for (slicesHtmlRows = 0; slicesHtmlRows < sourceRect.length; slicesHtmlRows++) sliceFilenamePrefix.push(TransformTool21.SliceToolBase.readSliceBounds(sourceRect, slicesHtmlRows));
       sliceFilenamePrefix.reverse();
       const computedBox = util23.sliceLayoutOps.partitionSliceRects([0, 0, children.docWidth, children.docHeight], sliceFilenamePrefix);
       const heightBasedCodecInfo = [];
@@ -30786,7 +31306,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
       bufferStream += "<!-- End Save for Web Slices -->\n";
       bufferStream += "</body>\n</html>\n";
       const codecOptions = util23.allocatePixelBuffer(Math.round(bufferStream.length * 1.5));
-      const layoutUnits = binaryReader5.writeUtf8(bufferStream, codecOptions, 0);
+      const layoutUnits = binaryReader4.writeUtf8(bufferStream, codecOptions, 0);
       slicesDictionary["index.html"] = codecOptions.slice(0, layoutUnits);
       zipArchiveBytes = UZIP.encode(slicesDictionary);
       archiveFilename = trimmedSourcePath + ".zip";
@@ -30830,7 +31350,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     const value = outputTarget && outputTarget.target == this.saveToStorageButton;
     const archiveEntryName = function() {
       this.close();
-      const lowerCase = encodeOptions9.getAvailableEncodeFormats()[this.formatSelect.getValue()];
+      const lowerCase = encodeOptions10.getAvailableEncodeFormats()[this.formatSelect.getValue()];
       const data3 = new AppEvent(AppMessages.E.b, true);
       data3.data = {
         S: AppMessages.m.K9,
@@ -30874,7 +31394,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     const blend = kind + "," + mode;
     if (blend != this.lastDocumentSizeKey) {
       this.lastDocumentSizeKey = blend;
-      this.dimensionsInputControl.setValue(new Point18(kind, mode), name.docResolutionDpi);
+      this.dimensionsInputControl.setValue(new Point19(kind, mode), name.docResolutionDpi);
     }
     this.exportOptionsPanel.invalidateExportOptionsLayout();
     this.redrawPreview(null, true);
@@ -30890,7 +31410,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     return bits < flag && bits < 660;
   }
   getDialogPosition(xCoordinate, yCoordinate) {
-    return this.isCompactExportLayout(xCoordinate, yCoordinate) ? new Point18(0, 0) : new Point18(Math.max(0, Math.min(150, (xCoordinate - 770) / 2)), Math.max(0, Math.min(150, (yCoordinate - 590) / 2)));
+    return this.isCompactExportLayout(xCoordinate, yCoordinate) ? new Point19(0, 0) : new Point19(Math.max(0, Math.min(150, (xCoordinate - 770) / 2)), Math.max(0, Math.min(150, (yCoordinate - 590) / 2)));
   }
   resizeLayout(alpha, blend, ratio) {
     this.LE = alpha;
@@ -30918,8 +31438,8 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     this.dimensionsInputControl.resizeLayout(panelWidth - 1);
     this.saveButtonFormatBytes.rootDomElement.style.width = "auto";
     this.saveToStorageButton.rootDomElement.style.marginRight = "0";
-    const codec = encodeOptions9.getAvailableEncodeFormats()[this.formatSelect.getValue()];
-    const codecInstance = encodeOptions9.getCodec(codec);
+    const codec = encodeOptions10.getAvailableEncodeFormats()[this.formatSelect.getValue()];
+    const codecInstance = encodeOptions10.getCodec(codec);
     if (codecInstance.JO || codecInstance.gv) dom.setStyle(this.dialogFooterEl.firstChild, "display:block; width:" + kind + "px; height:" + mode + "px;");
     else {
       this.exportPreviewViewport.resizeLayout(kind, mode);
@@ -30949,7 +31469,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     let mask = alpha.x;
     let kind = alpha.y;
     const frameIndex = this.formatSelect.getValue();
-    const item = encodeOptions9.getAvailableEncodeFormats()[frameIndex];
+    const item = encodeOptions10.getAvailableEncodeFormats()[frameIndex];
     const blend = productVariant12;
     let encodedDataBytes = "";
     if (this.lastOptionsLayoutMode != blend) {
@@ -30958,14 +31478,14 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
       dom.clearChildNodes(appendChild2);
       appendChild2.appendChild(this.dimensionsInputControl.rootDomElement);
     }
-    const pixel = encodeOptions9.getAnimationLayerStates(depthValue)[0].length;
+    const pixel = encodeOptions10.getAnimationLayerStates(depthValue)[0].length;
     const entry2 = ["GIF", "PNG", "WEBP", "MP4"].indexOf(item) != -1 && pixel > 1;
     if (entry2 && item != "MP4" && bits && (pixel > 4 && mask * kind > 1024 * 1024 || mask * kind * pixel > 800 * 800 * 50)) {
       let count = 1;
       while (Math.max(mask >>> count, kind >>> count) > 800) count++;
       const confirmValueValue = window.confirm("Your animation is large (" + mask + " x " + kind + ' px). Press "OK" to scale it to ' + (100 >>> count) + '%. Press "Cancel" to keep the size.');
       if (confirmValueValue) {
-        this.dimensionsInputControl.setValue(new Point18(mask >>> count, kind >>> count), null, true);
+        this.dimensionsInputControl.setValue(new Point19(mask >>> count, kind >>> count), null, true);
         mask = mask >>> count;
         kind = kind >>> count;
       }
@@ -30986,13 +31506,13 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
       this.exportOptionsPanel.setValue(qual[item]);
       tabs = this.exportOptionsPanel.getValue();
     }
-    this.encodedExportBuffer = await encodeOptions9.encodeDocumentToFormat(depthValue, item, mask, kind, tabs, this.appSettings);
+    this.encodedExportBuffer = await encodeOptions10.encodeDocumentToFormat(depthValue, item, mask, kind, tabs, this.appSettings);
     if (this.encodedExportBuffer == null) {
       return;
     }
     dom.clearChildNodes(this.dialogFooterEl);
     this.exportPreviewViewport.clearPreviewAnimationTimeout();
-    const decode = encodeOptions9.getCodec(item);
+    const decode = encodeOptions10.getCodec(item);
     if (decode.gv) {
       this.dialogFooterEl.innerHTML = "<div></div>";
     } else if (decode.JO) {
@@ -31013,7 +31533,7 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
       this.videoPreviewEl.setAttribute("src", createObjectUrlValue);
       this.dialogFooterEl.appendChild(this.videoPreviewEl);
     } else {
-      const entries2 = decode.Oi ? await encodeOptions9.decodeCodecFrameAsync(decode, this.encodedExportBuffer) : decode.decode(this.encodedExportBuffer);
+      const entries2 = decode.Oi ? await encodeOptions10.decodeCodecFrameAsync(decode, this.encodedExportBuffer) : decode.decode(this.encodedExportBuffer);
       const record = entries2[0];
       const ratio = record.framePixelBounds;
       ignoredValue = ratio.width;
@@ -31041,182 +31561,766 @@ var SaveForWebDialog = class _SaveForWebDialog extends DialogBase {
     this.resizeLayout(this.LE, this.Gl, bits);
   }
 };
+var CATEGORY_SECTIONS = [
+  { id: "app-menus", heading: "Main Menu" },
+  { id: "panel-menus", heading: "Panel Menus" },
+  { id: "tools", heading: "Tools" },
+  { id: "navigation", heading: "Navigation" }
+];
 var menuHtml = class extends DialogBase {
   constructor() {
     super([11, 13], "shortcuts");
     this.appSettings = null;
+    this.selectedCategory = "all";
+    this.searchQuery = "";
+    this.filterCombo = null;
+    this.recordingActionId = null;
+    this.recordingMode = "replace";
+    this.recordingFilterKey = false;
+    this.confirmResetOpen = false;
+    this.pendingConflict = null;
+    this.highlightedActionId = null;
+    this.statusMessage = "";
+    this.statusIsError = false;
+    this.boundRecordKeyDown = this.handleRecordKeyDown.bind(this);
+    this.toolbarEl = dom.createElement("div", "shortcuts-toolbar");
+    const rowTop = dom.createElement("div", "shortcuts-toolbar-row");
+    const rowBottom = dom.createElement("div", "shortcuts-toolbar-row shortcuts-toolbar-actions");
+    const catWrap = dom.createElement("label", "shortcuts-field");
+    const catLabel = dom.createElement("span", "shortcuts-field-label");
+    catLabel.textContent = "Shortcuts For:";
+    this.categorySelectEl = dom.createElement("select", "shortcuts-category-select");
+    this.categorySelectEl.setAttribute("aria-label", "Shortcuts For");
+    const catOptions = [
+      ["all", "All Shortcuts"],
+      ["app-menus", "Application Menus"],
+      ["panel-menus", "Panel Menus"],
+      ["tools", "Tools"],
+      ["navigation", "Navigation"]
+    ];
+    for (let i = 0; i < catOptions.length; i++) {
+      const opt = dom.createElement("option");
+      opt.value = catOptions[i][0];
+      opt.textContent = catOptions[i][1];
+      this.categorySelectEl.appendChild(opt);
+    }
+    this.categorySelectEl.addEventListener("change", () => {
+      this.selectedCategory = this.categorySelectEl.value;
+      this.stopRecording();
+      this.renderKeyboardShortcutsPanel();
+    });
+    catWrap.appendChild(catLabel);
+    catWrap.appendChild(this.categorySelectEl);
+    const presetWrap = dom.createElement("label", "shortcuts-field");
+    const presetLabel = dom.createElement("span", "shortcuts-field-label");
+    presetLabel.textContent = "Set:";
+    this.presetSelectEl = dom.createElement("select", "shortcuts-preset-select");
+    this.presetSelectEl.setAttribute("aria-label", "Shortcut Set");
+    const presetOptions = [
+      ["osphoto", "OSPhoto Defaults"],
+      ["photoshop", "Photoshop Classic"],
+      ["custom", "Custom"]
+    ];
+    for (let i = 0; i < presetOptions.length; i++) {
+      const opt = dom.createElement("option");
+      opt.value = presetOptions[i][0];
+      opt.textContent = presetOptions[i][1];
+      this.presetSelectEl.appendChild(opt);
+    }
+    this.presetSelectEl.addEventListener("change", () => {
+      const val = this.presetSelectEl.value;
+      if (val === "osphoto" || val === "photoshop") {
+        this.stopRecording();
+        this.pendingConflict = null;
+        keybindingManager4.applyPreset(val);
+        this.setStatus(
+          val === "photoshop" ? "Applied Photoshop Classic preset." : "Applied OSPhoto Defaults preset.",
+          false
+        );
+        this.renderKeyboardShortcutsPanel();
+      }
+    });
+    presetWrap.appendChild(presetLabel);
+    presetWrap.appendChild(this.presetSelectEl);
+    this.searchInputEl = dom.createElement("input", "shortcuts-search-input");
+    this.searchInputEl.type = "search";
+    this.searchInputEl.placeholder = "Search commands, tools, or keys...";
+    this.searchInputEl.setAttribute("aria-label", "Search shortcuts");
+    this.searchInputEl.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+    });
+    this.searchInputEl.addEventListener("input", () => {
+      this.searchQuery = this.searchInputEl.value;
+      this.renderKeyboardShortcutsPanel();
+    });
+    rowTop.appendChild(catWrap);
+    rowTop.appendChild(presetWrap);
+    rowTop.appendChild(this.searchInputEl);
+    const importBtn = dom.createElement("button", "fitem bbtn shortcuts-import-btn");
+    importBtn.type = "button";
+    importBtn.textContent = "Import...";
+    importBtn.title = "Import OSPhoto (.json) or Photoshop (.kys) keybindings";
+    this.importFileInputEl = dom.createElement("input");
+    this.importFileInputEl.type = "file";
+    this.importFileInputEl.accept = ".json,.kys,.xml";
+    this.importFileInputEl.style.display = "none";
+    this.importFileInputEl.addEventListener("change", () => {
+      const file = this.importFileInputEl.files && this.importFileInputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = typeof reader.result === "string" ? reader.result : "";
+        this.handleImportText(text, file.name);
+        this.importFileInputEl.value = "";
+      };
+      reader.readAsText(file);
+    });
+    importBtn.addEventListener("click", () => {
+      this.stopRecording();
+      this.importFileInputEl.click();
+    });
+    const exportBtn = dom.createElement("button", "fitem bbtn shortcuts-export-btn");
+    exportBtn.type = "button";
+    exportBtn.textContent = "Export";
+    exportBtn.title = "Export current keybindings as JSON";
+    exportBtn.addEventListener("click", () => {
+      this.stopRecording();
+      this.handleExportJson();
+    });
+    const resetAllBtn = dom.createElement("button", "fitem bbtn shortcuts-reset-all-btn");
+    resetAllBtn.type = "button";
+    resetAllBtn.textContent = "Reset Defaults";
+    resetAllBtn.title = "Restore all shortcuts to OSPhoto Defaults";
+    resetAllBtn.addEventListener("click", () => {
+      this.stopRecording();
+      this.pendingConflict = null;
+      this.openResetConfirmPopup();
+    });
+    this.keyFilterBtnEl = dom.createElement("button", "fitem bbtn shortcuts-key-filter-btn");
+    this.keyFilterBtnEl.type = "button";
+    this.keyFilterBtnEl.textContent = "Find by Key";
+    this.keyFilterBtnEl.title = "Press a keyboard shortcut to filter actions triggered by that key";
+    this.keyFilterBtnEl.setAttribute("aria-pressed", "false");
+    this.keyFilterBtnEl.addEventListener("click", () => {
+      if (this.recordingFilterKey) {
+        this.stopRecording();
+        this.setStatus("", false);
+        this.syncKeyFilterControls();
+        return;
+      }
+      this.startFilterKeyRecording();
+    });
+    this.keyFilterPillEl = dom.createElement("span", "shortcuts-key-filter-pill");
+    this.keyFilterPillEl.style.display = "none";
+    this.statusMsgEl = dom.createElement("span", "shortcuts-status-msg");
+    rowBottom.appendChild(importBtn);
+    rowBottom.appendChild(this.importFileInputEl);
+    rowBottom.appendChild(exportBtn);
+    rowBottom.appendChild(resetAllBtn);
+    rowBottom.appendChild(this.keyFilterBtnEl);
+    rowBottom.appendChild(this.keyFilterPillEl);
+    rowBottom.appendChild(this.statusMsgEl);
+    this.toolbarEl.appendChild(rowTop);
+    this.toolbarEl.appendChild(rowBottom);
+    this.body.appendChild(this.toolbarEl);
+    this.conflictBannerEl = dom.createElement("div", "shortcuts-conflict-banner");
+    this.conflictBannerEl.style.display = "none";
+    this.body.appendChild(this.conflictBannerEl);
     const scrollableElement = this.headerBarEl = dom.createElement("div", "scrollable shortcuts-body");
-    dom.setStyle(scrollableElement, "min-width:700px; max-height:480px; padding:1.5em;");
     this.body.appendChild(scrollableElement);
     const scrollHintEl = dom.createElement("div", "shortcuts-scroll-hint");
     scrollHintEl.textContent = "Scroll for more shortcuts ↕";
     this.body.appendChild(scrollHintEl);
+    this.confirmOverlayEl = dom.createElement("div", "shortcuts-confirm-backdrop");
+    this.confirmOverlayEl.style.display = "none";
+    this.confirmOverlayEl.addEventListener("click", (event) => {
+      if (event.target === this.confirmOverlayEl) {
+        this.closeResetConfirmPopup();
+      }
+    });
+    const confirmCard = dom.createElement("div", "shortcuts-confirm-dialog");
+    confirmCard.setAttribute("role", "alertdialog");
+    confirmCard.setAttribute("aria-modal", "true");
+    confirmCard.setAttribute("aria-label", "Reset Keyboard Shortcuts");
+    const confirmTitle = dom.createElement("div", "shortcuts-confirm-title");
+    confirmTitle.textContent = "Reset Keyboard Shortcuts?";
+    const confirmText = dom.createElement("div", "shortcuts-confirm-text");
+    confirmText.textContent = "Reset all keyboard shortcuts to OSPhoto Defaults? Any custom bindings will be lost.";
+    const confirmActions = dom.createElement("div", "shortcuts-confirm-actions");
+    const confirmCancelBtn = dom.createElement("button", "fitem bbtn shortcuts-confirm-cancel");
+    confirmCancelBtn.type = "button";
+    confirmCancelBtn.textContent = "Cancel";
+    confirmCancelBtn.addEventListener("click", () => {
+      this.closeResetConfirmPopup();
+    });
+    const confirmOkBtn = dom.createElement("button", "fitem bbtn shortcuts-confirm-ok");
+    confirmOkBtn.type = "button";
+    confirmOkBtn.textContent = "Reset Defaults";
+    confirmOkBtn.addEventListener("click", () => {
+      this.closeResetConfirmPopup();
+      this.pendingConflict = null;
+      keybindingManager4.resetAll();
+      this.setStatus("Restored OSPhoto Defaults.", false);
+      this.renderKeyboardShortcutsPanel();
+    });
+    confirmActions.appendChild(confirmCancelBtn);
+    confirmActions.appendChild(confirmOkBtn);
+    confirmCard.appendChild(confirmTitle);
+    confirmCard.appendChild(confirmText);
+    confirmCard.appendChild(confirmActions);
+    this.confirmOverlayEl.appendChild(confirmCard);
+    this.body.appendChild(this.confirmOverlayEl);
     this.renderKeyboardShortcutsPanel();
+  }
+  isModalDialog() {
+    return true;
+  }
+  interceptsDialogKey(_keyCode) {
+    if (this.recordingActionId != null || this.recordingFilterKey || this.confirmResetOpen) return true;
+    if (document.activeElement === this.searchInputEl) return true;
+    return false;
+  }
+  close() {
+    this.stopRecording();
+    this.closeResetConfirmPopup();
+    this.pendingConflict = null;
+    super.close();
+  }
+  aqc() {
+    if (this.confirmResetOpen) {
+      this.closeResetConfirmPopup();
+      return;
+    }
+    if (this.recordingActionId != null || this.recordingFilterKey) {
+      this.stopRecording();
+      this.setStatus("", false);
+      this.renderKeyboardShortcutsPanel();
+      return;
+    }
+    super.aqc();
   }
   updateLabels() {
     DialogBase.prototype.updateLabels.call(this);
-    this.renderKeyboardShortcutsPanel();
+    if (dom.isNodeInDocument(this.rootDomElement)) {
+      this.renderKeyboardShortcutsPanel();
+    }
   }
-  handleStateUpdate(alpha, ignoredInput) {
+  handleStateUpdate(alpha, _ignoredInput) {
     this.appSettings = alpha;
   }
-  updateView(ignoredOptions, ignoredInput, ignoredEvent, ignoredValue) {
-    if (dom.isNodeInDocument(this.rootDomElement)) this.renderKeyboardShortcutsPanel();
+  updateView(_ignoredOptions, _ignoredInput, _ignoredEvent, _ignoredValue) {
+    this.stopRecording();
+    this.closeResetConfirmPopup();
+    this.pendingConflict = null;
+    this.highlightedActionId = null;
+    this.filterCombo = null;
+    if (dom.isNodeInDocument(this.rootDomElement)) {
+      this.renderKeyboardShortcutsPanel();
+    }
+  }
+  openResetConfirmPopup() {
+    this.confirmResetOpen = true;
+    this.confirmOverlayEl.style.display = "flex";
+    const cancelBtn = this.confirmOverlayEl.querySelector("button.shortcuts-confirm-cancel");
+    if (cancelBtn) cancelBtn.focus();
+  }
+  closeResetConfirmPopup() {
+    this.confirmResetOpen = false;
+    this.confirmOverlayEl.style.display = "none";
+  }
+  setStatus(message2, isError) {
+    this.statusMessage = message2;
+    this.statusIsError = isError;
+    this.statusMsgEl.textContent = message2;
+    this.statusMsgEl.className = isError ? "shortcuts-status-msg shortcuts-status-error" : "shortcuts-status-msg";
+  }
+  handleImportText(text, fileName) {
+    const trimmed = text.trim();
+    const isKys = fileName.toLowerCase().endsWith(".kys") || fileName.toLowerCase().endsWith(".xml") || trimmed.startsWith("<?xml") || trimmed.indexOf("<photoshop-keyboard-shortcuts") !== -1;
+    const result = isKys ? keybindingManager4.importPhotoshopKys(trimmed) : keybindingManager4.importJson(trimmed);
+    if (!result.ok) {
+      this.setStatus(result.error || "Import failed.", true);
+    } else {
+      const label = isKys ? "Photoshop .kys" : "JSON";
+      this.setStatus(
+        "Imported " + result.importedCount + " bindings from " + label + ".",
+        false
+      );
+      this.pendingConflict = null;
+      this.renderKeyboardShortcutsPanel();
+    }
+  }
+  handleExportJson() {
+    const json = keybindingManager4.exportJson();
+    try {
+      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = dom.createElement("a");
+      anchor.href = url;
+      anchor.download = "osphoto-keybindings.json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      this.setStatus("Exported osphoto-keybindings.json.", false);
+    } catch {
+      this.setStatus("Export failed.", true);
+    }
+  }
+  startRecording(actionId, mode) {
+    this.stopRecording();
+    this.closeResetConfirmPopup();
+    this.pendingConflict = null;
+    this.recordingActionId = actionId;
+    this.recordingMode = mode;
+    keybindingManager4.setRecordingActive(true);
+    window.addEventListener("keydown", this.boundRecordKeyDown, true);
+    this.renderKeyboardShortcutsPanel();
+  }
+  startFilterKeyRecording() {
+    this.stopRecording();
+    this.closeResetConfirmPopup();
+    this.pendingConflict = null;
+    this.recordingFilterKey = true;
+    keybindingManager4.setRecordingActive(true);
+    window.addEventListener("keydown", this.boundRecordKeyDown, true);
+    this.setStatus("Press any shortcut to filter (Esc to cancel)...", false);
+    this.syncKeyFilterControls();
+  }
+  clearFilterCombo() {
+    this.filterCombo = null;
+    this.setStatus("Cleared key filter.", false);
+    this.renderKeyboardShortcutsPanel();
+  }
+  stopRecording() {
+    if (this.recordingActionId != null || this.recordingFilterKey) {
+      window.removeEventListener("keydown", this.boundRecordKeyDown, true);
+      this.recordingActionId = null;
+      this.recordingFilterKey = false;
+    }
+    keybindingManager4.setRecordingActive(false);
+  }
+  syncKeyFilterControls() {
+    if (this.recordingFilterKey) {
+      this.keyFilterBtnEl.className = "fitem bbtn shortcuts-key-filter-btn shortcuts-key-filter-listening";
+      this.keyFilterBtnEl.textContent = "Press keys... (Esc)";
+      this.keyFilterBtnEl.setAttribute("aria-pressed", "true");
+    } else if (this.filterCombo != null) {
+      this.keyFilterBtnEl.className = "fitem bbtn shortcuts-key-filter-btn shortcuts-key-filter-active";
+      this.keyFilterBtnEl.textContent = "Find by Key";
+      this.keyFilterBtnEl.setAttribute("aria-pressed", "true");
+    } else {
+      this.keyFilterBtnEl.className = "fitem bbtn shortcuts-key-filter-btn";
+      this.keyFilterBtnEl.textContent = "Find by Key";
+      this.keyFilterBtnEl.setAttribute("aria-pressed", "false");
+    }
+    dom.clearChildNodes(this.keyFilterPillEl);
+    if (this.filterCombo != null) {
+      this.keyFilterPillEl.style.display = "inline-flex";
+      const lbl = dom.createElement("span", "shortcuts-key-filter-label");
+      lbl.textContent = "Key:";
+      const kbd = dom.createElement("kbd", "shortcuts-kbd");
+      kbd.textContent = formatComboForDisplay(this.filterCombo);
+      const clearBtn = dom.createElement("button", "shortcuts-chip-remove shortcuts-key-filter-clear");
+      clearBtn.type = "button";
+      clearBtn.textContent = "×";
+      clearBtn.title = "Clear key filter";
+      clearBtn.setAttribute("aria-label", "Clear key filter");
+      clearBtn.addEventListener("click", () => {
+        this.clearFilterCombo();
+      });
+      this.keyFilterPillEl.appendChild(lbl);
+      this.keyFilterPillEl.appendChild(kbd);
+      this.keyFilterPillEl.appendChild(clearBtn);
+    } else {
+      this.keyFilterPillEl.style.display = "none";
+    }
+  }
+  actionMatchesFilterCombo(action, filterCombo) {
+    if (action.readonlyDisplay) {
+      const stripped = action.readonlyDisplay.replace(/^Hold\s+/i, "").trim();
+      const norm = normalizeShortcutCombo(stripped);
+      return norm != null && norm === filterCombo;
+    }
+    const bindings = keybindingManager4.getBindings(action.id);
+    if (bindings.includes(filterCombo)) return true;
+    const parsed = parseShortcutCombo(filterCombo);
+    if (parsed && !parsed.ctrl && !parsed.alt && parsed.shift && action.category === "tools" && action.toolId != null && bindings.includes(parsed.key)) {
+      return true;
+    }
+    return false;
+  }
+  bindingMatchesFilterCombo(action, bindingCombo) {
+    if (this.filterCombo == null) return false;
+    if (bindingCombo === this.filterCombo) return true;
+    const parsed = parseShortcutCombo(this.filterCombo);
+    return Boolean(
+      parsed && !parsed.ctrl && !parsed.alt && parsed.shift && action.category === "tools" && action.toolId != null && bindingCombo === parsed.key
+    );
+  }
+  handleRecordKeyDown(event) {
+    if (this.recordingActionId == null && !this.recordingFilterKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const isFilterMode = this.recordingFilterKey;
+    const actionId = this.recordingActionId;
+    const mode = this.recordingMode;
+    const normCode = KeyboardState14.normalizeEventCode(event);
+    const ctrl = KeyboardState14.isMacPlatform() ? Boolean(event.metaKey) : Boolean(event.ctrlKey);
+    const alt = Boolean(event.altKey);
+    const shift = Boolean(event.shiftKey);
+    if (normCode === "Escape" && !ctrl && !alt && !shift) {
+      this.stopRecording();
+      if (isFilterMode) {
+        this.setStatus("", false);
+        this.syncKeyFilterControls();
+      } else {
+        this.renderKeyboardShortcutsPanel();
+      }
+      return;
+    }
+    const combo = comboFromKeyEvent(normCode, ctrl, alt, shift);
+    if (!combo) return;
+    this.stopRecording();
+    if (isFilterMode) {
+      this.filterCombo = combo;
+      const displayCombo = formatComboForDisplay(combo);
+      let inSelectedCount = 0;
+      let allCount = 0;
+      for (let s = 0; s < CATEGORY_SECTIONS.length; s++) {
+        const sec = CATEGORY_SECTIONS[s];
+        const actions = keybindingManager4.getActionsByCategory(sec.id);
+        for (let i = 0; i < actions.length; i++) {
+          if (this.actionMatchesFilterCombo(actions[i], combo)) {
+            allCount++;
+            if (this.selectedCategory === "all" || this.selectedCategory === sec.id) {
+              inSelectedCount++;
+            }
+          }
+        }
+      }
+      let switchedCategory = false;
+      if (this.selectedCategory !== "all" && inSelectedCount === 0 && allCount > 0) {
+        this.selectedCategory = "all";
+        this.categorySelectEl.value = "all";
+        inSelectedCount = allCount;
+        switchedCategory = true;
+      }
+      const matchWord = inSelectedCount === 1 ? "match" : "matches";
+      if (inSelectedCount === 0) {
+        this.setStatus("No shortcuts bound to " + displayCombo + ".", false);
+      } else if (switchedCategory) {
+        this.setStatus(
+          "Filtering by " + displayCombo + " (" + inSelectedCount + " " + matchWord + ", switched to All Shortcuts).",
+          false
+        );
+      } else {
+        this.setStatus(
+          "Filtering by " + displayCombo + " (" + inSelectedCount + " " + matchWord + ").",
+          false
+        );
+      }
+      this.renderKeyboardShortcutsPanel();
+      this.headerBarEl.scrollTop = 0;
+      return;
+    }
+    if (actionId == null) return;
+    const conflicts = keybindingManager4.findConflicts(combo, actionId);
+    if (conflicts.length > 0) {
+      this.pendingConflict = { actionId, mode, combo, conflicts };
+      this.renderKeyboardShortcutsPanel();
+      return;
+    }
+    this.applyRecordedBinding(actionId, mode, combo, false);
+  }
+  applyRecordedBinding(actionId, mode, combo, resolveConflicts) {
+    if (mode === "add") {
+      keybindingManager4.addBinding(actionId, combo, { resolveConflicts });
+    } else {
+      keybindingManager4.setBindings(actionId, [combo], { resolveConflicts });
+    }
+    this.pendingConflict = null;
+    const def = keybindingManager4.getAction(actionId);
+    const displayCombo = formatComboForDisplay(combo);
+    const reservedWarn = getBrowserReservedWarning(combo);
+    const suffix = reservedWarn ? " (Note: " + reservedWarn + ")" : "";
+    this.setStatus(
+      "Assigned " + displayCombo + " to " + (def ? def.label : actionId) + "." + suffix,
+      false
+    );
+    this.renderKeyboardShortcutsPanel();
+  }
+  syncPresetDropdown() {
+    const isModified = keybindingManager4.isModifiedFromPreset();
+    const preset = keybindingManager4.getPreset();
+    const customOpt = this.presetSelectEl.querySelector('option[value="custom"]');
+    if (customOpt) {
+      customOpt.hidden = !isModified;
+      customOpt.disabled = !isModified;
+    }
+    this.presetSelectEl.value = isModified ? "custom" : preset;
+  }
+  renderConflictBanner() {
+    dom.clearChildNodes(this.conflictBannerEl);
+    if (!this.pendingConflict) {
+      this.conflictBannerEl.style.display = "none";
+      return;
+    }
+    const { actionId, mode, combo, conflicts } = this.pendingConflict;
+    const targetDef = keybindingManager4.getAction(actionId);
+    const displayCombo = formatComboForDisplay(combo);
+    const allToolShares = conflicts.every((c) => c.isToolGroupShare);
+    const conflictNames = conflicts.map((c) => c.label + " (" + c.group + ")").join(", ");
+    this.conflictBannerEl.style.display = "flex";
+    const textEl = dom.createElement("div", "shortcuts-conflict-text");
+    textEl.textContent = allToolShares ? displayCombo + " is shared in this tool group with " + conflictNames + ". Keep both (Shift cycles) or reassign exclusively to " + (targetDef ? targetDef.label : actionId) + "?" : displayCombo + " is already assigned to " + conflictNames + ". Reassign to " + (targetDef ? targetDef.label : actionId) + "?";
+    const btnsEl = dom.createElement("div", "shortcuts-conflict-actions");
+    const reassignBtn = dom.createElement("button", "fitem bbtn shortcuts-conflict-reassign");
+    reassignBtn.type = "button";
+    reassignBtn.textContent = "Reassign";
+    reassignBtn.addEventListener("click", () => {
+      this.applyRecordedBinding(actionId, mode, combo, true);
+    });
+    const keepBtn = dom.createElement("button", "fitem bbtn shortcuts-conflict-keep");
+    keepBtn.type = "button";
+    keepBtn.textContent = "Keep Both";
+    keepBtn.addEventListener("click", () => {
+      this.applyRecordedBinding(actionId, mode, combo, false);
+    });
+    const gotoBtn = dom.createElement("button", "fitem bbtn shortcuts-conflict-goto");
+    gotoBtn.type = "button";
+    gotoBtn.textContent = "Go to Conflict";
+    gotoBtn.addEventListener("click", () => {
+      const firstConflictId = conflicts[0].actionId;
+      this.pendingConflict = null;
+      this.selectedCategory = "all";
+      this.categorySelectEl.value = "all";
+      this.searchQuery = "";
+      this.searchInputEl.value = "";
+      this.filterCombo = null;
+      this.highlightedActionId = firstConflictId;
+      this.renderKeyboardShortcutsPanel();
+      const row = this.headerBarEl.querySelector('[data-action-id="' + firstConflictId.replace(/"/g, '\\"') + '"]');
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "center" });
+      }
+    });
+    const cancelBtn = dom.createElement("button", "fitem bbtn shortcuts-conflict-cancel");
+    cancelBtn.type = "button";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.addEventListener("click", () => {
+      this.pendingConflict = null;
+      this.renderKeyboardShortcutsPanel();
+    });
+    btnsEl.appendChild(reassignBtn);
+    btnsEl.appendChild(keepBtn);
+    btnsEl.appendChild(gotoBtn);
+    btnsEl.appendChild(cancelBtn);
+    this.conflictBannerEl.appendChild(textEl);
+    this.conflictBannerEl.appendChild(btnsEl);
   }
   renderKeyboardShortcutsPanel() {
-    const alpha = '<div style="line-height:1.4em; column-count:3; column-gap:3em; column-rule-width:1px;" class="">';
-    let menuHtml2 = "";
-    const menuTextDefs = KeyboardState15;
-    const iconOrStyleRef = menuTextDefs.CTRL;
-    const secondaryRef = menuTextDefs.SHIFT;
-    const tertiaryRef = menuTextDefs.ALT;
-    menuHtml2 += '<h2 style="margin-top:0;">Main Menu</h2>';
-    menuHtml2 += alpha;
-    menuHtml2 += this.formatShortcutEntriesHtml([
-      [0, 0],
-      "---",
-      [1, 0],
-      [iconOrStyleRef, menuTextDefs.Sz],
-      [1, 2],
-      [iconOrStyleRef, menuTextDefs.ub],
-      [1, 3],
-      [secondaryRef, iconOrStyleRef, menuTextDefs.ub],
-      [1, 8],
-      [tertiaryRef, secondaryRef, iconOrStyleRef, menuTextDefs.ub],
-      [0, 1],
-      "---",
-      [2, 0],
-      [secondaryRef, iconOrStyleRef, menuTextDefs.zZ],
-      [2, 1],
-      [iconOrStyleRef, menuTextDefs.zZ],
-      [5, 0],
-      [iconOrStyleRef, menuTextDefs.wH],
-      [5, 1],
-      [iconOrStyleRef, menuTextDefs.ia],
-      [5, 2],
-      [iconOrStyleRef, menuTextDefs.Qf],
-      [2, 2],
-      "Delete",
-      [2, 3],
-      [tertiaryRef, menuTextDefs.BACKSPACE],
-      [10, 16],
-      [tertiaryRef, iconOrStyleRef, menuTextDefs.e1],
-      [12, 79],
-      [iconOrStyleRef, menuTextDefs.oT],
-      [3],
-      "---",
-      [4, 1],
-      [iconOrStyleRef, menuTextDefs.yn],
-      [4, 2],
-      [iconOrStyleRef, menuTextDefs.nV],
-      [4, 5],
-      [iconOrStyleRef, menuTextDefs.U7],
-      [4, 11],
-      [iconOrStyleRef, menuTextDefs.xs],
-      [0, 3],
-      "---",
-      [6, 13],
-      [secondaryRef, iconOrStyleRef, menuTextDefs._u],
-      [6, 49, 0],
-      [iconOrStyleRef, menuTextDefs.Rd],
-      [6, 6, 0],
-      [tertiaryRef, iconOrStyleRef, menuTextDefs.ib],
-      [6, 9],
-      [iconOrStyleRef, menuTextDefs.ib],
-      [6, 10],
-      [iconOrStyleRef, menuTextDefs.E],
-      [0, 5],
-      "---",
-      [7, 0],
-      [iconOrStyleRef, menuTextDefs.m],
-      [7, 1],
-      [iconOrStyleRef, menuTextDefs.HN],
-      [7, 2],
-      [secondaryRef, iconOrStyleRef, menuTextDefs.xs],
-      [0, 7],
-      "---",
-      [8, 0],
-      [iconOrStyleRef, menuTextDefs.$s],
-      [8, 1],
-      [iconOrStyleRef, menuTextDefs.RK],
-      [8, 3],
-      [iconOrStyleRef, menuTextDefs.J_],
-      [8, 2],
-      [iconOrStyleRef, menuTextDefs.XB],
-      [8, 4],
-      [iconOrStyleRef, menuTextDefs.o$],
-      [11, 13],
-      "?"
-    ]);
-    menuHtml2 += "</div>";
-    menuHtml2 += '<h2 style="margin-top:1.5em;">Navigation</h2>';
-    menuHtml2 += alpha;
-    menuHtml2 += this.formatShortcutEntriesHtml(["Vertical scroll", "Wheel", "Horizontal scroll", [iconOrStyleRef, "Wheel"], "Zooming", [tertiaryRef, "Wheel"]]);
-    menuHtml2 += "</div>";
-    menuHtml2 += '<h2 style="margin-top:1.5em;">Quick tools (press to enable, release to disable)</h2>';
-    menuHtml2 += alpha;
-    menuHtml2 += this.formatShortcutEntriesHtml([
-      [10, 11],
-      [iconOrStyleRef],
-      [10, 7],
-      "Space",
-      [10, 17],
-      [iconOrStyleRef, menuTextDefs.SPACE]
-    ]);
-    menuHtml2 += "</div>";
-    menuHtml2 += '<h2 style="margin-top:1.5em;">Tools</h2>';
-    menuHtml2 += alpha;
-    let concat = [];
-    const brushContext = this.appSettings;
-    if (brushContext == null) return;
-    const keys = brushContext.X;
-    for (let item = 0; item < keys.n6.length; item++) {
-      const brushMeta = keys.n6[item];
-      const index6 = keys.keys[item];
-      for (let keyGroup = 0; keyGroup < brushMeta.length; keyGroup++) concat.push(brushMeta[keyGroup].U.name, index6 ? index6.VM : null);
-    }
-    concat = concat.concat([
-      [24, 16],
-      "---",
-      [22, 7, 1],
-      "D",
-      [22, 7, 0],
-      "X",
-      [6, 6, 1],
-      "Q",
-      "Decrease Brush Size",
-      "[",
-      "Increase Brush Size",
-      "]",
-      "Decrease Hardness",
-      "{",
-      "Increase Hardness",
-      "}",
-      [12, 86],
-      [iconOrStyleRef, menuTextDefs.dx]
-    ]);
-    menuHtml2 += this.formatShortcutEntriesHtml(concat);
-    menuHtml2 += "</div>";
-    this.headerBarEl.innerHTML = menuHtml2;
-  }
-  formatShortcutEntriesHtml(entries2) {
-    let result = "";
-    let isFirstSection = true;
-    for (let xPosition = 0; xPosition < entries2.length; xPosition += 2) {
-      const record = entries2[xPosition];
-      const item = KeyboardState15.formatShortcut(entries2[xPosition + 1]);
-      if (item == null) {
-        isFirstSection = false;
-        continue;
+    this.syncPresetDropdown();
+    this.syncKeyFilterControls();
+    this.renderConflictBanner();
+    const prevScrollTop = this.headerBarEl.scrollTop;
+    dom.clearChildNodes(this.headerBarEl);
+    const query = this.searchQuery.trim().toLowerCase();
+    const queryTokens = query ? query.split(/\s+/) : [];
+    const activeFilterCombo = this.filterCombo;
+    const hasFilter = queryTokens.length > 0 || activeFilterCombo != null;
+    const sectionsToRender = this.selectedCategory === "all" ? CATEGORY_SECTIONS : CATEGORY_SECTIONS.filter((sec) => sec.id === this.selectedCategory);
+    let totalRendered = 0;
+    for (let s = 0; s < sectionsToRender.length; s++) {
+      const section = sectionsToRender[s];
+      const sectionActions = keybindingManager4.getActionsByCategory(section.id);
+      const filtered = sectionActions.filter((action) => {
+        if (activeFilterCombo != null && !this.actionMatchesFilterCombo(action, activeFilterCombo)) {
+          return false;
+        }
+        if (queryTokens.length === 0) return true;
+        const bindingsText = action.readonlyDisplay ? action.readonlyDisplay : keybindingManager4.getBindings(action.id).map((b) => formatComboForDisplay(b) + " " + b).join(" ");
+        const haystack = (action.label + " " + action.group + " " + (action.menuPath ? action.menuPath.join(" ") : "") + " " + bindingsText).toLowerCase();
+        for (let t = 0; t < queryTokens.length; t++) {
+          if (haystack.indexOf(queryTokens[t]) === -1) return false;
+        }
+        return true;
+      });
+      if (hasFilter && filtered.length === 0) continue;
+      const heading = dom.createElement("h2", "shortcuts-section-heading");
+      heading.textContent = section.heading;
+      this.headerBarEl.appendChild(heading);
+      const groups = /* @__PURE__ */ new Map();
+      for (let i = 0; i < filtered.length; i++) {
+        const act = filtered[i];
+        const bucket = groups.get(act.group);
+        if (bucket) bucket.push(act);
+        else groups.set(act.group, [act]);
       }
-      const kind = dom.escapeHtml(localizationTable22.get(record));
-      if (item == "---") {
-        if (!isFirstSection) result += "<br/>";
-        result += '<div style="font-weight:bold; border-bottom: 1px solid;">' + kind + "</div>";
-      } else result += "<div>" + kind + ' <span style="float:right; font-weight:bold;">' + item + "</span> </div>";
-      isFirstSection = false;
+      for (const [groupName, groupActions] of groups.entries()) {
+        const groupHeader = dom.createElement("div", "shortcuts-group-header");
+        groupHeader.textContent = groupName;
+        this.headerBarEl.appendChild(groupHeader);
+        const listEl = dom.createElement("div", "shortcuts-group-list");
+        for (let i = 0; i < groupActions.length; i++) {
+          listEl.appendChild(this.buildShortcutRow(groupActions[i]));
+          totalRendered++;
+        }
+        this.headerBarEl.appendChild(listEl);
+      }
     }
-    return result;
+    if (totalRendered === 0) {
+      const emptyEl = dom.createElement("div", "shortcuts-empty");
+      if (activeFilterCombo != null && queryTokens.length > 0) {
+        emptyEl.textContent = 'No shortcuts match "' + this.searchQuery + '" with key ' + formatComboForDisplay(activeFilterCombo) + ".";
+      } else if (activeFilterCombo != null) {
+        emptyEl.textContent = "No shortcuts are bound to " + formatComboForDisplay(activeFilterCombo) + ".";
+      } else {
+        emptyEl.textContent = 'No shortcuts match "' + this.searchQuery + '".';
+      }
+      if (activeFilterCombo != null) {
+        const clearEmptyBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-empty-clear-key");
+        clearEmptyBtn.type = "button";
+        clearEmptyBtn.textContent = "Clear Key Filter";
+        clearEmptyBtn.addEventListener("click", () => {
+          this.clearFilterCombo();
+        });
+        const btnWrap = dom.createElement("div", "shortcuts-empty-actions");
+        btnWrap.appendChild(clearEmptyBtn);
+        emptyEl.appendChild(btnWrap);
+      }
+      this.headerBarEl.appendChild(emptyEl);
+    }
+    this.headerBarEl.scrollTop = prevScrollTop;
+  }
+  buildShortcutRow(action) {
+    const isRecording = this.recordingActionId === action.id;
+    const isCustomized = !action.readonlyDisplay && keybindingManager4.isActionCustomized(action.id);
+    const isHighlighted = this.highlightedActionId === action.id;
+    const bindings = action.readonlyDisplay ? [] : keybindingManager4.getBindings(action.id);
+    let rowClass = "shortcuts-row";
+    if (isRecording) rowClass += " shortcuts-row-recording";
+    if (isCustomized) rowClass += " shortcuts-row-modified";
+    if (isHighlighted) rowClass += " shortcuts-row-highlight";
+    const row = dom.createElement("div", rowClass);
+    row.setAttribute("data-action-id", action.id);
+    const left = dom.createElement("div", "shortcuts-action-cell");
+    const labelSpan = dom.createElement("span", "shortcuts-action-label");
+    labelSpan.textContent = action.label;
+    left.appendChild(labelSpan);
+    if (isCustomized) {
+      const modBadge = dom.createElement("span", "shortcuts-modified-badge");
+      modBadge.textContent = "Modified";
+      left.appendChild(modBadge);
+    }
+    if (!action.readonlyDisplay && bindings.length > 0) {
+      const reservedReasons = bindings.map((combo) => getBrowserReservedWarning(combo)).filter((r) => r != null);
+      if (reservedReasons.length > 0) {
+        const badge = dom.createElement("span", "shortcuts-browser-badge");
+        badge.textContent = "Browser";
+        badge.title = reservedReasons.join("; ");
+        left.appendChild(badge);
+      }
+    }
+    const right = dom.createElement("div", "shortcuts-bindings-cell");
+    if (action.readonlyDisplay) {
+      const readonlyMatched = this.filterCombo != null && this.actionMatchesFilterCombo(action, this.filterCombo);
+      const kbd = dom.createElement(
+        "kbd",
+        readonlyMatched ? "shortcuts-kbd shortcuts-kbd-readonly shortcuts-chip-match" : "shortcuts-kbd shortcuts-kbd-readonly"
+      );
+      kbd.textContent = action.readonlyDisplay;
+      right.appendChild(kbd);
+    } else if (isRecording) {
+      const recWrap = dom.createElement("span", "shortcuts-recorder");
+      const recPrompt = dom.createElement("span", "shortcuts-recorder-prompt");
+      recPrompt.textContent = "Press keys... (Esc to cancel)";
+      const cancelBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-btn-cancel-rec");
+      cancelBtn.type = "button";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => {
+        this.stopRecording();
+        this.renderKeyboardShortcutsPanel();
+      });
+      recWrap.appendChild(recPrompt);
+      recWrap.appendChild(cancelBtn);
+      right.appendChild(recWrap);
+    } else {
+      const chipsWrap = dom.createElement("span", "shortcuts-chips");
+      if (bindings.length === 0) {
+        const unboundSpan = dom.createElement("span", "shortcuts-unbound");
+        unboundSpan.textContent = "Unbound";
+        chipsWrap.appendChild(unboundSpan);
+      } else {
+        for (let b = 0; b < bindings.length; b++) {
+          const combo = bindings[b];
+          const isMatched = this.bindingMatchesFilterCombo(action, combo);
+          const chip = dom.createElement("span", isMatched ? "shortcuts-chip shortcuts-chip-match" : "shortcuts-chip");
+          const kbd = dom.createElement("kbd", "shortcuts-kbd");
+          kbd.textContent = formatComboForDisplay(combo);
+          const removeBtn = dom.createElement("button", "shortcuts-chip-remove");
+          removeBtn.type = "button";
+          removeBtn.textContent = "×";
+          removeBtn.title = "Remove " + formatComboForDisplay(combo);
+          removeBtn.setAttribute("aria-label", "Remove " + formatComboForDisplay(combo));
+          removeBtn.addEventListener("click", () => {
+            keybindingManager4.removeBinding(action.id, combo);
+            this.setStatus("Removed " + formatComboForDisplay(combo) + " from " + action.label + ".", false);
+            this.renderKeyboardShortcutsPanel();
+          });
+          chip.appendChild(kbd);
+          chip.appendChild(removeBtn);
+          chipsWrap.appendChild(chip);
+        }
+      }
+      right.appendChild(chipsWrap);
+      const rebindBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-btn-rebind");
+      rebindBtn.type = "button";
+      rebindBtn.textContent = bindings.length === 0 ? "Set" : "Rebind";
+      rebindBtn.title = bindings.length === 0 ? "Assign a shortcut" : "Replace primary shortcut";
+      rebindBtn.addEventListener("click", () => {
+        this.startRecording(action.id, "replace");
+      });
+      right.appendChild(rebindBtn);
+      if (bindings.length > 0) {
+        const addBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-btn-add");
+        addBtn.type = "button";
+        addBtn.textContent = "+";
+        addBtn.title = "Add alternate shortcut";
+        addBtn.setAttribute("aria-label", "Add alternate shortcut for " + action.label);
+        addBtn.addEventListener("click", () => {
+          this.startRecording(action.id, "add");
+        });
+        right.appendChild(addBtn);
+        const clearBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-btn-clear");
+        clearBtn.type = "button";
+        clearBtn.textContent = "Clear";
+        clearBtn.title = "Clear all shortcuts for " + action.label;
+        clearBtn.addEventListener("click", () => {
+          keybindingManager4.clearBindings(action.id);
+          this.setStatus("Cleared shortcut for " + action.label + ".", false);
+          this.renderKeyboardShortcutsPanel();
+        });
+        right.appendChild(clearBtn);
+      }
+      if (isCustomized) {
+        const resetBtn = dom.createElement("button", "shortcuts-row-btn shortcuts-btn-reset");
+        resetBtn.type = "button";
+        resetBtn.textContent = "↺";
+        resetBtn.title = "Reset " + action.label + " to default";
+        resetBtn.setAttribute("aria-label", "Reset " + action.label + " to default");
+        resetBtn.addEventListener("click", () => {
+          keybindingManager4.resetAction(action.id);
+          this.setStatus("Reset " + action.label + " to default.", false);
+          this.renderKeyboardShortcutsPanel();
+        });
+        right.appendChild(resetBtn);
+      }
+    }
+    row.appendChild(left);
+    row.appendChild(right);
+    return row;
   }
 };
 var layoutData = class extends DialogBase {
@@ -31277,7 +32381,7 @@ var layoutData = class extends DialogBase {
     if (this.isArtboardOptionsMode) {
       layoutData2.UD = this.panelChildItems.Nm.getValue();
       layoutData2.zA = [left, top, left + origin[2], top + origin[3]];
-      toolInstance2.U = TransformTool20.QW;
+      toolInstance2.U = TransformTool21.QW;
       toolInstance2.data = {
         S: "rpl",
         n: layoutData2
@@ -31295,7 +32399,7 @@ var layoutData = class extends DialogBase {
       bounds.Top.v = top;
       bounds.Rght.v = left + origin[2];
       bounds.Btom.v = top + origin[3];
-      toolInstance2.U = TransformTool20.sliceToolId;
+      toolInstance2.U = TransformTool21.sliceToolId;
       toolInstance2.data = layoutData2;
     }
     toolInstance2.bypassModalLock = true;
@@ -31374,7 +32478,7 @@ var brushIndex = class extends DialogBase {
     if (!this.boundDocument.requireSingleEditableLayer()) return;
     const fillAction = new AppEvent(AppMessages.E.FB, true);
     const brushIndex2 = this.fillTypeSelector.getValue();
-    fillAction.data = TransformTool20.BrushToolBase.createFillAction(this.fillContentModeKeys[brushIndex2], blendModeHelper5.Mn[this.blendModeSelect.getValue()], this.opacitySlider.getValue() / 100, this.brushPreviewContext.getValue(), this.preserveTransparencyCheckbox.getValue(), this.brushConfigSeed.getValue());
+    fillAction.data = TransformTool21.BrushToolBase.createFillAction(this.fillContentModeKeys[brushIndex2], blendModeHelper5.Mn[this.blendModeSelect.getValue()], this.opacitySlider.getValue() / 100, this.brushPreviewContext.getValue(), this.preserveTransparencyCheckbox.getValue(), this.brushConfigSeed.getValue());
     this.close();
     this.dispatchEvent(fillAction);
   }
@@ -31382,7 +32486,7 @@ var brushIndex = class extends DialogBase {
     this.boundDocument = B;
   }
   handleStateUpdate(target, selector) {
-    if (selector == toolIdentifiers17.uW || selector == toolIdentifiers17.Tv) {
+    if (selector == toolIdentifiers18.uW || selector == toolIdentifiers18.Tv) {
       this.brushConfigSeed.setPresetEntries(target.tt);
       this.brushConfigSeed.setValue({
         classID: "Ptrn",
@@ -31508,7 +32612,7 @@ var warpFormEl = class extends DialogBase {
   }
   dispatchDialogCommand(createOrEditToolData) {
     const createOrEditTool = new AppEvent(AppMessages.E.B, true);
-    createOrEditTool.U = TransformTool20.typeCreateOrEditToolId;
+    createOrEditTool.U = TransformTool21.typeCreateOrEditToolId;
     createOrEditTool.data = createOrEditToolData;
     createOrEditTool.bypassModalLock = true;
     this.dispatchEvent(createOrEditTool);
@@ -31564,7 +32668,7 @@ var CropTrimmingAction = class extends DialogBase {
     const selectedIndex = this.cornerAnchorMode.getValue().indexOf(true);
     const trimValue = this.trimSidesGroup.getValue();
     const trimAction = new AppEvent(AppMessages.E.FB, true);
-    trimAction.data = TransformTool20.CropTransformToolBase.buildTrimAction(selectedIndex, trimValue);
+    trimAction.data = TransformTool21.CropTransformToolBase.buildTrimAction(selectedIndex, trimValue);
     this.close();
     this.dispatchEvent(trimAction);
   }
@@ -31615,7 +32719,7 @@ var toolRoot = class _toolRoot extends DialogBase {
     record.appendActionControl(this.triggerBoundsFieldState.rootDomElement);
   }
   getDialogPosition() {
-    return new Point18(0, 0);
+    return new Point19(0, 0);
   }
   resizeLayout(argumentValue, paramValue) {
     this.cameraRawFilterPanel.resizeLayout(argumentValue, paramValue);
@@ -31630,7 +32734,7 @@ var toolRoot = class _toolRoot extends DialogBase {
   exportAsJpeg(ignoredInput) {
     const encodedImageSource = this.cameraRawFilterPanel.renderFullResolutionOutput(0, 8);
     const codecOptions = encodedImageSource[1];
-    const encodedJpeg = encodeOptions9.getCodec("JPG").encode([
+    const encodedJpeg = encodeOptions10.getCodec("JPG").encode([
       [encodedImageSource[0].buffer]
     ], codecOptions.width, codecOptions.height, [85]);
     const outputFile = new AppEvent(AppMessages.E.b, true);
@@ -31655,8 +32759,8 @@ var toolRoot = class _toolRoot extends DialogBase {
       layerSliceMetadata: depthFormat,
       depth
     };
-    const renderBundle = encodeOptions9.resolveCodecPrefix(this.cropTransformToolBaseFieldState, [sourceChannelIndex]);
-    if (byteOffset != 0) renderBundle.setIccColorProfile(encodeOptions9.bindb.get(EditorDocument5.j8[byteOffset]));
+    const renderBundle = encodeOptions10.resolveCodecPrefix(this.cropTransformToolBaseFieldState, [sourceChannelIndex]);
+    if (byteOffset != 0) renderBundle.setIccColorProfile(encodeOptions10.bindb.get(EditorDocument5.j8[byteOffset]));
     const dataPacket = new AppEvent(AppMessages.E.b, true);
     dataPacket.data = {
       S: AppMessages.m.cY,
@@ -31702,13 +32806,13 @@ var toolRoot = class _toolRoot extends DialogBase {
           for (let widthBlockIndex = 0; widthBlockIndex < bytePerTileRow; widthBlockIndex++) {
             const chunkIndex = heightBlockIndex * bytePerTileRow + widthBlockIndex;
             computedSliceState = sourceState.aHQ.slice(tileOffsetStart[chunkIndex], tileOffsetStart[chunkIndex] + tileSizePerRow[chunkIndex]);
-            renderResult = await encodeOptions9.S1.decodeCodecFrameAsync(computedSliceState, null, null, null, this);
+            renderResult = await encodeOptions10.S1.decodeCodecFrameAsync(computedSliceState, null, null, null, this);
             uint16PixelBuffer = new Uint16Array(renderResult[0].data);
             _toolRoot.packDecodedTileRgb(uint16PixelBuffer, widthBlockIndex * tileIndexOffset, heightBlockIndex * tileColumnStride, tileIndexOffset, tileColumnStride, outputByteBuffer, frameData.width, frameData.height, tileRowStride);
           }
       } else {
         computedSliceState = sourceState.aHQ.slice(tileOffsetStart[0], tileOffsetStart[0] + tileSizePerRow[0]);
-        renderResult = await encodeOptions9.S1.decodeCodecFrameAsync(computedSliceState, null, null, null, this);
+        renderResult = await encodeOptions10.S1.decodeCodecFrameAsync(computedSliceState, null, null, null, this);
         uint16PixelBuffer = new Uint16Array(renderResult[0].data);
         _toolRoot.packDecodedTileRgb(uint16PixelBuffer, 0, 0, frameData.width, frameData.height, outputByteBuffer, frameData.width, frameData.height, tileRowStride);
       }
@@ -31731,11 +32835,11 @@ var toolRoot = class _toolRoot extends DialogBase {
 
 // src/ui/dialog-brush-and-vectorize.ts
 import { productVariant as productVariant13 } from "./core.js";
-import { KeyboardState as KeyboardState16 } from "./core.js";
+import { KeyboardState as KeyboardState15 } from "./core.js";
 import { Rect as Rect17 } from "./core.js";
-import { localizationTable as localizationTable23 } from "./core.js";
+import { localizationTable as localizationTable22 } from "./core.js";
 import { Matrix2D as Matrix2D8 } from "./core.js";
-import { Point as Point19 } from "./core.js";
+import { Point as Point20 } from "./core.js";
 import { brushPresetFactory as brushPresetFactory4 } from "./engine.js";
 import { BrushStrokeEngine as BrushStrokeEngine3 } from "./engine.js";
 import { layerStructureTypes as layerStructureTypes2 } from "./engine.js";
@@ -31743,10 +32847,10 @@ import { Layer as Layer11 } from "./engine.js";
 import { pathRasterizer as pathRasterizer2 } from "./engine.js";
 import { sourceData as sourceData10 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine5 } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers18 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers19 } from "./engine.js";
 import { util as util24 } from "./engine.js";
 import { effectCatalog as effectCatalog3, regionProcessor } from "./filters.js";
-import { TransformTool as TransformTool21 } from "./tools.js";
+import { TransformTool as TransformTool22 } from "./tools.js";
 var sourceMetadata = class extends DialogBase {
   constructor(isBitmapMode) {
     super(isBitmapMode ? [11, 11, 0] : [11, 11, 1], isBitmapMode ? "vbitmap" : "rcolors");
@@ -31826,7 +32930,7 @@ var sourceMetadata = class extends DialogBase {
     else previewRow.appendChild(this.reducedColorViewport.rootDomElement);
   }
   getDialogPosition() {
-    return new Point19(0, 0);
+    return new Point20(0, 0);
   }
   isModalDialog() {
     return true;
@@ -32300,7 +33404,7 @@ var sourceMetadata = class extends DialogBase {
     const activeLayer = value.layers[layerIndex];
     const fillRenderer = new AppEvent(AppMessages.E.B, true);
     fillRenderer.bypassModalLock = true;
-    fillRenderer.U = TransformTool21.layersPanelId;
+    fillRenderer.U = TransformTool22.layersPanelId;
     item = this.appSettings.jC;
     colorSettings = this;
     if (this.isVectorizeMode) {
@@ -32347,7 +33451,7 @@ var sourceMetadata = class extends DialogBase {
         const transformMatrix = activeLayer.layerExtraData.SoLd;
         const maskFactory = transformMatrix.Idnt.v;
         const transformTool = value.resolveDecodedLinkedResource(maskFactory, transformMatrix.Crop ? transformMatrix.Crop.v : null);
-        labelIndex = TransformTool21.TransformTool.readTransformMatrix(transformMatrix.nonAffineTransform);
+        labelIndex = TransformTool22.TransformTool.readTransformMatrix(transformMatrix.nonAffineTransform);
         const textDrawCall = util24.imageWarp.rectToQuadTransform(labelIndex, transformTool.decodedMipmapPyramid[1]);
         activeLayerTransform = util24.imageWarp.convertTransformArrayToMatrix(textDrawCall);
       }
@@ -32398,7 +33502,7 @@ var sourceMetadata = class extends DialogBase {
       if (pathSegments[2]) {
         let appendVectorizedPath = function(index6, width, height, color, shouldInitialize) {
           if (shouldInitialize) {
-            const dimensions = activeLayerTransform.transformPoint(new Point19(width, height));
+            const dimensions = activeLayerTransform.transformPoint(new Point20(width, height));
             width = dimensions.x;
             height = dimensions.y;
           }
@@ -32550,7 +33654,7 @@ var toolInstance = class _toolInstance extends DialogBase {
     this.contentWrapperEl.appendChild(appendChild2);
     const pixel = this.helpAlertButton = new ActionButton([12, 90], false, null, true);
     pixel.bindEventListener("click", function(unusedParam) {
-      alert(toolIndex == 0 ? localizationTable23.get([15, 7, 1]) : "Mark the object with Green, background with Red. The majority of the area should stay unpainted. Two colors should never touch.", 5e3);
+      alert(toolIndex == 0 ? localizationTable22.get([15, 7, 1]) : "Mark the object with Green, background with Red. The majority of the area should stay unpainted. Two colors should never touch.", 5e3);
     }, this);
     appendChild2.appendChild(pixel.rootDomElement);
     const tutorialButton = new ActionButton("Tutorial", false, null, true);
@@ -32586,7 +33690,7 @@ var toolInstance = class _toolInstance extends DialogBase {
     return layerHasContent;
   }
   getDialogPosition() {
-    return new Point19(0, 0);
+    return new Point20(0, 0);
   }
   isModalDialog() {
     return true;
@@ -32635,7 +33739,7 @@ var toolInstance = class _toolInstance extends DialogBase {
   }
   handleStateUpdate(alpha, stateSelector) {
     this.appSettings = alpha;
-    if (stateSelector == toolIdentifiers18.jt || stateSelector == toolIdentifiers18.uW) {
+    if (stateSelector == toolIdentifiers19.jt || stateSelector == toolIdentifiers19.uW) {
       this.modeSelectorControl.setPresetEntries(alpha.w7);
       this.modeSelectorControl.setValue(brushPresetFactory4.createBrushPreset(), alpha.w7.brushPipelineSeed, alpha.w7.brushConfigSeed);
     }
@@ -32647,14 +33751,14 @@ var toolInstance = class _toolInstance extends DialogBase {
       return;
     }
     this.activeKeyState = brushSettings;
-    const normalizedBrush = TransformTool21.BrushToolBase.normalizeBrushSettings(this.modeSelectorControl.getValue(), brushSettings);
+    const normalizedBrush = TransformTool22.BrushToolBase.normalizeBrushSettings(this.modeSelectorControl.getValue(), brushSettings);
     if (normalizedBrush != null) {
       this.modeSelectorControl.setValue(normalizedBrush);
       this.updateBrushCursorOverlay();
-    } else if (brushSettings.q(KeyboardState16.CTRL) && brushSettings.q(KeyboardState16.zZ)) {
+    } else if (brushSettings.q(KeyboardState15.CTRL) && brushSettings.q(KeyboardState15.zZ)) {
       const brushFrames = this.undoHistoryStack;
       let frameOffset = 0;
-      if (brushSettings.q(KeyboardState16.SHIFT)) {
+      if (brushSettings.q(KeyboardState15.SHIFT)) {
         if (this.selectedGridIndex + 1 < brushFrames.length) frameOffset = 1;
       } else if (this.selectedGridIndex > 0) frameOffset = -1;
       if (frameOffset != 0) {
@@ -32701,7 +33805,7 @@ var toolInstance = class _toolInstance extends DialogBase {
       _V: true
     }, colorOptions, deviceContext.strokeFillColor, matrixOrTransform.V);
     matrixOrTransform.MU = matrixOrTransform.dU.slice(0);
-    if (positionProvider != null && positionProvider.q(KeyboardState16.SHIFT) && this.currentPointerState) {
+    if (positionProvider != null && positionProvider.q(KeyboardState15.SHIFT) && this.currentPointerState) {
       this.activeBrushStroke.moveTo(this.currentPointerState.x, this.currentPointerState.y);
       this.activeBrushStroke.lineTo(offsetPoint.x, offsetPoint.y);
     } else this.activeBrushStroke.moveTo(offsetPoint.x, offsetPoint.y);
@@ -32780,7 +33884,7 @@ var toolInstance = class _toolInstance extends DialogBase {
     };
     if (layerIndex == 0) this.markPixelsBelowThresholdGray();
     else {
-      this.activePresetData.a2n = TransformTool21.QuickSelectTool.createSelectionBrushCache(settingsBrush);
+      this.activePresetData.a2n = TransformTool22.QuickSelectTool.createSelectionBrushCache(settingsBrush);
       const brushTexture = this.activePresetData.dU;
       util24.fillBufferUint32(brushTexture, 4287137928);
       const selectionCount = util24.hq.getSelection(util24.convertBufferToBitDepth(baseCell.buffer, 8), rowCount, columnCount);
@@ -32860,7 +33964,7 @@ var toolInstance = class _toolInstance extends DialogBase {
         const ignoredInput = Date.now();
         const uiBrush = this.activePresetData.a2n;
         util24.copyBufferElements(processedBuffer, uiBrush.Qi);
-        TransformTool21.QuickSelectTool.updateSelectionBrushCache(uiBrush, true, this.currentDocument);
+        TransformTool22.QuickSelectTool.updateSelectionBrushCache(uiBrush, true, this.currentDocument);
         const offsetHalf = Math.ceil(this.borderRadiusSlider.getValue() / 2);
         if (offsetHalf == 0) {
           resultBuffer = baseBuffer.slice(0);
@@ -32943,7 +34047,7 @@ var toolInstance = class _toolInstance extends DialogBase {
     rectToolAction.bypassModalLock = true;
     const layersPanelIdValue = firstLayer.boundsRect.clone();
     if (viewMode == 0 && firstLayer.isLayerVisible() || viewMode != 0 && !firstLayer.isLayerVisible()) {
-      rectToolAction.U = TransformTool21.layersPanelId;
+      rectToolAction.U = TransformTool22.layersPanelId;
       rectToolAction.data = {
         S: Layer11.sU,
         z: selectionState.selectedLayerIndices[0]
@@ -32951,10 +34055,10 @@ var toolInstance = class _toolInstance extends DialogBase {
       this.dispatchEvent(rectToolAction);
     }
     if (selectionState.activeSelection != null) {
-      rectToolAction.U = TransformTool21.marqueeRectToolId;
+      rectToolAction.U = TransformTool22.marqueeRectToolId;
       rectToolAction.data = {
         S: "fromAction",
-        Tw: TransformTool21.SelectionToolBase.buildSelectAllAction()
+        Tw: TransformTool22.SelectionToolBase.buildSelectAllAction()
       };
       this.dispatchEvent(rectToolAction);
     }
@@ -32966,7 +34070,7 @@ var toolInstance = class _toolInstance extends DialogBase {
       bufferFactory.boundsRect = layersPanelIdValue;
       bufferFactory.buffer = util24.convertBufferToBitDepth(model.q2, selectionState.depth);
       bufferFactory.invalidateRenderRegion();
-      rectToolAction.U = TransformTool21.layersPanelId;
+      rectToolAction.U = TransformTool22.layersPanelId;
       rectToolAction.data = {
         S: Layer11.aM,
         fA: layerView,
@@ -32977,7 +34081,7 @@ var toolInstance = class _toolInstance extends DialogBase {
     }
     if (viewMode == 1) {
       const includeExisting = firstLayer.getActiveMask();
-      rectToolAction.U = TransformTool21.layersPanelId;
+      rectToolAction.U = TransformTool22.layersPanelId;
       rectToolAction.data = {
         S: Layer11.n9,
         a7v: true
@@ -33006,7 +34110,7 @@ var toolInstance = class _toolInstance extends DialogBase {
       };
       util24.extractInterleavedChannel(model.q2, selectionBounds.G, 3);
       selectionBounds.G = util24.convertBufferToBitDepth(selectionBounds.G, selectionState.depth);
-      rectToolAction.U = TransformTool21.marqueeRectToolId;
+      rectToolAction.U = TransformTool22.marqueeRectToolId;
       rectToolAction.data = {
         S: "setsel",
         g: selectionBounds,
@@ -33204,6 +34308,7 @@ var colorTriplet = class _colorTriplet extends Widget {
     super();
     this.isGrayscaleMode = false;
     this.colorTripletMetricValue = 20;
+    this.displaySizeCssPx = 34;
     this.swatchBoxSizePx = 10;
     this.activeColorSliderMode = 0;
     this.isGrayscaleMode = false;
@@ -33240,6 +34345,12 @@ var colorTriplet = class _colorTriplet extends Widget {
   setGrayscaleSwatchMode(alpha) {
     if (this.isGrayscaleMode == alpha) return;
     this.isGrayscaleMode = alpha;
+    this.renderPanelBody();
+  }
+  setDisplaySize(sizeCssPx) {
+    const nextSize = Math.max(24, Math.min(64, Math.round(sizeCssPx)));
+    if (this.displaySizeCssPx == nextSize) return;
+    this.displaySizeCssPx = nextSize;
     this.renderPanelBody();
   }
   updateLabels() {
@@ -33287,7 +34398,7 @@ var colorTriplet = class _colorTriplet extends Widget {
     if (frameIndex > 1) {
       if (productVariant14 == 0) sourceConfig.data = {
         S: AppMessages.m.Am,
-        GJ: toolIdentifiers19.jZ,
+        GJ: toolIdentifiers20.jZ,
         yR: frameIndex
       };
       else {
@@ -33308,7 +34419,7 @@ var colorTriplet = class _colorTriplet extends Widget {
         }
         sourceConfig.data = {
           S: AppMessages.m.Am,
-          GJ: toolIdentifiers19.aY,
+          GJ: toolIdentifiers20.aY,
           n: colorVector
         };
       }
@@ -33343,7 +34454,7 @@ var colorTriplet = class _colorTriplet extends Widget {
     const context = this.appSettings;
     if (productVariant14 == 0) request.data = {
       S: AppMessages.m.Am,
-      GJ: toolIdentifiers19.jZ,
+      GJ: toolIdentifiers20.jZ,
       yR: mode,
       n: selection2
     };
@@ -33358,7 +34469,7 @@ var colorTriplet = class _colorTriplet extends Widget {
       else selectionTarget.Dg = normalizedSelection;
       request.data = {
         S: AppMessages.m.Am,
-        GJ: toolIdentifiers19.aY,
+        GJ: toolIdentifiers20.aY,
         n: selectionTarget
       };
     }
@@ -33373,8 +34484,7 @@ var colorTriplet = class _colorTriplet extends Widget {
     width = this.rootDomElement;
     restore = width.getContext("2d");
     lineHeightUnit = dom.getDevicePixelRatio();
-    lineHeightUnit = dom.getDevicePixelRatio();
-    floorValue = this.colorTripletMetricValue = Math.floor(34 * lineHeightUnit);
+    floorValue = this.colorTripletMetricValue = Math.floor(this.displaySizeCssPx * lineHeightUnit);
     const rate = Math.floor((floorValue - 2) / 3);
     const fillColorHex = "#aaaaaa";
     const bias = 0.62;
@@ -33599,12 +34709,12 @@ var ctab = class extends Widget {
   }
   handleStateUpdate(alpha, comparisonTarget) {
     this.savedPalettes = alpha.aw1;
-    if (comparisonTarget == toolIdentifiers19.uW || comparisonTarget == toolIdentifiers19.mf) this.redrawPreview();
+    if (comparisonTarget == toolIdentifiers20.uW || comparisonTarget == toolIdentifiers20.mf) this.redrawPreview();
   }
 };
 var BrushPresetControl = class extends PresetPickerBase {
   constructor(parentElement) {
-    super(parentElement, false, "brushbutton nopadding", 19 * 13, 10 * 13, toolIdentifiers19.jt, true);
+    super(parentElement, false, "brushbutton nopadding", 19 * 13, 10 * 13, toolIdentifiers20.jt, true);
     const appendChild2 = this.popupHeaderContainer;
     dom.addCssClass(appendChild2, "flexrow");
     const primaryControlContainer = dom.createElement("div");
@@ -33709,7 +34819,7 @@ var BrushPresetControl = class extends PresetPickerBase {
 };
 var ContourPresetControl = class extends PresetPickerBase {
   constructor(sourceElement) {
-    super(sourceElement, true, "contourbutton", 17 * 13, 10.5 * 13, toolIdentifiers19.iT);
+    super(sourceElement, true, "contourbutton", 17 * 13, 10.5 * 13, toolIdentifiers20.iT);
   }
   handlePresetSelect(targetIndex) {
     this.setValue(this.presetEntries[targetIndex.target.getValue()]);
@@ -33822,7 +34932,7 @@ var _fillConfig = class _fillConfig extends Widget {
       fillStyle.fillRect(sourceX, sourceYPos, sourceY, sourceHeight);
     }
     if (renderMode == 2) {
-      const gradientBitmap = TransformTool22.GradientTool.renderGradientBitmap(grad.k8.Grad.v, sourceY, sourceHeight, 0, sourceFrame.strokeStepSpacing, sourceFrame.strokeFillColor, true);
+      const gradientBitmap = TransformTool23.GradientTool.renderGradientBitmap(grad.k8.Grad.v, sourceY, sourceHeight, 0, sourceFrame.strokeStepSpacing, sourceFrame.strokeFillColor, true);
       fillStyle.putImageData(gradientBitmap, sourceX, sourceYPos);
     }
     if (renderMode == 3) {
@@ -33894,7 +35004,7 @@ var _fillConfig = class _fillConfig extends Widget {
   }
   handleStateUpdate(alpha, eventType) {
     const ignoredValue = panel.matchesActiveToolKind(alpha, eventType);
-    if (eventType == toolIdentifiers19.Tv) {
+    if (eventType == toolIdentifiers20.Tv) {
       this.fillModePreviewHtmlCache = [];
       this.fillModePreviewKeyCache = [];
       if (this.fillModeDescriptors) this.setValue(this.currentDocument, this.getValue(), this.fillModeDescriptors);
@@ -33904,7 +35014,7 @@ var _fillConfig = class _fillConfig extends Widget {
     this.patternFillControl.handleStateUpdate(alpha, eventType);
   }
   updateLabels() {
-    this.labelSpanEl.textContent = localizationTable24.get(this.fillConfigFieldState) + ": ";
+    this.labelSpanEl.textContent = localizationTable23.get(this.fillConfigFieldState) + ": ";
     this.fillTypeSelector.updateLabels();
     this.solidColorFieldLabel.updateLabels();
     this.solidColorSwatchControl.updateLabels();
@@ -34029,7 +35139,7 @@ var _pattern = class _pattern extends PresetPickerBase {
       if (rate * bias < 2) rate = 2 / bias;
       let scale = minValue;
       if (scale * gain < 2) scale = 2 / gain;
-      const buffer = TransformTool22.TransformTool.renderTransformedBitmap([item, record], new Matrix2D9(rate, 0, 0, scale, 0, 0), rate > 2);
+      const buffer = TransformTool23.TransformTool.renderTransformedBitmap([item, record], new Matrix2D9(rate, 0, 0, scale, 0, 0), rate > 2);
       const bitmapWidth = buffer.V.width;
       const bitmapHeight = buffer.V.height;
       const data3 = new ImageData(bitmapWidth, bitmapHeight);
@@ -34039,7 +35149,7 @@ var _pattern = class _pattern extends PresetPickerBase {
     return getContext.toDataURL();
   }
   constructor(patternSource) {
-    super(patternSource, false, "patternbutton", 18 * 13, 10 * 13, toolIdentifiers19.Tv);
+    super(patternSource, false, "patternbutton", 18 * 13, 10 * 13, toolIdentifiers20.Tv);
     this.resolvedPatternAsset = null;
   }
   handlePresetSelect(ignoredInput) {
@@ -34124,13 +35234,13 @@ var patternButton = class _patternButton extends PresetPickerBase {
     push.renderDirtyLayers();
     const renderedImage = push.getCompositeBuffer();
     webglState3.CP = previousRenderingState2;
-    const processedResult = encodeOptions10.encodeImageFrameBuffer(renderedImage.buffer, push.docWidth, push.docHeight);
+    const processedResult = encodeOptions11.encodeImageFrameBuffer(renderedImage.buffer, push.docWidth, push.docHeight);
     return processedResult;
   }
   constructor(buttonSource, buttonWidth, buttonHeight) {
     if (buttonWidth == null) buttonWidth = 24.2;
     if (buttonHeight == null) buttonHeight = 17;
-    super(buttonSource, false, "patternbutton", buttonWidth * 13, buttonHeight * 13, toolIdentifiers19.DG);
+    super(buttonSource, false, "patternbutton", buttonWidth * 13, buttonHeight * 13, toolIdentifiers20.DG);
     this.patternScaleState = "";
   }
   handlePresetSelect(ignoredInput) {
@@ -34187,7 +35297,7 @@ var _previousRenderingState = class _previousRenderingState extends PresetPicker
     return dataUrl;
   }
   constructor(elementId) {
-    super(null, false, "tpresetbutton", 18 * 13, 24 * 13, toolIdentifiers19.uI, true);
+    super(null, false, "tpresetbutton", 18 * 13, 24 * 13, toolIdentifiers20.uI, true);
     dom.removeCssClass(this.rootDomElement, "fitem");
     this.itemGridWidget.setListDisplayMode(1);
     this.id = elementId;
@@ -34204,12 +35314,15 @@ var _previousRenderingState = class _previousRenderingState extends PresetPicker
     this.setPresetEntries(this.presetEntries);
   }
   handlePresetSelect(ignoredInput) {
-    const selectedEntry = this.presetEntries[this.itemGridWidget.getValue()];
+    const selectedIndices = this.itemGridWidget.getValue();
+    if (!selectedIndices || selectedIndices.length == 0) return;
+    const selectedEntry = this.presetEntries[selectedIndices[0]];
+    if (!selectedEntry) return;
     const setCommand = new AppEvent(AppMessages.E.b, true);
     setCommand.data = {
       S: AppMessages.m.Am,
       activeSmartObjectRef: "set",
-      GJ: toolIdentifiers19.uI,
+      GJ: toolIdentifiers20.uI,
       VV: selectedEntry
     };
     this.dispatchEvent(setCommand);
@@ -34228,24 +35341,28 @@ var _previousRenderingState = class _previousRenderingState extends PresetPicker
     const letterWidth = Math.floor(16 * dom.getDevicePixelRatio());
     const classIds = [];
     const classAttributes = [];
+    const tooltips = [];
     const sourceItems = this.presetEntries;
     const currentState = this.currentToolOnlyCheckbox.getValue();
+    this.itemGridWidget.emptyStateMessage = currentState ? "No tool presets for current tool." : "No tool presets defined.";
     for (let index6 = 0; index6 < sourceItems.length; index6++) {
-      const classKey = TransformTool22.Y1[sourceItems[index6][1].classID];
+      const classKey = TransformTool23.Y1[sourceItems[index6][1].classID];
       if (!currentState || classKey == this.id) {
         classAttributes.push(sourceItems[index6][0] ? sourceItems[index6][0].split("=").pop() : "");
-        classIds.push(classKey == -1 ? "" : PIMG[TransformTool22.ti[classKey]]);
+        classIds.push(classKey == -1 ? "" : PIMG[TransformTool23.ti[classKey]]);
+        tooltips.push(formatToolPresetTooltip(sourceItems[index6]));
       } else {
         classIds.push(null);
         classAttributes.push(null);
+        tooltips.push(null);
       }
     }
-    this.itemGridWidget.setPresetListItems(classIds, classAttributes, letterHeight, letterWidth);
+    this.itemGridWidget.setPresetListItems(classIds, classAttributes, letterHeight, letterWidth, tooltips);
     this.isVerticalLayout = false;
   }
   refreshPresetThumbnail() {
     const setAttributeValue = this.Nt;
-    setAttributeValue.setAttribute("src", PIMG[TransformTool22.ti[this.id]]);
+    setAttributeValue.setAttribute("src", PIMG[TransformTool23.ti[this.id]]);
     dom.addCssClass(setAttributeValue, "toolicon");
   }
   collectCurrentPresetForAdd() {
@@ -34259,10 +35376,10 @@ var previousRenderingState = _previousRenderingState;
 // src/ui/layers-and-properties-panels.ts
 import { productVariant as productVariant15 } from "./core.js";
 import { buildGuidePointGroups } from "./core.js";
-import { KeyboardState as KeyboardState17 } from "./core.js";
+import { KeyboardState as KeyboardState16 } from "./core.js";
 import { Rect as Rect19 } from "./core.js";
-import { localizationTable as localizationTable25 } from "./core.js";
-import { Point as Point20 } from "./core.js";
+import { localizationTable as localizationTable24 } from "./core.js";
+import { Point as Point21 } from "./core.js";
 import { actionDescriptorFactory as actionDescriptorFactory5 } from "./engine.js";
 import { adjustmentTypeDefinitions as adjustmentTypeDefinitions7 } from "./engine.js";
 import { blendModeHelper as blendModeHelper6 } from "./engine.js";
@@ -34272,16 +35389,16 @@ import { Layer as Layer12 } from "./engine.js";
 import { sourceData as sourceData12 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine6 } from "./engine.js";
 import { setTime } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers20 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers21 } from "./engine.js";
 import { util as util26 } from "./engine.js";
 import { filterCatalog as filterCatalog8 } from "./filters.js";
-import { TransformTool as TransformTool23 } from "./tools.js";
+import { TransformTool as TransformTool24 } from "./tools.js";
 var selectionData = class _selectionData extends DockedPanelBase {
   static getMergeLayersMenuState(bits) {
     const frameLength = bits == null ? 0 : bits.selectedLayerIndices.length;
     return {
       d: frameLength != 0 && (frameLength != 1 || bits.selectedLayerIndices[0] != 0) && (frameLength != 1 || !bits.layers[bits.selectedLayerIndices[0]].isLayerGroup() || bits.layers[bits.selectedLayerIndices[0]].isLayerVisible()),
-      kP: localizationTable25.get(frameLength > 1 || frameLength == 1 && bits.layers[bits.selectedLayerIndices[0]].isLayerGroup() ? [6, 12, 0] : [6, 10])
+      kP: localizationTable24.get(frameLength > 1 || frameLength == 1 && bits.layers[bits.selectedLayerIndices[0]].isLayerGroup() ? [6, 12, 0] : [6, 10])
     };
   }
   static buildClippingMaskMenuItem(includeExtendedOptions) {
@@ -34307,7 +35424,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       _b: true,
       evaluateMenuState: buildGroupEventMetadata
     };
-    if (includeExtendedOptions) options.XS = [KeyboardState17.ALT, KeyboardState17.CTRL, KeyboardState17.ib];
+    if (includeExtendedOptions) options.XS = [KeyboardState16.ALT, KeyboardState16.CTRL, KeyboardState16.ib];
     return options;
   }
   static canRasterizeSelectedLayer(blend, ignoredInput) {
@@ -34483,7 +35600,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
         const shapeDetails = typeShape ? typeShape.d6 : null;
         return {
           d: typeShape != null && shapeDetails.Curve == null,
-          kP: localizationTable25.get(typeShape && textLayoutEngine6.determineTextShapeType(shapeDetails) == 0 ? [16, 3, 1] : [16, 3, 0])
+          kP: localizationTable24.get(typeShape && textLayoutEngine6.determineTextShapeType(shapeDetails) == 0 ? [16, 3, 1] : [16, 3, 0])
         };
       }
     }, _selectionData.buildClippingMaskMenuItem(false), applyLayerEffects.buildLayerStyleSubmenuItems(), {
@@ -34511,14 +35628,14 @@ var selectionData = class _selectionData extends DockedPanelBase {
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.marqueeRectToolId,
+      U: TransformTool24.marqueeRectToolId,
       M: {
         S: "fromlayer",
         brushDimensionSpec: [null, 0, 0]
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.kL
       }
@@ -34530,7 +35647,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.lD
       }
@@ -34565,19 +35682,19 @@ var selectionData = class _selectionData extends DockedPanelBase {
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.Bh
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.typeCreateOrEditToolId,
+      U: TransformTool24.typeCreateOrEditToolId,
       M: {
         S: "switchPntPrgr"
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.Ko
       }
@@ -34600,7 +35717,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
         const frames = [];
         for (let index6 = 0; index6 < 8; index6++) frames.push({
           s: AppMessages.E.B,
-          U: TransformTool23.layersPanelId,
+          U: TransformTool24.layersPanelId,
           M: {
             S: Layer12.q7,
             atN: index6
@@ -34623,13 +35740,13 @@ var selectionData = class _selectionData extends DockedPanelBase {
     }];
     actionDefinitions = [{
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.cu
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.ln
       }
@@ -34639,7 +35756,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       name: "enab/disab",
       evaluateMenuState: function(selector) {
         return {
-          kP: localizationTable25.get(selector.layers[selector.selectedLayerIndices[0]].getActiveMask().isEnabled ? [6, 15] : [6, 14])
+          kP: localizationTable24.get(selector.layers[selector.selectedLayerIndices[0]].getActiveMask().isEnabled ? [6, 15] : [6, 14])
         };
       }
     }, {
@@ -34654,19 +35771,19 @@ var selectionData = class _selectionData extends DockedPanelBase {
     }];
     actionDefinitions = [{
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.Fl
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.b_
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.Qk
       }
@@ -34676,7 +35793,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       name: "enab/disab",
       evaluateMenuState: function(options) {
         return {
-          kP: localizationTable25.get(options.layers[options.selectedLayerIndices[0]].getSmartFilterEffectBuffer(options).userMask.isEnabled ? [6, 42] : [6, 41])
+          kP: localizationTable24.get(options.layers[options.selectedLayerIndices[0]].getSmartFilterEffectBuffer(options).userMask.isEnabled ? [6, 42] : [6, 41])
         };
       }
     }, {
@@ -34684,13 +35801,13 @@ var selectionData = class _selectionData extends DockedPanelBase {
     }];
     actionDefinitions = [{
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.eI
       }
     }, {
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.g0
       }
@@ -34721,7 +35838,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       name: "enab/disab",
       evaluateMenuState: function(context) {
         return {
-          kP: localizationTable25.get(context.layers[context.selectedLayerIndices[0]].layerExtraData.vmsk.isEnabled ? [6, 17] : [6, 16])
+          kP: localizationTable24.get(context.layers[context.selectedLayerIndices[0]].layerExtraData.vmsk.isEnabled ? [6, 17] : [6, 16])
         };
       }
     }, {
@@ -34741,13 +35858,13 @@ var selectionData = class _selectionData extends DockedPanelBase {
     };
     actionDefinitions = [{
       s: AppMessages.E.B,
-      U: TransformTool23.layersPanelId,
+      U: TransformTool24.layersPanelId,
       M: {
         S: Layer12.lw
       }
     }, {
       s: AppMessages.E.FB,
-      M: TransformTool23.PathToolBase.buildPathMaskAction(3)
+      M: TransformTool24.PathToolBase.buildPathMaskAction(3)
     }, {
       s: AppMessages.E.FB,
       M: {
@@ -34963,7 +36080,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
       this.layerOpacityControl._6(!isEditable);
       this.layerLockButtons._6(!(isEditable && !selectedEntryValue.hasLayerStateFlag(31)));
       this.fillOpacityControl.setValue(Math.round(100 * (selectedEntryValue.layerExtraData.iOpa != null ? selectedEntryValue.layerExtraData.iOpa / 255 : 1)));
-      this.footerActionButtons[2].setTooltipTitle(localizationTable25.get(selectedEntryValue.getActiveMask() ? [6, 23] : [6, 21]));
+      this.footerActionButtons[2].setTooltipTitle(localizationTable24.get(selectedEntryValue.getActiveMask() ? [6, 23] : [6, 21]));
     }
     this.buildVisibleLayerRows(null);
   }
@@ -35108,7 +36225,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
   dispatchEffectEdit(alpha) {
     const data3 = new AppEvent(AppMessages.E.B, true);
     data3.data = alpha;
-    data3.U = TransformTool23.layersPanelId;
+    data3.U = TransformTool24.layersPanelId;
     this.dispatchEvent(data3);
   }
   buildLayersPanelFooterButtons() {
@@ -35158,7 +36275,7 @@ var selectionData = class _selectionData extends DockedPanelBase {
     if (targetIndexChannel != 6) return;
     if (dragPayload.EX == "sm" || dragPayload.EX == "s") {
       const deleteAction = new AppEvent(AppMessages.E.B, true);
-      deleteAction.U = TransformTool23.vs;
+      deleteAction.U = TransformTool24.vs;
       deleteAction.data = {
         S: dragPayload.EX == "sm" ? "st_clear" : "st_delsingle",
         z: dragPayload.bL,
@@ -35283,7 +36400,7 @@ selectionData.layerStyleRowWidget = class layerStyleRowWidget extends Widget {
         const effectResource = FilterEditorPanel[blendKey] || filterCatalog8.X[blendKey];
         const isTargetMatch = event.target == this.filterBlendOptionsIconElement;
         if (!isTargetMatch && !effectResource) return;
-        optionsEvent.data = TransformTool23.FilterEditTool.createFilterEditRequest(isTargetMatch ? "blendOptions" : blendKey, {
+        optionsEvent.data = TransformTool24.FilterEditTool.createFilterEditRequest(isTargetMatch ? "blendOptions" : blendKey, {
           z: lastIndexTimestamp,
           index: this.index
         });
@@ -35389,7 +36506,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
           appendChild2.appendChild(neckLayerElement);
           if (filterFx.hasVisibleLayerEffects()) {
             neckLayerElement.addEventListener("contextmenu", boundContextMenuHandler, false);
-            parent = new selectionData.layerStyleRowWidget(localizationTable25.get([12, 1]), "sm", "layerstyle", frameIndex.depth, 0, null);
+            parent = new selectionData.layerStyleRowWidget(localizationTable24.get([12, 1]), "sm", "layerstyle", frameIndex.depth, 0, null);
             zOrderOffset += 21;
             parent.parent = this;
             neckLayerElement.appendChild(parent.rootDomElement);
@@ -35400,7 +36517,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
               const entries2 = enabValueValue[sourceData12.bk[item]].v;
               if (entries2.length == 0) continue;
               for (let itemIndex = 0; itemIndex < entries2.length; itemIndex++) {
-                parent = new selectionData.layerStyleRowWidget(localizationTable25.get(sourceData12.names[item]), "s", "layerstyle", frameIndex.depth, 1, [item, itemIndex]);
+                parent = new selectionData.layerStyleRowWidget(localizationTable24.get(sourceData12.names[item]), "s", "layerstyle", frameIndex.depth, 1, [item, itemIndex]);
                 zOrderOffset += 21;
                 parent.setVisibility(mask && entries2[itemIndex].v.enab.v);
                 parent.parent = this;
@@ -35411,7 +36528,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
           if (filterFx.hasSmartFilterConfiguration()) {
             const resultData = filterFx.getSmartFilterEffectBuffer(layerShift).userMask;
             if (resultData) this.filterMaskThumbElement = dom.createElement("div", "thumb");
-            parent = new selectionData.layerStyleRowWidget(localizationTable25.get([12, 55]), "fm", null, frameIndex.depth, 0, -1, resultData ? this.filterMaskThumbElement : null, floorValue);
+            parent = new selectionData.layerStyleRowWidget(localizationTable24.get([12, 55]), "fm", null, frameIndex.depth, 0, -1, resultData ? this.filterMaskThumbElement : null, floorValue);
             zOrderOffset += resultData ? floorValue : 21;
             parent.parent = this;
             neckLayerElement.appendChild(parent.rootDomElement);
@@ -35427,8 +36544,8 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
               if (adjustmentTypeDefinitions7.hP[kind]) kind = adjustmentTypeDefinitions7.hP[kind];
               let componentView = enabValue.Nm.v;
               const filterNameKey = filterCatalog8.names[kind];
-              if (filterNameKey) componentView = localizationTable25.get(filterNameKey);
-              if (adjustmentTypeDefinitions7.names[kind]) componentView = localizationTable25.get(adjustmentTypeDefinitions7.names[kind]);
+              if (filterNameKey) componentView = localizationTable24.get(filterNameKey);
+              if (adjustmentTypeDefinitions7.names[kind]) componentView = localizationTable24.get(adjustmentTypeDefinitions7.names[kind]);
               const buttonId = "afw_" + kind;
               parent = new selectionData.layerStyleRowWidget(componentView, "f", buttonId, frameIndex.depth, 1, item);
               zOrderOffset += 21;
@@ -35744,7 +36861,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
     });
   }
   dispatchLayerNodeContextMenu(button) {
-    if (button.button != 2 && !dom.eventFiresTouchEvents(button) && !(button.ctrlKey && KeyboardState17.isMacPlatform())) return;
+    if (button.button != 2 && !dom.eventFiresTouchEvents(button) && !(button.ctrlKey && KeyboardState16.isMacPlatform())) return;
     let state = this.resolveLayerTargetMode(button);
     if (state != 3 && button.currentTarget == this.smartFiltersHeaderRowElement) state = 4;
     if (button.target == this.effectsBadgeElement || button.currentTarget == this.effectsNeckContainer) state = 5;
@@ -35823,7 +36940,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
               }
             };
             const layerPanelCommand = new AppEvent(AppMessages.E.B, true);
-            layerPanelCommand.U = TransformTool23.layersPanelId;
+            layerPanelCommand.U = TransformTool24.layersPanelId;
             layerPanelCommand.data = {
               S: Layer12.so,
               uV: [index6],
@@ -35859,7 +36976,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
           }
         };
       } else if (toolIndex == 0 && record.layerExtraData.TySh) {
-        pickerPanel.U = TransformTool23.typeCreateOrEditToolId;
+        pickerPanel.U = TransformTool24.typeCreateOrEditToolId;
         pickerPanel.data = {
           S: "editCurr",
           U$: index6
@@ -35889,7 +37006,7 @@ var _LayerRowWidget = class _LayerRowWidget extends Widget {
   dispatchEffectEdit(alpha) {
     const data3 = new AppEvent(AppMessages.E.B, true);
     data3.data = alpha;
-    data3.U = TransformTool23.layersPanelId;
+    data3.U = TransformTool24.layersPanelId;
     this.dispatchEvent(data3);
   }
   layerRowMatchesPanelFilter() {
@@ -36087,7 +37204,7 @@ var panelModel = class _panelModel extends DockedPanelBase {
       }
       guideSource = [_panelModel.calculateGuideGridPositions(coordinatePairs[0], bounds.x, bounds.x + width), _panelModel.calculateGuideGridPositions(coordinatePairs[1], bounds.y, bounds.y + height)];
       guidePointGroups = _panelModel.buildGuidePointGroups(guideSource);
-      TransformTool23.MoveTool.mergeGuidePoints(guidePointGroups, shapeState.getArtboardGuideLayerMap());
+      TransformTool24.MoveTool.mergeGuidePoints(guidePointGroups, shapeState.getArtboardGuideLayerMap());
     } else if (targetIndex == 1) {
     } else {
       targetIndex -= 2;
@@ -36098,7 +37215,7 @@ var panelModel = class _panelModel extends DockedPanelBase {
       ];
       guideSource[heightIndex].push([bounds.x, bounds.x + width / 2, bounds.x + width, bounds.y, bounds.y + height / 2, bounds.y + height][targetIndex]);
       guidePointGroups = _panelModel.buildGuidePointGroups(guideSource);
-      TransformTool23.MoveTool.mergeGuidePoints(guidePointGroups, shapeState.getArtboardGuideLayerMap());
+      TransformTool24.MoveTool.mergeGuidePoints(guidePointGroups, shapeState.getArtboardGuideLayerMap());
     }
     this.dispatchMoveToolGids(guidePointGroups);
   }
@@ -36107,7 +37224,7 @@ var panelModel = class _panelModel extends DockedPanelBase {
   }
   dispatchMoveToolGids(gids) {
     const moveToolRequest = new AppEvent(AppMessages.E.B, true);
-    moveToolRequest.U = TransformTool23.moveToolId;
+    moveToolRequest.U = TransformTool24.moveToolId;
     moveToolRequest.data = {
       S: "gids",
       Fz: gids
@@ -36140,7 +37257,7 @@ var unusedLocalBinding = (function() {
       this.renderContext2d = canvasElement.getContext("2d");
       this.panelHeaderEl.appendChild(canvasElement);
       this.dragOriginAnchorPoint = null;
-      this.timelineScrollOffset = new Point20(0, 0);
+      this.timelineScrollOffset = new Point21(0, 0);
       this.lineWidthItemsList = [];
       this.boundPointerDownHandler = this.onTimelinePointerDown.bind(this);
       this.boundPointerMoveHandler = this.onDragPointerMove.bind(this);
@@ -36183,7 +37300,7 @@ var unusedLocalBinding = (function() {
         if (timeLayerResult == null) return;
         if (timeLayerResult[1] == "l" || timeLayerResult[1] == "r") {
           axisPoint = new AppEvent(AppMessages.E.B, true);
-          axisPoint.U = TransformTool23.layersPanelId;
+          axisPoint.U = TransformTool24.layersPanelId;
           axisPoint.data = {
             S: Layer12.ds,
             z: timeLayerResult[2],
@@ -36221,7 +37338,7 @@ var unusedLocalBinding = (function() {
           this.timelineStateSnapshot = setTime.serializeLayerTimelineState(viewer);
           setTime.adjustTimeScopeField(timeTrack, "outTime", panelBounds - timeRange[2] - timeRange[5], frameRate);
           axisPoint = new AppEvent(AppMessages.E.B, true);
-          axisPoint.U = TransformTool23.layersPanelId;
+          axisPoint.U = TransformTool24.layersPanelId;
           axisPoint.data = {
             S: Layer12.xU,
             ade: this.timelineStateSnapshot
@@ -36284,7 +37401,7 @@ var unusedLocalBinding = (function() {
       dom.removePointerUpListener(window, this.boundPointerUpHandler);
       if (panelMode == 2) {
         const layersPanelWindow = new AppEvent(AppMessages.E.B, true);
-        layersPanelWindow.U = TransformTool23.layersPanelId;
+        layersPanelWindow.U = TransformTool24.layersPanelId;
         layersPanelWindow.data = {
           S: Layer12.xU,
           ade: this.timelineStateSnapshot
@@ -36536,7 +37653,7 @@ var LayersDockPanel = class _LayersDockPanel extends DockedPanelBase {
       return;
     }
     const panelEvent = new AppEvent(AppMessages.E.B, true);
-    panelEvent.U = TransformTool23.layersPanelId;
+    panelEvent.U = TransformTool24.layersPanelId;
     if (targetIndex == 0) panelEvent.data = {
       S: Layer12.Ko
     };
@@ -36568,7 +37685,7 @@ var LayersDockPanel = class _LayersDockPanel extends DockedPanelBase {
     const nextLayerAction = layerAction + 1;
     if (layerAction == 1 && selectedLayer.or) return;
     const layerEvent = new AppEvent(AppMessages.E.B, true);
-    layerEvent.U = TransformTool23.layersPanelId;
+    layerEvent.U = TransformTool24.layersPanelId;
     if (layerAction != 1 && selectedLayer.or) {
       layerEvent.data = {
         S: Layer12.ds,
@@ -36603,7 +37720,7 @@ var LayersDockPanel = class _LayersDockPanel extends DockedPanelBase {
     if (!dom.isNodeInDocument(this.panelHeaderEl)) return;
     if (this.l1 == null) {
       this.buildPropertiesPanelDom();
-      this.handleStateUpdate(this.appSettings, toolIdentifiers20.uW);
+      this.handleStateUpdate(this.appSettings, toolIdentifiers21.uW);
       this.updateView(this.pendingDocument);
       this.updateLabels();
     }
@@ -36728,18 +37845,18 @@ LayersDockPanel.g_ = class g_ extends Widget {
     this.cachedTransformBoundsRect = currentPointChannel;
     const toolEventValue = new AppEvent(AppMessages.E.B, true);
     if (previousPointValue2.width == currentPointChannel.width && previousPointValue2.height == currentPointChannel.height) {
-      toolEventValue.U = TransformTool23.moveToolId;
+      toolEventValue.U = TransformTool24.moveToolId;
       toolEventValue.data = {
         S: "trsl",
         KA: currentPointChannel.x - previousPointValue2.x,
         bU: currentPointChannel.y - previousPointValue2.y
       };
     } else {
-      toolEventValue.U = TransformTool23.Rz;
+      toolEventValue.U = TransformTool24.Rz;
       toolEventValue.data = {
         S: "scl",
         FS: [2, 4],
-        n: new Point20(currentPointChannel.width / previousPointValue2.width, currentPointChannel.height / previousPointValue2.height),
+        n: new Point21(currentPointChannel.width / previousPointValue2.width, currentPointChannel.height / previousPointValue2.height),
         CX: 0
       };
     }
@@ -36763,7 +37880,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
     const workspaceToolRect = this.artboardBoundsControl.getValue();
     const referenceRect = this.cachedArtboardRectArray;
     if (pointerEvent.target == this.artboardBoundsControl && workspaceToolRect[2] == referenceRect[2] && workspaceToolRect[3] == referenceRect[3]) {
-      originRect.U = TransformTool23.moveToolId;
+      originRect.U = TransformTool24.moveToolId;
       originRect.data = {
         S: "trsl",
         KA: workspaceToolRect[0] - referenceRect[0],
@@ -36780,7 +37897,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
       const activeLayer = guideLayer.layers[guideLayer.selectedLayerIndices[0]];
       const guideIndices = activeLayer.layerExtraData.artb.guideIndeces;
       if (guideIndices) artboardRect.guideIndeces = util26.deepClone(guideIndices);
-      originRect.U = TransformTool23.layersPanelId;
+      originRect.U = TransformTool24.layersPanelId;
       originRect.data = {
         S: Layer12.Il,
         XH: artboardRect
@@ -36815,7 +37932,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
     });
   }
   dispatchFillLayerUpdate(layerNode) {
-    this.dispatchLayerPropertyCommand(TransformTool23.layersPanelId, {
+    this.dispatchLayerPropertyCommand(TransformTool24.layersPanelId, {
       S: Layer12.so,
       uV: [this.currentDocument.selectedLayerIndices[0]],
       $X: true,
@@ -36823,7 +37940,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
     });
   }
   dispatchEditLayerProperties(ignoredInput) {
-    this.dispatchLayerPropertyCommand(TransformTool23.yc, {
+    this.dispatchLayerPropertyCommand(TransformTool24.yc, {
       S: "edit_layer",
       n: this.activeAdjustmentEditor.getValue()
     });
@@ -36835,7 +37952,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
     this.dispatchEvent(eventPayload);
   }
   updateView(bits, ignoredInput) {
-    let handle = localizationTable25.get([0, 3]);
+    let handle = localizationTable24.get([0, 3]);
     let isHidden = false;
     let activeView = null;
     this.currentDocument = bits;
@@ -36851,10 +37968,10 @@ LayersDockPanel.g_ = class g_ extends Widget {
           this.cachedChannelHistograms = util26.computeChannelHistograms(transformedBounds);
         }
         this.adjustmentEditorsByType[getValue].setHistogramData(this.cachedChannelHistograms);
-        handle = localizationTable25.get(adjustmentTypeDefinitions7.names[getValue]);
+        handle = localizationTable24.get(adjustmentTypeDefinitions7.names[getValue]);
       }
       if (getValue == null && record.layerExtraData.artb == null) {
-        const bounds = this.cachedTransformBoundsRect = util26.vectorPathOps.roundRectToIntegerBounds(TransformTool23.TransformTool.calculateTransformBounds(bits));
+        const bounds = this.cachedTransformBoundsRect = util26.vectorPathOps.roundRectToIntegerBounds(TransformTool24.TransformTool.calculateTransformBounds(bits));
         isHidden = !bounds.isEmpty();
         const anchorOffset = bits.getActiveArtboardOrigin();
         bounds.x -= anchorOffset.x;
@@ -36864,17 +37981,17 @@ LayersDockPanel.g_ = class g_ extends Widget {
       if (record.layerExtraData.SoCo) {
         activeView = this.solidColorFillPane;
         this.solidColorSwatchControl.setValue(record.layerExtraData.SoCo.Clr.v);
-        handle = localizationTable25.get([6, 48, 0, 0]);
+        handle = localizationTable24.get([6, 48, 0, 0]);
       }
       if (record.layerExtraData.GdFl) {
         activeView = this.gradientFillPane;
         this.gradientFillControl.update(bits, record.layerExtraData.GdFl);
-        handle = localizationTable25.get([6, 48, 0, 1]);
+        handle = localizationTable24.get([6, 48, 0, 1]);
       }
       if (record.layerExtraData.PtFl) {
         activeView = this.patternFillPane;
         this.patternFillControl.update(bits, record.layerExtraData.PtFl);
-        handle = localizationTable25.get([6, 48, 0, 2]);
+        handle = localizationTable24.get([6, 48, 0, 2]);
       }
       if (record.layerExtraData.artb) {
         const artElement = record.layerExtraData.artb;
@@ -36883,7 +38000,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
         this.artboardBackgroundControl.applyArtboardBackgroundFromDescriptor(artElement);
         const item = this.cachedArtboardRectArray = [artPosition.x, artPosition.y, artPosition.width, artPosition.height];
         this.artboardBoundsControl.setValue(item, [bits.docResolutionDpi, bits.docWidth, this.appSettings.ra.rulerUnitMode]);
-        handle = localizationTable25.get([1, 16, 0]);
+        handle = localizationTable24.get([1, 16, 0]);
       }
       const idnt = record.layerExtraData.SoLd;
       if (idnt && idnt.generativeDocInfo) {
@@ -36906,7 +38023,7 @@ LayersDockPanel.g_ = class g_ extends Widget {
     this.appSettings = alpha;
     this.gradientFillControl.handleStateUpdate(alpha, actionType);
     this.patternFillControl.handleStateUpdate(alpha, actionType);
-    if (actionType == toolIdentifiers20.Jv) this.updateView(this.currentDocument, alpha);
+    if (actionType == toolIdentifiers21.Jv) this.updateView(this.currentDocument, alpha);
     for (const childKey in this.adjustmentEditorsByType) this.adjustmentEditorsByType[childKey].handleStateUpdate(alpha, actionType);
   }
 };
@@ -36935,7 +38052,7 @@ LayersDockPanel.maskPropertiesPanel = class maskPropertiesPanel extends Widget {
   }
   startInvertAdjustment() {
     const frame = new AppEvent(AppMessages.E.B, true);
-    frame.U = TransformTool23.yc;
+    frame.U = TransformTool24.yc;
     frame.data = {
       S: "start",
       Ma: "nvrt"
@@ -36946,7 +38063,7 @@ LayersDockPanel.maskPropertiesPanel = class maskPropertiesPanel extends Widget {
     const hyResult = this.channelUpperLimit.getValue();
     const tqResult = this.channelMinValue.getValue();
     const layersPanel = new AppEvent(AppMessages.E.B, true);
-    layersPanel.U = TransformTool23.layersPanelId;
+    layersPanel.U = TransformTool24.layersPanelId;
     layersPanel.data = {
       S: Layer12.eP,
       n3: this.currentDocument.selectedLayerIndices[0],
@@ -37068,7 +38185,7 @@ LayersDockPanel.LiveShapePanel = class LiveShapePanel extends Widget {
     const modeConfig = modeConfigMap[targetCandidates];
     elementDimensionKey[modeConfig] = targetOffsetDegrees;
     const creationConfig = new AppEvent(AppMessages.E.B, true);
-    creationConfig.U = TransformTool23.layersPanelId;
+    creationConfig.U = TransformTool24.layersPanelId;
     creationConfig.data = {
       S: Layer12.Ps,
       n: elementDimensionKey,
@@ -37179,6 +38296,7 @@ export {
   TextInputControl,
   ToolConstructor,
   ToolOptionPanel,
+  ToolPresetEditorDialog,
   ToolPresetsPanel,
   ToolWindow,
   VectorInfoPanel,
@@ -37212,6 +38330,7 @@ export {
   controlFactory,
   controls,
   create,
+  createDesktopFileHandle,
   createLutPreview,
   createTool,
   ctab,
@@ -37268,7 +38387,6 @@ export {
   onRangeAppend,
   paintbrushVariant,
   panel,
-  panelContainer,
   panelModel,
   panelRenderer,
   patchPanel,
@@ -37314,6 +38432,7 @@ export {
   targetTool,
   that,
   themeVars,
+  toDesktopUint8Array,
   tool,
   toolActionFactory,
   toolActionHandler,
@@ -37353,6 +38472,5 @@ export {
   unusedLocalBinding,
   update,
   viewModel,
-  warpFormEl,
-  windowTitle
+  warpFormEl
 };

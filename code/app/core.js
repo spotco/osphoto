@@ -147,7 +147,6 @@ var AppMessages = {
     aLF: "38",
     zs: "39",
     Yu: "40",
-    ut: "41",
     Ju: "41.5",
     z7: "42",
     Rx: "43",
@@ -318,10 +317,6 @@ function setExportFormatLoadBridge(fn) {
 var clipboardWriteBridge = () => void 0;
 function setClipboardWriteBridge(fn) {
   clipboardWriteBridge = fn;
-}
-var scriptDialogCtorBridge = null;
-function setScriptDialogCtorBridge(ctor) {
-  scriptDialogCtorBridge = ctor;
 }
 var toolRegistryBridge = {};
 function registerToolRegistryBridge(registry) {
@@ -1258,6 +1253,396 @@ _KeyboardState.ask = { VM: "F12", Ll: ["F12"] };
 var KeyboardState = _KeyboardState;
 if (KeyboardState.isMacPlatform()) {
   KeyboardState.aK1.push("ControlLeft", "ControlRight");
+}
+
+// src/core/tool-presets.ts
+var TOOL_PRESETS_STORAGE_KEY = "_tool_presets_v1";
+var TOOL_CLASS_LABELS = {
+  paintbrushTool: "Brush",
+  PbTl: "Brush",
+  pencilTool: "Pencil",
+  PcTl: "Pencil",
+  eraserTool: "Eraser",
+  typeCreateOrEditTool: "Type",
+  typeVerticalCreateOrEditTool: "Vertical Type",
+  cloneStampTool: "Clone Stamp",
+  dodgeTool: "Dodge",
+  burnInTool: "Burn",
+  saturationTool: "Sponge",
+  blurTool: "Blur",
+  sharpenTool: "Sharpen",
+  smudgeTool: "Smudge",
+  gradientTool: "Gradient",
+  bucketTool: "Paint Bucket"
+};
+var BLEND_MODE_LABELS = {
+  Nrml: "Normal",
+  normal: "Normal",
+  Dslv: "Dissolve",
+  dissolve: "Dissolve",
+  Drkn: "Darken",
+  darken: "Darken",
+  Mltp: "Multiply",
+  multiply: "Multiply",
+  CBrn: "Color Burn",
+  colorBurn: "Color Burn",
+  linearBurn: "Linear Burn",
+  darkerColor: "Darker Color",
+  Lghn: "Lighten",
+  lighten: "Lighten",
+  Scrn: "Screen",
+  screen: "Screen",
+  CDdg: "Color Dodge",
+  colorDodge: "Color Dodge",
+  linearDodge: "Linear Dodge",
+  lighterColor: "Lighter Color",
+  Ovrl: "Overlay",
+  overlay: "Overlay",
+  SftL: "Soft Light",
+  softLight: "Soft Light",
+  HrdL: "Hard Light",
+  hardLight: "Hard Light",
+  vividLight: "Vivid Light",
+  linearLight: "Linear Light",
+  pinLight: "Pin Light",
+  hardMix: "Hard Mix",
+  Dfrn: "Difference",
+  difference: "Difference",
+  Xclu: "Exclusion",
+  exclusion: "Exclusion",
+  blendSubtraction: "Subtract",
+  blendDivide: "Divide",
+  H: "Hue",
+  hue: "Hue",
+  Strt: "Saturation",
+  saturation: "Saturation",
+  Clr: "Color",
+  color: "Color",
+  Lmns: "Luminosity",
+  luminosity: "Luminosity"
+};
+var ALIGN_LABELS = {
+  Left: "Left",
+  Rght: "Right",
+  Cntr: "Center"
+};
+var VALID_DESCRIPTOR_VALUE_TYPES = /* @__PURE__ */ new Set([
+  "Objc",
+  "VlLs",
+  "obj ",
+  "UntF",
+  "doub",
+  "bool",
+  "long",
+  "comp",
+  "TEXT",
+  "enum",
+  "tdta",
+  "ObAr",
+  "Pth ",
+  "Clss",
+  "type",
+  "rele",
+  "prop",
+  "Enmr",
+  "name",
+  "indx",
+  "Idnt",
+  "alis"
+]);
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readDescriptorField(obj, key) {
+  const field = obj[key];
+  if (!isPlainObject(field)) return void 0;
+  return field.v;
+}
+function readUnitNumber(obj, key) {
+  const raw = readDescriptorField(obj, key);
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (isPlainObject(raw) && typeof raw.val === "number" && Number.isFinite(raw.val)) {
+    return raw.val;
+  }
+  return null;
+}
+function readBoolField(obj, key) {
+  return readDescriptorField(obj, key) === true;
+}
+function formatRgbHex(r, g, b) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  const hex = (n) => clamp(n).toString(16).padStart(2, "0");
+  return "#" + hex(r) + hex(g) + hex(b);
+}
+function readColorHex(colorObj) {
+  if (!isPlainObject(colorObj)) return null;
+  const rd = readUnitNumber(colorObj, "Rd");
+  const grn = readUnitNumber(colorObj, "Grn");
+  const bl = readUnitNumber(colorObj, "Bl");
+  if (rd != null && grn != null && bl != null) {
+    return formatRgbHex(rd, grn, bl);
+  }
+  return null;
+}
+function formatNumber(n) {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+function getToolClassDisplayName(classID) {
+  return TOOL_CLASS_LABELS[classID] ?? classID;
+}
+function summarizeToolPreset(entry) {
+  if (!Array.isArray(entry) || entry.length < 2 || !isPlainObject(entry[1])) {
+    return "";
+  }
+  const desc = entry[1];
+  const classID = typeof desc.classID === "string" ? desc.classID : "";
+  const parts = [];
+  if (classID) {
+    parts.push(getToolClassDisplayName(classID));
+  }
+  const brsh = readDescriptorField(desc, "Brsh");
+  if (isPlainObject(brsh)) {
+    const diameter = readUnitNumber(brsh, "Dmtr");
+    if (diameter != null) parts.push(`${formatNumber(diameter)}px`);
+    const hardness = readUnitNumber(brsh, "Hrdn");
+    if (hardness != null) parts.push(`Hard ${formatNumber(hardness)}%`);
+    const roundness = readUnitNumber(brsh, "Rndn");
+    if (roundness != null && Math.round(roundness) !== 100) {
+      parts.push(`Round ${formatNumber(roundness)}%`);
+    }
+    const angle = readUnitNumber(brsh, "Angl");
+    if (angle != null && Math.round(angle) !== 0) {
+      parts.push(`${formatNumber(angle)}°`);
+    }
+    const md = readDescriptorField(desc, "Md");
+    if (isPlainObject(md) && typeof md.BlnM === "string") {
+      parts.push(BLEND_MODE_LABELS[md.BlnM] ?? md.BlnM);
+    }
+    const opacity = readUnitNumber(desc, "Opct");
+    if (opacity != null) parts.push(`Opacity ${formatNumber(opacity)}%`);
+    const flow = readUnitNumber(desc, "flow");
+    if (flow != null) parts.push(`Flow ${formatNumber(flow)}%`);
+    const dynamics = [];
+    const szVr = readDescriptorField(desc, "szVr");
+    if (readBoolField(desc, "useTipDynamics") && isPlainObject(szVr)) {
+      const control = readUnitNumber(szVr, "bVTy");
+      const jitter = readUnitNumber(szVr, "jitter");
+      if (control === 2) dynamics.push("Pressure Size");
+      else if (jitter != null && jitter > 0) dynamics.push(`Size Jitter ${formatNumber(jitter)}%`);
+    }
+    const opVr = readDescriptorField(desc, "opVr");
+    if (readBoolField(desc, "usePaintDynamics") && isPlainObject(opVr)) {
+      const control = readUnitNumber(opVr, "bVTy");
+      if (control === 2) dynamics.push("Pressure Opacity");
+    }
+    if (readBoolField(desc, "useScatter")) {
+      dynamics.push("Scatter");
+    }
+    if (readBoolField(desc, "useTexture")) {
+      dynamics.push("Texture");
+    }
+    if (dynamics.length > 0) {
+      parts.push(dynamics.join(" + "));
+    }
+    const fgHex = readColorHex(readDescriptorField(desc, "FrgC"));
+    if (fgHex) parts.push(`Color ${fgHex}`);
+    return parts.join(" · ");
+  }
+  const charOpts = readDescriptorField(desc, "textToolCharacterOptions");
+  const txtS = isPlainObject(charOpts) ? readDescriptorField(charOpts, "TxtS") : void 0;
+  if (isPlainObject(txtS)) {
+    const fontName = readDescriptorField(txtS, "fontPostScriptName");
+    if (typeof fontName === "string" && fontName.length > 0) {
+      parts.push(fontName);
+    }
+    const size = readUnitNumber(txtS, "Sz");
+    if (size != null) {
+      parts.push(`${formatNumber(size)}pt`);
+    }
+    if (readBoolField(txtS, "syntheticBold")) parts.push("Bold");
+    if (readBoolField(txtS, "syntheticItalic")) parts.push("Italic");
+    const tracking = readUnitNumber(txtS, "Trck");
+    if (tracking != null && tracking !== 0) {
+      parts.push(`Track ${tracking > 0 ? "+" : ""}${formatNumber(tracking)}`);
+    }
+    const paraOpts = readDescriptorField(desc, "textToolParagraphOptions");
+    const paraStyle = isPlainObject(paraOpts) ? readDescriptorField(paraOpts, "paragraphStyle") : void 0;
+    if (isPlainObject(paraStyle)) {
+      const algn = readDescriptorField(paraStyle, "Algn");
+      if (isPlainObject(algn) && typeof algn.Alg === "string") {
+        parts.push(ALIGN_LABELS[algn.Alg] ?? algn.Alg);
+      }
+    }
+    const textColor = readColorHex(readDescriptorField(txtS, "Clr"));
+    if (textColor) parts.push(`Color ${textColor}`);
+    return parts.join(" · ");
+  }
+  return parts.join(" · ");
+}
+function formatToolPresetTooltip(entry) {
+  if (!Array.isArray(entry) || entry.length < 2) return "";
+  const rawName = typeof entry[0] === "string" ? entry[0].split("=").pop() ?? "" : "";
+  const summary = summarizeToolPreset(entry);
+  if (rawName && summary) return `${rawName}
+${summary}`;
+  return rawName || summary;
+}
+function validateDescriptorFieldValue(field, path, depth) {
+  if (depth > 16) return `Descriptor nesting too deep at ${path}.`;
+  if (!isPlainObject(field)) return `Field ${path} must be an object with { "t", "v" }.`;
+  if (typeof field.t !== "string" || !VALID_DESCRIPTOR_VALUE_TYPES.has(field.t)) {
+    return `Field ${path} has unsupported descriptor type "${String(field.t)}".`;
+  }
+  const t = field.t;
+  const v = field.v;
+  switch (t) {
+    case "bool":
+      if (typeof v !== "boolean") return `Field ${path} ("bool") must have a boolean "v".`;
+      return null;
+    case "long":
+    case "doub":
+    case "comp":
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        return `Field ${path} ("${t}") must have a finite numeric "v".`;
+      }
+      return null;
+    case "TEXT":
+      if (typeof v !== "string") return `Field ${path} ("TEXT") must have a string "v".`;
+      return null;
+    case "UntF":
+      if (!isPlainObject(v) || typeof v.type !== "string" || v.type.length === 0 || typeof v.val !== "number" || !Number.isFinite(v.val)) {
+        return `Field ${path} ("UntF") must have { "type": string, "val": number }.`;
+      }
+      return null;
+    case "enum": {
+      if (!isPlainObject(v)) return `Field ${path} ("enum") must have an object "v".`;
+      const keys = Object.keys(v);
+      if (keys.length !== 1 || typeof v[keys[0]] !== "string") {
+        return `Field ${path} ("enum") must have exactly one string key/value pair.`;
+      }
+      return null;
+    }
+    case "Objc":
+      return validateDescriptorObject(v, path, depth + 1);
+    case "VlLs":
+    case "obj ": {
+      if (!Array.isArray(v)) return `Field ${path} ("${t}") must have an array "v".`;
+      for (let i = 0; i < v.length; i++) {
+        const err = validateDescriptorFieldValue(v[i], `${path}[${i}]`, depth + 1);
+        if (err) return err;
+      }
+      return null;
+    }
+    default:
+      if (v === void 0) return `Field ${path} ("${t}") is missing "v".`;
+      return null;
+  }
+}
+function validateDescriptorObject(value, path, depth) {
+  if (depth > 16) return `Descriptor nesting too deep at ${path}.`;
+  if (!isPlainObject(value)) return `${path} must be a JSON object.`;
+  if (typeof value.classID !== "string" || value.classID.trim().length === 0) {
+    return `${path} must include a non-empty string "classID".`;
+  }
+  for (const key of Object.keys(value)) {
+    if (key === "classID" || key === "__name") continue;
+    const err = validateDescriptorFieldValue(value[key], `${path}.${key}`, depth + 1);
+    if (err) return err;
+  }
+  return null;
+}
+function validateToolPresetDescriptor(value) {
+  const err = validateDescriptorObject(value, "descriptor", 0);
+  if (err) return { ok: false, error: err };
+  const cloned = JSON.parse(JSON.stringify(value));
+  return { ok: true, descriptor: cloned };
+}
+function parseToolPresetDescriptorJson(rawJson) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `Invalid JSON: ${message}` };
+  }
+  return validateToolPresetDescriptor(parsed);
+}
+function formatToolPresetDescriptorJson(descriptor) {
+  return JSON.stringify(descriptor, null, 2);
+}
+function cloneDescriptorWithColorOption(descriptor, includeColor) {
+  const cloned = JSON.parse(JSON.stringify(descriptor));
+  if (!includeColor && "FrgC" in cloned) {
+    delete cloned.FrgC;
+  }
+  return cloned;
+}
+function resolveStorage(explicit) {
+  if (explicit !== void 0) return explicit;
+  if (typeof window !== "undefined") {
+    const winWithStorage = window;
+    if (winWithStorage.appLocalStorage) return winWithStorage.appLocalStorage;
+    try {
+      if (window.localStorage) return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+function loadSavedToolPresets(storage) {
+  const store = resolveStorage(storage);
+  if (!store) return { hasSaved: false, presets: [] };
+  let raw = null;
+  try {
+    raw = store.getItem(TOOL_PRESETS_STORAGE_KEY);
+  } catch {
+    return { hasSaved: false, presets: [] };
+  }
+  if (raw == null) return { hasSaved: false, presets: [] };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { hasSaved: false, presets: [] };
+  }
+  if (!isPlainObject(parsed) || parsed.version !== 1 || !Array.isArray(parsed.presets)) {
+    return { hasSaved: false, presets: [] };
+  }
+  const validated = [];
+  for (const item of parsed.presets) {
+    if (!Array.isArray(item) || item.length < 2 || typeof item[0] !== "string") continue;
+    const check = validateToolPresetDescriptor(item[1]);
+    if (check.ok) {
+      validated.push([item[0], check.descriptor]);
+    }
+  }
+  return { hasSaved: true, presets: validated };
+}
+function saveToolPresets(presets, storage) {
+  const store = resolveStorage(storage);
+  if (!store) return false;
+  try {
+    const payload = JSON.stringify({
+      version: 1,
+      presets
+    });
+    store.setItem(TOOL_PRESETS_STORAGE_KEY, payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function clearSavedToolPresets(storage) {
+  const store = resolveStorage(storage);
+  if (!store) return false;
+  try {
+    store.removeItem(TOOL_PRESETS_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // src/core/binary-reader.ts
@@ -2250,6 +2635,960 @@ var FontStore = class {
 };
 var sharedFontStore = new FontStore();
 
+// src/core/keybindings.ts
+var KEYBINDINGS_STORAGE_KEY = "_keybinds_v1";
+var KEYBINDINGS_FORMAT_ID = "osphoto-keybindings-v1";
+var KEY_SPECS = [
+  // Letters
+  ...Array.from({ length: 26 }, (_, idx) => {
+    const ch = String.fromCharCode(65 + idx);
+    return { canonical: ch, codes: ["Key" + ch] };
+  }),
+  // Digits
+  ...Array.from({ length: 10 }, (_, idx) => {
+    const d = String(idx);
+    return { canonical: d, codes: ["Digit" + d, "Numpad" + d] };
+  }),
+  // Function keys
+  ...Array.from({ length: 12 }, (_, idx) => {
+    const f = "F" + String(idx + 1);
+    return { canonical: f, codes: [f] };
+  }),
+  // Punctuation & symbols
+  { canonical: "+", codes: ["NumpadAdd", "Equal"] },
+  { canonical: "-", codes: ["NumpadSubtract", "Minus"] },
+  { canonical: "[", codes: ["BracketLeft"] },
+  { canonical: "]", codes: ["BracketRight"] },
+  { canonical: ";", codes: ["Semicolon"] },
+  { canonical: "'", codes: ["Quote"] },
+  { canonical: ",", codes: ["Comma"] },
+  { canonical: ".", codes: ["Period"] },
+  { canonical: "/", codes: ["Slash", "NumpadDivide"] },
+  { canonical: "\\", codes: ["Backslash", "IntlBackslash"] },
+  { canonical: "`", codes: ["Backquote"] },
+  // Special / navigation keys
+  { canonical: "Enter", codes: ["Enter", "NumpadEnter"] },
+  { canonical: "Backspace", codes: ["Backspace"] },
+  { canonical: "Delete", codes: ["Delete"] },
+  { canonical: "Tab", codes: ["Tab"] },
+  { canonical: "Space", codes: ["Space"] },
+  { canonical: "Escape", codes: ["Escape"] },
+  { canonical: "Home", codes: ["Home"] },
+  { canonical: "End", codes: ["End"] },
+  { canonical: "PageUp", codes: ["PageUp"] },
+  { canonical: "PageDown", codes: ["PageDown"] },
+  { canonical: "Insert", codes: ["Insert"] },
+  { canonical: "Left", codes: ["ArrowLeft"] },
+  { canonical: "Right", codes: ["ArrowRight"] },
+  { canonical: "Up", codes: ["ArrowUp"] },
+  { canonical: "Down", codes: ["ArrowDown"] }
+];
+var CODE_TO_CANONICAL = /* @__PURE__ */ new Map();
+var CANONICAL_TO_SPEC = /* @__PURE__ */ new Map();
+for (const spec of KEY_SPECS) {
+  CANONICAL_TO_SPEC.set(spec.canonical, spec);
+  for (const code of spec.codes) {
+    CODE_TO_CANONICAL.set(code, spec.canonical);
+  }
+}
+var MODIFIER_CODES = /* @__PURE__ */ new Set([
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "OSLeft",
+  "OSRight",
+  "CapsLock",
+  "NumLock",
+  "ScrollLock",
+  ""
+]);
+var KEY_TOKEN_ALIASES = {
+  "=": { key: "+" },
+  plus: { key: "+" },
+  equal: { key: "+" },
+  minus: { key: "-" },
+  "{": { key: "[", impliedShift: true },
+  "}": { key: "]", impliedShift: true },
+  "<": { key: ",", impliedShift: true },
+  ">": { key: ".", impliedShift: true },
+  "?": { key: "/", impliedShift: true },
+  del: { key: "Delete" },
+  delete: { key: "Delete" },
+  bksp: { key: "Backspace" },
+  backspace: { key: "Backspace" },
+  return: { key: "Enter" },
+  enter: { key: "Enter" },
+  esc: { key: "Escape" },
+  escape: { key: "Escape" },
+  tab: { key: "Tab" },
+  space: { key: "Space" },
+  spacebar: { key: "Space" },
+  home: { key: "Home" },
+  end: { key: "End" },
+  pgup: { key: "PageUp" },
+  pageup: { key: "PageUp" },
+  pgdn: { key: "PageDown" },
+  pagedown: { key: "PageDown" },
+  ins: { key: "Insert" },
+  insert: { key: "Insert" },
+  left: { key: "Left" },
+  arrowleft: { key: "Left" },
+  right: { key: "Right" },
+  arrowright: { key: "Right" },
+  up: { key: "Up" },
+  arrowup: { key: "Up" },
+  down: { key: "Down" },
+  arrowdown: { key: "Down" },
+  backslash: { key: "\\" },
+  slash: { key: "/" },
+  backquote: { key: "`" },
+  tilde: { key: "`", impliedShift: true },
+  comma: { key: "," },
+  period: { key: "." },
+  semicolon: { key: ";" },
+  quote: { key: "'" },
+  bracketleft: { key: "[" },
+  bracketright: { key: "]" },
+  ff: { key: "F4" }
+};
+var BROWSER_RESERVED_REASONS = {
+  "Ctrl+T": "Browser New Tab in web mode (native capture in desktop)",
+  "Ctrl+W": "Browser Close Tab in web mode (native capture in desktop)",
+  "Ctrl+N": "Browser New Window in web mode (native capture in desktop)",
+  "Ctrl+Shift+N": "Browser New Private Window in web mode (native capture in desktop)",
+  "Ctrl+Shift+T": "Browser Reopen Closed Tab in web mode (native capture in desktop)",
+  "Ctrl+Tab": "Browser Next Tab in web mode (native capture in desktop)",
+  "Ctrl+Shift+Tab": "Browser Previous Tab in web mode (native capture in desktop)",
+  "Ctrl+Q": "Browser Quit in web mode (native capture in desktop)",
+  "Ctrl+R": "Browser Reload in web mode (native capture in desktop)",
+  "Ctrl+Shift+R": "Browser Hard Reload in web mode (native capture in desktop)",
+  F11: "Browser Fullscreen in web mode (native capture in desktop)",
+  F12: "Browser Developer Tools in web mode (native capture in desktop)",
+  "Ctrl+1": "Browser Tab 1 in some browsers (native capture in desktop)",
+  "Ctrl+2": "Browser Tab 2 in some browsers (native capture in desktop)",
+  "Ctrl+3": "Browser Tab 3 in some browsers (native capture in desktop)",
+  "Ctrl+4": "Browser Tab 4 in some browsers (native capture in desktop)",
+  "Ctrl+5": "Browser Tab 5 in some browsers (native capture in desktop)",
+  "Ctrl+6": "Browser Tab 6 in some browsers (native capture in desktop)",
+  "Ctrl+7": "Browser Tab 7 in some browsers (native capture in desktop)",
+  "Ctrl+8": "Browser Tab 8 in some browsers (native capture in desktop)",
+  "Ctrl+9": "Browser Last Tab in some browsers (native capture in desktop)"
+};
+function isMacLikePlatform() {
+  if (typeof navigator === "undefined") return false;
+  const plat = (navigator.platform || "").toUpperCase();
+  if (plat.indexOf("MAC") >= 0) return true;
+  return (navigator.userAgent || "").toLowerCase().indexOf("mac") >= 0;
+}
+function buildCanonicalCombo(key, ctrl, alt, shift) {
+  const spec = CANONICAL_TO_SPEC.get(key);
+  if (!spec) return null;
+  const parts = [];
+  if (ctrl) parts.push("Ctrl");
+  if (alt) parts.push("Alt");
+  if (shift) parts.push("Shift");
+  parts.push(spec.canonical);
+  return parts.join("+");
+}
+function comboFromKeyEvent(code, ctrl, alt, shift) {
+  if (!code || MODIFIER_CODES.has(code)) return null;
+  const canonicalKey = CODE_TO_CANONICAL.get(code);
+  if (!canonicalKey) return null;
+  return buildCanonicalCombo(canonicalKey, ctrl, alt, shift);
+}
+function parseShortcutCombo(raw) {
+  if (raw == null) return null;
+  const trimmed = String(raw).trim();
+  if (trimmed === "") return null;
+  if (trimmed === "+") {
+    const spec2 = CANONICAL_TO_SPEC.get("+");
+    return { ctrl: false, alt: false, shift: false, key: "+", canonical: "+", codes: spec2.codes };
+  }
+  const tokens = [];
+  let remainder = trimmed;
+  while (remainder.length > 0) {
+    const plusIdx = remainder.indexOf("+");
+    if (plusIdx === -1) {
+      const part = remainder.trim();
+      if (part !== "") tokens.push(part);
+      break;
+    }
+    const left = remainder.slice(0, plusIdx).trim();
+    if (left !== "") tokens.push(left);
+    remainder = remainder.slice(plusIdx + 1).trim();
+    if (remainder === "") {
+      tokens.push("+");
+      break;
+    }
+    if (remainder.startsWith("+") && remainder.slice(1).trim() === "") {
+      tokens.push("+");
+      break;
+    }
+  }
+  if (tokens.length === 0) return null;
+  let ctrl = false;
+  let alt = false;
+  let shift = false;
+  let mainKey = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const lower = tok.toLowerCase();
+    const isLast = i === tokens.length - 1;
+    if (!isLast || tokens.length > 1) {
+      if (lower === "ctrl" || lower === "control" || lower === "cmd" || lower === "command" || lower === "meta") {
+        ctrl = true;
+        continue;
+      }
+      if (lower === "alt" || lower === "opt" || lower === "option") {
+        alt = true;
+        continue;
+      }
+      if (lower === "shift") {
+        shift = true;
+        continue;
+      }
+    }
+    if (!isLast) return null;
+    if (CANONICAL_TO_SPEC.has(tok)) {
+      mainKey = tok;
+    } else if (tok.length === 1 && CANONICAL_TO_SPEC.has(tok.toUpperCase())) {
+      mainKey = tok.toUpperCase();
+    } else if (/^f([1-9]|1[0-2])$/i.test(tok)) {
+      mainKey = tok.toUpperCase();
+    } else if (CODE_TO_CANONICAL.has(tok)) {
+      mainKey = CODE_TO_CANONICAL.get(tok);
+    } else if (KEY_TOKEN_ALIASES[lower]) {
+      const alias = KEY_TOKEN_ALIASES[lower];
+      mainKey = alias.key;
+      if (alias.impliedShift) shift = true;
+    } else {
+      return null;
+    }
+  }
+  if (!mainKey) return null;
+  const spec = CANONICAL_TO_SPEC.get(mainKey);
+  if (!spec) return null;
+  const canonical = buildCanonicalCombo(spec.canonical, ctrl, alt, shift);
+  if (!canonical) return null;
+  return { ctrl, alt, shift, key: spec.canonical, canonical, codes: spec.codes };
+}
+function normalizeShortcutCombo(raw) {
+  const parsed = parseShortcutCombo(raw);
+  return parsed ? parsed.canonical : null;
+}
+function comboFromKeyDescriptors(entries) {
+  if (entries == null) return null;
+  if (typeof entries === "string") {
+    return normalizeShortcutCombo(entries);
+  }
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  let ctrl = false;
+  let alt = false;
+  let shift = false;
+  let mainKey = null;
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (typeof entry === "string") {
+      const parsed = parseShortcutCombo(entry);
+      if (parsed) {
+        ctrl = ctrl || parsed.ctrl;
+        alt = alt || parsed.alt;
+        shift = shift || parsed.shift;
+        mainKey = parsed.key;
+      }
+      continue;
+    }
+    if (entry === KeyboardState.CTRL || entry.VM === "Ctrl") {
+      ctrl = true;
+    } else if (entry === KeyboardState.ALT || entry.VM === "Alt") {
+      alt = true;
+    } else if (entry === KeyboardState.SHIFT || entry.VM === "Shift") {
+      shift = true;
+    } else if (entry.Ll && entry.Ll.length > 0) {
+      const mapped = CODE_TO_CANONICAL.get(entry.Ll[0]);
+      if (mapped) mainKey = mapped;
+    } else if (entry.VM) {
+      const parsed = parseShortcutCombo(entry.VM);
+      if (parsed) {
+        shift = shift || parsed.shift;
+        mainKey = parsed.key;
+      }
+    }
+  }
+  if (!mainKey) return null;
+  return buildCanonicalCombo(mainKey, ctrl, alt, shift);
+}
+function formatComboForDisplay(combo, isMac) {
+  if (!combo) return "";
+  const parsed = parseShortcutCombo(combo);
+  if (!parsed) return combo;
+  const mac = isMac !== void 0 ? isMac : isMacLikePlatform();
+  const keyLabel = parsed.key;
+  if (!parsed.ctrl && !parsed.alt && !parsed.shift) {
+    return keyLabel;
+  }
+  if (mac) {
+    const parts = [];
+    if (parsed.alt) parts.push("⌥");
+    if (parsed.shift) parts.push("⇧");
+    if (parsed.ctrl) parts.push("⌘");
+    parts.push(keyLabel);
+    return parts.join(" ");
+  }
+  const mods = [];
+  if (parsed.alt) mods.push("Alt");
+  if (parsed.shift) mods.push("Shift");
+  if (parsed.ctrl) mods.push("Ctrl");
+  return mods.join("+") + "+" + keyLabel;
+}
+function getBrowserReservedWarning(combo) {
+  if (typeof window !== "undefined" && window.osphotoDesktop?.isElectron === true) {
+    return null;
+  }
+  const normalized = normalizeShortcutCombo(combo);
+  if (!normalized) return null;
+  return BROWSER_RESERVED_REASONS[normalized] ?? null;
+}
+var ALL_KEY_DESCRIPTORS = [
+  KeyboardState.ENTER,
+  KeyboardState.ESCAPE,
+  KeyboardState.SPACE,
+  KeyboardState.TAB,
+  KeyboardState.HOME,
+  KeyboardState.END,
+  KeyboardState.ARROW_LEFT,
+  KeyboardState.ARROW_UP,
+  KeyboardState.ARROW_RIGHT,
+  KeyboardState.ARROW_DOWN,
+  KeyboardState.$s,
+  KeyboardState.RK,
+  KeyboardState.XB,
+  KeyboardState.aCg,
+  KeyboardState.BACKSPACE,
+  KeyboardState.DELETE,
+  KeyboardState.ash,
+  KeyboardState.abF,
+  KeyboardState.aEQ,
+  KeyboardState.$S,
+  KeyboardState.Xl,
+  KeyboardState.kT,
+  KeyboardState.y1,
+  KeyboardState.o$,
+  KeyboardState.m,
+  KeyboardState.Xr,
+  KeyboardState.ia,
+  KeyboardState.HN,
+  KeyboardState.E,
+  KeyboardState.dx,
+  KeyboardState.ib,
+  KeyboardState.Kb,
+  KeyboardState.xs,
+  KeyboardState.Rd,
+  KeyboardState.oT,
+  KeyboardState.yn,
+  KeyboardState.nV,
+  KeyboardState._u,
+  KeyboardState.Sz,
+  KeyboardState.Jx,
+  KeyboardState.qL,
+  KeyboardState.J_,
+  KeyboardState.ub,
+  KeyboardState.e1,
+  KeyboardState.U7,
+  KeyboardState.Qf,
+  KeyboardState.a45,
+  KeyboardState.wH,
+  KeyboardState.$b,
+  KeyboardState.zZ,
+  ...KeyboardState.DIGITS,
+  KeyboardState.a8E,
+  KeyboardState.a61,
+  KeyboardState.aHC,
+  KeyboardState.a9p,
+  KeyboardState.a6X,
+  KeyboardState.ahL,
+  KeyboardState.aJZ,
+  KeyboardState.a5W,
+  KeyboardState.afQ,
+  KeyboardState.aiw,
+  KeyboardState.aL_,
+  KeyboardState.ask
+];
+var CODE_TO_DESCRIPTOR = /* @__PURE__ */ new Map();
+for (const desc of ALL_KEY_DESCRIPTORS) {
+  for (const code of desc.Ll) {
+    if (!CODE_TO_DESCRIPTOR.has(code)) {
+      CODE_TO_DESCRIPTOR.set(code, desc);
+    }
+  }
+}
+function findKeyDescriptorForCode(code) {
+  if (!code) return null;
+  return CODE_TO_DESCRIPTOR.get(code) ?? null;
+}
+var NON_TEXT_INPUT_TYPES = /* @__PURE__ */ new Set([
+  "button",
+  "checkbox",
+  "radio",
+  "range",
+  "submit",
+  "reset",
+  "color",
+  "file",
+  "image",
+  "hidden"
+]);
+function isEditableTarget(target) {
+  if (!target || typeof target !== "object") return false;
+  const el = target;
+  if (el.isContentEditable) return true;
+  const tag = (el.tagName || "").toLowerCase();
+  if (tag === "textarea") return true;
+  if (tag === "input") {
+    const typeAttr = (el.getAttribute ? el.getAttribute("type") : null) || "text";
+    return !NON_TEXT_INPUT_TYPES.has(typeAttr.toLowerCase());
+  }
+  return false;
+}
+function dedupeNormalizedCombos(combos) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (let i = 0; i < combos.length; i++) {
+    const normalized = normalizeShortcutCombo(combos[i]);
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      out.push(normalized);
+    }
+  }
+  return out;
+}
+function arraysEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+function normalizeMatchName(name) {
+  return name.replace(/\u2026/g, "...").replace(/\.{3}$/, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function decodeXmlEntities(text) {
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+}
+function getDefaultStorage() {
+  if (typeof window !== "undefined") {
+    const winWithAppStorage = window;
+    if (winWithAppStorage.appLocalStorage) return winWithAppStorage.appLocalStorage;
+    try {
+      if (window.localStorage) return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+var KeybindingManager = class {
+  constructor() {
+    this.actionsById = /* @__PURE__ */ new Map();
+    this.actionOrder = [];
+    this.preset = "osphoto";
+    this.overrides = /* @__PURE__ */ new Map();
+    this.listeners = /* @__PURE__ */ new Set();
+    this.comboIndex = /* @__PURE__ */ new Map();
+    this.indexDirty = true;
+    this.recordingActive = false;
+    this.storageLoaded = false;
+  }
+  registerAction(def) {
+    const normalizedDef = {
+      ...def,
+      defaultBindings: dedupeNormalizedCombos(def.defaultBindings),
+      photoshopBindings: def.photoshopBindings ? dedupeNormalizedCombos(def.photoshopBindings) : void 0
+    };
+    if (!this.actionsById.has(def.id)) {
+      this.actionOrder.push(def.id);
+    }
+    this.actionsById.set(def.id, normalizedDef);
+    this.indexDirty = true;
+  }
+  registerActions(defs) {
+    for (let i = 0; i < defs.length; i++) {
+      this.registerAction(defs[i]);
+    }
+  }
+  updateActionLabel(id, label, group, menuPath) {
+    const existing = this.actionsById.get(id);
+    if (!existing) return;
+    existing.label = label;
+    if (group !== void 0) existing.group = group;
+    if (menuPath !== void 0) existing.menuPath = menuPath;
+  }
+  getAction(id) {
+    return this.actionsById.get(id);
+  }
+  getAllActions() {
+    const out = [];
+    for (let i = 0; i < this.actionOrder.length; i++) {
+      const def = this.actionsById.get(this.actionOrder[i]);
+      if (def) out.push(def);
+    }
+    return out;
+  }
+  getActionsByCategory(category) {
+    const all = this.getAllActions();
+    if (category === "all") return all;
+    return all.filter((item) => item.category === category);
+  }
+  getPreset() {
+    return this.preset;
+  }
+  isModifiedFromPreset() {
+    for (const [id, overrideBindings] of this.overrides.entries()) {
+      const def = this.actionsById.get(id);
+      if (!def) {
+        if (overrideBindings.length > 0) return true;
+        continue;
+      }
+      if (!arraysEqual(overrideBindings, this.getDefaultBindings(id, this.preset))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  getPresetDisplayName() {
+    if (this.isModifiedFromPreset()) return "Custom";
+    return this.preset === "photoshop" ? "Photoshop Classic" : "OSPhoto Defaults";
+  }
+  getDefaultBindings(id, preset) {
+    const def = this.actionsById.get(id);
+    if (!def) return [];
+    const targetPreset = preset ?? this.preset;
+    if (targetPreset === "photoshop" && def.photoshopBindings !== void 0) {
+      return def.photoshopBindings.slice();
+    }
+    return def.defaultBindings.slice();
+  }
+  getBindings(id) {
+    const override = this.overrides.get(id);
+    if (override !== void 0) return override.slice();
+    return this.getDefaultBindings(id, this.preset);
+  }
+  isActionCustomized(id) {
+    const override = this.overrides.get(id);
+    if (override === void 0) return false;
+    return !arraysEqual(override, this.getDefaultBindings(id, this.preset));
+  }
+  getPrimaryBinding(id) {
+    const bindings = this.getBindings(id);
+    return bindings.length > 0 ? bindings[0] : null;
+  }
+  getPrimaryDisplayShortcut(id, isMac) {
+    const primary = this.getPrimaryBinding(id);
+    return primary ? formatComboForDisplay(primary, isMac) : "";
+  }
+  findConflicts(combo, excludeActionId) {
+    const normalized = normalizeShortcutCombo(combo);
+    if (!normalized) return [];
+    const excludeDef = excludeActionId ? this.actionsById.get(excludeActionId) : void 0;
+    const matches = this.matchActionsForCombo(normalized);
+    const conflicts = [];
+    for (let i = 0; i < matches.length; i++) {
+      const candidate = matches[i];
+      if (candidate.id === excludeActionId) continue;
+      const isToolGroupShare = Boolean(
+        excludeDef && excludeDef.category === "tools" && excludeDef.toolId != null && candidate.category === "tools" && candidate.toolId != null && excludeDef.toolGroupIndex != null && excludeDef.toolGroupIndex === candidate.toolGroupIndex
+      );
+      conflicts.push({
+        actionId: candidate.id,
+        label: candidate.label,
+        category: candidate.category,
+        group: candidate.group,
+        isToolGroupShare
+      });
+    }
+    return conflicts;
+  }
+  setBindings(id, combos, options) {
+    const normalized = dedupeNormalizedCombos(combos);
+    const resolveConflicts = options?.resolveConflicts ?? false;
+    if (resolveConflicts) {
+      for (let i = 0; i < normalized.length; i++) {
+        const combo = normalized[i];
+        const conflicts = this.findConflicts(combo, id);
+        for (let c = 0; c < conflicts.length; c++) {
+          this.removeBindingInternal(conflicts[c].actionId, combo);
+        }
+      }
+    }
+    this.setOverrideInternal(id, normalized);
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+    return normalized;
+  }
+  addBinding(id, combo, options) {
+    const normalized = normalizeShortcutCombo(combo);
+    if (!normalized) return this.getBindings(id);
+    const current = this.getBindings(id);
+    let next;
+    if (options?.replacePrimary) {
+      next = [normalized, ...current.filter((item) => item !== normalized)];
+    } else {
+      next = current.includes(normalized) ? current : [...current, normalized];
+    }
+    return this.setBindings(id, next, {
+      resolveConflicts: options?.resolveConflicts ?? false,
+      persist: options?.persist,
+      notify: options?.notify
+    });
+  }
+  removeBinding(id, combo, options) {
+    const normalized = normalizeShortcutCombo(combo);
+    if (!normalized) return this.getBindings(id);
+    this.removeBindingInternal(id, normalized);
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+    return this.getBindings(id);
+  }
+  clearBindings(id, options) {
+    this.setBindings(id, [], {
+      resolveConflicts: false,
+      persist: options?.persist,
+      notify: options?.notify
+    });
+  }
+  resetAction(id, options) {
+    this.overrides.delete(id);
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+  }
+  applyPreset(preset, options) {
+    this.preset = preset;
+    this.overrides.clear();
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+  }
+  resetAll(options) {
+    this.preset = "osphoto";
+    this.overrides.clear();
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+  }
+  matchActionsForCombo(combo) {
+    const normalized = normalizeShortcutCombo(combo);
+    if (!normalized) return [];
+    if (this.indexDirty) this.rebuildComboIndex();
+    const found = this.comboIndex.get(normalized);
+    return found ? found.slice() : [];
+  }
+  matchActionsForKeyEvent(code, ctrl, alt, shift) {
+    const combo = comboFromKeyEvent(code, ctrl, alt, shift);
+    if (!combo) return { combo: null, exact: [], shiftCycleTools: [] };
+    const exact = this.matchActionsForCombo(combo);
+    let shiftCycleTools = [];
+    if (exact.length === 0 && !ctrl && !alt && shift) {
+      const baseCombo = comboFromKeyEvent(code, false, false, false);
+      if (baseCombo) {
+        shiftCycleTools = this.matchActionsForCombo(baseCombo).filter(
+          (item) => item.category === "tools" && item.toolId != null
+        );
+      }
+    }
+    return { combo, exact, shiftCycleTools };
+  }
+  matchesAction(actionId, code, ctrl, alt, shift) {
+    const combo = comboFromKeyEvent(code, ctrl, alt, shift);
+    if (!combo) return false;
+    return this.getBindings(actionId).includes(combo);
+  }
+  setRecordingActive(active) {
+    this.recordingActive = active;
+  }
+  isRecordingActive() {
+    return this.recordingActive;
+  }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  loadFromStorage(storage, force = false) {
+    if (this.storageLoaded && !force) return true;
+    const store = storage !== void 0 ? storage : getDefaultStorage();
+    if (!store) return false;
+    this.storageLoaded = true;
+    let raw = null;
+    try {
+      raw = store.getItem(KEYBINDINGS_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+    if (!raw) return false;
+    const res = this.importJson(raw, { persist: false, notify: false });
+    return res.ok;
+  }
+  saveToStorage(storage) {
+    const store = storage !== void 0 ? storage : getDefaultStorage();
+    if (!store) return false;
+    const payload = {
+      format: KEYBINDINGS_FORMAT_ID,
+      version: 1,
+      preset: this.preset,
+      overrides: {}
+    };
+    for (const [id, bindings] of this.overrides.entries()) {
+      const def = this.actionsById.get(id);
+      if (!def || !arraysEqual(bindings, this.getDefaultBindings(id, this.preset))) {
+        payload.overrides[id] = bindings.slice();
+      }
+    }
+    try {
+      store.setItem(KEYBINDINGS_STORAGE_KEY, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  exportJson() {
+    const overridesObj = {};
+    for (const [id, bindings] of this.overrides.entries()) {
+      const def = this.actionsById.get(id);
+      if (!def || !arraysEqual(bindings, this.getDefaultBindings(id, this.preset))) {
+        overridesObj[id] = bindings.slice();
+      }
+    }
+    const snapshot = {};
+    for (let i = 0; i < this.actionOrder.length; i++) {
+      const id = this.actionOrder[i];
+      const def = this.actionsById.get(id);
+      if (!def || def.readonlyDisplay) continue;
+      snapshot[id] = this.getBindings(id);
+    }
+    return JSON.stringify(
+      {
+        format: KEYBINDINGS_FORMAT_ID,
+        version: 1,
+        preset: this.preset,
+        overrides: overridesObj,
+        bindings: snapshot
+      },
+      null,
+      2
+    );
+  }
+  importJson(jsonText, options) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: 0,
+        warnings: [],
+        error: "Invalid JSON file."
+      };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: 0,
+        warnings: [],
+        error: "Keybindings payload must be a JSON object."
+      };
+    }
+    const obj = parsed;
+    if (obj.format !== void 0 && obj.format !== KEYBINDINGS_FORMAT_ID) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: 0,
+        warnings: [],
+        error: "Unsupported keybindings format: " + String(obj.format)
+      };
+    }
+    const nextPreset = obj.preset === "photoshop" ? "photoshop" : "osphoto";
+    const sourceMap = obj.overrides && typeof obj.overrides === "object" && !Array.isArray(obj.overrides) ? obj.overrides : obj.bindings && typeof obj.bindings === "object" && !Array.isArray(obj.bindings) ? obj.bindings : null;
+    if (!sourceMap) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: 0,
+        warnings: [],
+        error: "Missing overrides or bindings object."
+      };
+    }
+    const warnings = [];
+    let importedCount = 0;
+    let skippedCount = 0;
+    this.preset = nextPreset;
+    this.overrides.clear();
+    for (const [id, rawVal] of Object.entries(sourceMap)) {
+      if (!Array.isArray(rawVal)) {
+        skippedCount++;
+        warnings.push("Skipped invalid entry for " + id);
+        continue;
+      }
+      const validStrings = [];
+      for (let i = 0; i < rawVal.length; i++) {
+        if (typeof rawVal[i] !== "string") {
+          skippedCount++;
+          continue;
+        }
+        const norm = normalizeShortcutCombo(rawVal[i]);
+        if (norm) {
+          validStrings.push(norm);
+        } else {
+          skippedCount++;
+          warnings.push("Ignored unrecognized shortcut '" + String(rawVal[i]) + "' for " + id);
+        }
+      }
+      const deduped = dedupeNormalizedCombos(validStrings);
+      const def = this.actionsById.get(id);
+      if (!def || !arraysEqual(deduped, this.getDefaultBindings(id, this.preset))) {
+        this.overrides.set(id, deduped);
+      }
+      importedCount++;
+    }
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+    return { ok: true, importedCount, skippedCount, warnings };
+  }
+  importPhotoshopKys(xmlText, options) {
+    if (!xmlText || xmlText.indexOf("<photoshop-keyboard-shortcuts") === -1) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount: 0,
+        warnings: [],
+        error: "Not a valid Adobe Photoshop .kys XML file."
+      };
+    }
+    const nameToActionIds = /* @__PURE__ */ new Map();
+    const addLookup = (rawName, actionId) => {
+      const key = normalizeMatchName(rawName);
+      if (!key) return;
+      const list = nameToActionIds.get(key) ?? [];
+      if (!list.includes(actionId)) list.push(actionId);
+      nameToActionIds.set(key, list);
+    };
+    for (let i = 0; i < this.actionOrder.length; i++) {
+      const def = this.actionsById.get(this.actionOrder[i]);
+      if (!def || def.readonlyDisplay) continue;
+      addLookup(def.label, def.id);
+      if (def.psCommandNames) {
+        for (let k = 0; k < def.psCommandNames.length; k++) {
+          addLookup(def.psCommandNames[k], def.id);
+        }
+      }
+    }
+    const warnings = [];
+    let importedCount = 0;
+    let skippedCount = 0;
+    const commandRegex = /<command\b[^>]*\bname="([^"]+)"[^>]*>([\s\S]*?)<\/command>/gi;
+    const shortcutTagRegex = /<shortcut>([^<]*)<\/shortcut>/gi;
+    let cmdMatch;
+    while ((cmdMatch = commandRegex.exec(xmlText)) !== null) {
+      const cmdName = decodeXmlEntities(cmdMatch[1]);
+      const inner = cmdMatch[2];
+      const targetIds = nameToActionIds.get(normalizeMatchName(cmdName));
+      if (!targetIds || targetIds.length === 0) {
+        skippedCount++;
+        continue;
+      }
+      const rawShortcuts = [];
+      let scMatch;
+      shortcutTagRegex.lastIndex = 0;
+      while ((scMatch = shortcutTagRegex.exec(inner)) !== null) {
+        const text = decodeXmlEntities(scMatch[1]).trim();
+        if (text !== "") rawShortcuts.push(text);
+      }
+      const normalized = dedupeNormalizedCombos(rawShortcuts);
+      for (let t = 0; t < targetIds.length; t++) {
+        this.setOverrideInternal(targetIds[t], normalized);
+      }
+      importedCount++;
+    }
+    const toolRegex = /<tool\b[^>]*\bname="([^"]+)"[^>]*>([^<]*)<\/tool>/gi;
+    let toolMatch;
+    while ((toolMatch = toolRegex.exec(xmlText)) !== null) {
+      const toolName = decodeXmlEntities(toolMatch[1]);
+      const rawKey = decodeXmlEntities(toolMatch[2]).trim();
+      const targetIds = nameToActionIds.get(normalizeMatchName(toolName));
+      if (!targetIds || targetIds.length === 0) {
+        skippedCount++;
+        continue;
+      }
+      const normalized = rawKey === "" ? [] : dedupeNormalizedCombos([rawKey]);
+      for (let t = 0; t < targetIds.length; t++) {
+        this.setOverrideInternal(targetIds[t], normalized);
+      }
+      importedCount++;
+    }
+    if (importedCount === 0) {
+      return {
+        ok: false,
+        importedCount: 0,
+        skippedCount,
+        warnings,
+        error: "No matching OSPhoto commands or tools found in .kys file."
+      };
+    }
+    this.indexDirty = true;
+    if (options?.persist !== false) this.saveToStorage();
+    if (options?.notify !== false) this.emitChange();
+    return { ok: true, importedCount, skippedCount, warnings };
+  }
+  setOverrideInternal(id, normalized) {
+    const def = this.actionsById.get(id);
+    if (def && arraysEqual(normalized, this.getDefaultBindings(id, this.preset))) {
+      this.overrides.delete(id);
+    } else {
+      this.overrides.set(id, normalized.slice());
+    }
+  }
+  removeBindingInternal(id, normalizedCombo) {
+    const current = this.getBindings(id);
+    const next = current.filter((item) => item !== normalizedCombo);
+    if (!arraysEqual(current, next)) {
+      this.setOverrideInternal(id, next);
+    }
+  }
+  rebuildComboIndex() {
+    this.comboIndex.clear();
+    for (let i = 0; i < this.actionOrder.length; i++) {
+      const def = this.actionsById.get(this.actionOrder[i]);
+      if (!def || def.readonlyDisplay) continue;
+      const bindings = this.getBindings(def.id);
+      for (let b = 0; b < bindings.length; b++) {
+        const combo = bindings[b];
+        const bucket = this.comboIndex.get(combo);
+        if (bucket) bucket.push(def);
+        else this.comboIndex.set(combo, [def]);
+      }
+    }
+    this.indexDirty = false;
+  }
+  emitChange() {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+};
+var keybindingManager = new KeybindingManager();
+
 // src/core/util-namespace.ts
 function utilBase() {
 }
@@ -2274,6 +3613,9 @@ export {
   GoogleFontsProvider,
   IMPORTED_FONT_LOCATION_PREFIX,
   ImportedFontProvider,
+  KEYBINDINGS_FORMAT_ID,
+  KEYBINDINGS_STORAGE_KEY,
+  KeybindingManager,
   KeyboardState,
   LOCAL_FONT_LOCATION,
   LocalSystemFontProvider,
@@ -2282,36 +3624,56 @@ export {
   PANEL_IDS,
   Point,
   Rect,
+  TOOL_PRESETS_STORAGE_KEY,
   binaryReader,
   bufferToBase64,
+  buildCanonicalCombo,
   buildGoogleFontWoffUrl,
   buildGuidePointGroups,
   classifyFontStyleFlags,
+  clearSavedToolPresets,
   clipboardWriteBridge,
+  cloneDescriptorWithColorOption,
+  comboFromKeyDescriptors,
+  comboFromKeyEvent,
   contextMenuCtorBridge,
   downloadBufferBridge,
   encodeGoogleFontLocation,
   exportFormatLoadBridge,
   filterEditorPanelBridge,
+  findKeyDescriptorForCode,
   formatByteSize,
+  formatComboForDisplay,
+  formatToolPresetDescriptorJson,
+  formatToolPresetTooltip,
+  getBrowserReservedWarning,
+  getToolClassDisplayName,
   hasCompleteSettings,
+  isEditableTarget,
+  isMacLikePlatform,
   isQuickMaskAction,
+  keybindingManager,
   loadRemoteFileBridge,
+  loadSavedToolPresets,
   localSettings,
   localizationTable,
+  normalizeShortcutCombo,
+  parseShortcutCombo,
+  parseToolPresetDescriptorJson,
   pickExistingBundledFallback,
   productVariant,
   registerToolRegistryBridge,
-  scriptDialogCtorBridge,
+  saveToolPresets,
   setClipboardWriteBridge,
   setContextMenuCtorBridge,
   setDownloadBufferBridge,
   setExportFormatLoadBridge,
   setFilterEditorPanelBridge,
   setLoadRemoteFileBridge,
-  setScriptDialogCtorBridge,
   sharedFontStore,
+  summarizeToolPreset,
   toolRegistryBridge,
   util,
+  validateToolPresetDescriptor,
   writeTransformMatrix
 };

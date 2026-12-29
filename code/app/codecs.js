@@ -4857,8 +4857,11 @@ encodeOptions.pG = (function() {
     if ((frameRate & 1) != 0) frameRate++;
     const needsRescale = height2 != currentWidth || frameRate != currentHeight;
     const videoFrameBuffer = needsRescale ? util2.allocatePixelBuffer(height2 * frameRate * 4) : null;
-    const progressiveFrames = encoderOptions ? encoderOptions.ym.frameRate.v : 1e3 / width[0][1];
+    const firstFrameDelayMs = width && width[0] && width[0][1] > 0 ? width[0][1] : 1e3 / 24;
+    const progressiveFrames = encoderOptions ? encoderOptions.ym.frameRate.v : 1e3 / firstFrameDelayMs;
     const bitrateScale = 0.02 * (1 + Math.pow(3.2 * source.qual / 100, 2.3));
+    const rawBitrate = Math.round(bitrateScale * height2 * frameRate * progressiveFrames);
+    const safeBitrate = Number.isFinite(rawBitrate) && rawBitrate > 0 ? rawBitrate : 1e6;
     const mediaLibrary = Mediabunny;
     const videoEncoder = new mediaLibrary.Output({
       format: new mediaLibrary.Mp4OutputFormat(),
@@ -4866,7 +4869,7 @@ encodeOptions.pG = (function() {
     });
     const videoSampleSource = new mediaLibrary.VideoSampleSource({
       codec: "avc",
-      bitrate: Math.round(bitrateScale * height2 * frameRate * progressiveFrames)
+      bitrate: safeBitrate
     });
     const audioBufferSource = new mediaLibrary.AudioBufferSource({
       codec: "aac",
@@ -4875,7 +4878,7 @@ encodeOptions.pG = (function() {
     videoEncoder.addVideoTrack(videoSampleSource);
     if (encoderOptions) videoEncoder.addAudioTrack(audioBufferSource);
     await videoEncoder.start();
-    const endTimeSeconds = (encoderOptions ? setTime.getTimelineBounds(encoderOptions)[1] : width.length * width[0][1] / 1e3) - 1e-6;
+    const endTimeSeconds = (encoderOptions ? setTime.getTimelineBounds(encoderOptions)[1] : width.length * firstFrameDelayMs / 1e3) - 1e-6;
     const audioStartTimeSeconds = encoderOptions ? setTime.getTime(encoderOptions.ym, "time") : 0;
     const audioBuffer = new Float32Array(1024);
     const audioChannelSamplesLeft = audioBuffer.slice(0);
@@ -4911,7 +4914,7 @@ encodeOptions.pG = (function() {
         });
         await videoSampleSource.add(videoTrack);
         videoTrack.close();
-        elapsedSeconds += encoderOptions ? 1 / progressiveFrames : byteArray[1] / 1e3;
+        elapsedSeconds += encoderOptions ? 1 / progressiveFrames : (byteArray[1] > 0 ? byteArray[1] : firstFrameDelayMs) / 1e3;
       } else {
         if (encoderOptions) {
           setTime.setTime(encoderOptions.ym, "time", audioIndex);
@@ -22316,6 +22319,7 @@ import { toolRegistryBridge as TransformTool5 } from "./core.js";
 import { layerStructureTypes as layerStructureTypes5 } from "./engine.js";
 import { Layer as Layer6 } from "./engine.js";
 import { EditorDocument as EditorDocument4 } from "./engine.js";
+import { textLayoutEngine as textLayoutEngine6 } from "./engine.js";
 import { AppMessages as AppMessages2, AppEvent as AppEvent2 } from "./core.js";
 import { downloadBufferBridge, formatByteSize as formatByteSize2 } from "./core.js";
 import { ByteBufferWriter as ByteBufferWriter5 } from "./core.js";
@@ -22580,7 +22584,6 @@ encodeOptions.detectFileFormat = function(inputBuffer) {
   if (bits(entries, [118, 47, 49, 1])) flag = "exr";
   if (bits(entries, [35, 63, 82, 65])) flag = "hdr";
   if (bits(entries, [35, 63, 82, 71])) flag = "hdr";
-  if (bits(entries, [10, 10, 10, 10])) flag = "jsx";
   if (bits(entries, [77, 90])) flag = "exe";
   if (flag == null) {
     if (bits(entries, [0, 5, 22, 7])) flag = "adoub";
@@ -23103,11 +23106,7 @@ encodeOptions.encodeDataSetsToZip = function(sourceBuffer, sourceIndexList, rows
   return UZIP.encode(rowIndex);
 };
 encodeOptions.applyDataSetVariablesToLayers = function(layerList, columnDescriptors, layerAssignments, columnValuesByVarName, traitList, resultModel) {
-  const actionDocument = new AppEvent2(AppMessages2.E.b, true);
   let processedCount = 0;
-  actionDocument.data = {
-    S: AppMessages2.m.ut
-  };
   const renderAction = new AppEvent2(AppMessages2.E.B, true);
   renderAction.U = TransformTool5.layersPanelId;
   renderAction.data = {
@@ -23136,17 +23135,36 @@ encodeOptions.applyDataSetVariablesToLayers = function(layerList, columnDescript
     let transformCenter = columnValuesByVarName[resultModel][imageSourceInfo];
     var pixelCodecInfo = layerList.layers[layerPosition];
     layerList.selectedLayerIndices = [layerPosition];
-    if (traitValueComparison == "textcontent") {
-      actionDocument.data.t4 = "app.activeDocument.activeLayer.textItem.contents = " + JSON.stringify(transformCenter) + ";";
-      columnDescriptors.dispatchEvent(actionDocument);
+    if (traitValueComparison == "textcontent" && pixelCodecInfo.layerExtraData.TySh) {
+      const tySh = pixelCodecInfo.layerExtraData.TySh;
+      const engineData = util6.deepClone(tySh.d6);
+      const textTransform = tySh.t.Y();
+      const normalized = textLayoutEngine6.getNormalizedText(engineData);
+      textLayoutEngine6.deleteTextRangeFromEngineData(engineData, 0, Math.max(0, normalized.length - 1));
+      textLayoutEngine6.insertTextAtOffset(engineData, 0, String(transformCenter).replace(/\r/g, "\n"));
+      const textEditEvent = new AppEvent2(AppMessages2.E.B, true);
+      textEditEvent.U = TransformTool5.typeCreateOrEditToolId;
+      textEditEvent.data = {
+        S: "newED",
+        FF: layerPosition,
+        ary: engineData,
+        t: textTransform
+      };
+      columnDescriptors.dispatchEvent(textEditEvent);
       processedCount++;
     }
     if (traitValueComparison == "visibility" && pixelCodecInfo.isLayerVisible() + "" != transformCenter.toLowerCase()) {
       transformCenter = transformCenter.trim().toLowerCase();
       if (transformCenter != "true" && transformCenter != "false") transformCenter = transformCenter == "" ? "false" : "true";
-      actionDocument.data.t4 = "app.activeDocument.activeLayer.visible = " + transformCenter + ";";
-      if (pixelCodecInfo.isLayerVisible() + "" != transformCenter) {
-        columnDescriptors.dispatchEvent(actionDocument);
+      const wantVisible = transformCenter == "true";
+      if (pixelCodecInfo.isLayerVisible() !== wantVisible) {
+        const visibilityEvent = new AppEvent2(AppMessages2.E.B, true);
+        visibilityEvent.U = TransformTool5.layersPanelId;
+        visibilityEvent.data = {
+          S: Layer6.sU,
+          z: layerPosition
+        };
+        columnDescriptors.dispatchEvent(visibilityEvent);
         processedCount++;
       }
     }
@@ -23176,9 +23194,16 @@ encodeOptions.applyDataSetVariablesToLayers = function(layerList, columnDescript
           cropWidth = sourceRect.width;
           cropHeight = ~~(cropWidth / sourceAspect);
         }
-        actionDocument.data.t4 = "app.activeDocument.activeLayer.visible = false;";
-        columnDescriptors.dispatchEvent(actionDocument);
-        processedCount++;
+        if (pixelCodecInfo.isLayerVisible()) {
+          const hideEvent = new AppEvent2(AppMessages2.E.B, true);
+          hideEvent.U = TransformTool5.layersPanelId;
+          hideEvent.data = {
+            S: Layer6.sU,
+            z: layerPosition
+          };
+          columnDescriptors.dispatchEvent(hideEvent);
+          processedCount++;
+        }
         const decodedPlane = TransformTool5.TransformTool.renderTransformedBitmap([new Uint8Array(imageBufferRef.data), imageChannelMetrics], new Matrix2D5(cropWidth / imageChannelMetrics.width, 0, 0, cropHeight / imageChannelMetrics.height, 0, 0));
         renderPayload.V = decodedPlane.V;
         renderPayload.buffer = decodedPlane.buffer;
@@ -24903,7 +24928,7 @@ import { sourceData as sourceData6 } from "./engine.js";
 import { Layer as Layer7 } from "./engine.js";
 import { EditorDocument as EditorDocument5 } from "./engine.js";
 import { layerEffectProcessor as layerEffectProcessor3 } from "./engine.js";
-import { textLayoutEngine as textLayoutEngine6 } from "./engine.js";
+import { textLayoutEngine as textLayoutEngine7 } from "./engine.js";
 import { illustratorTextResourceBuilder as illustratorTextResourceBuilder2 } from "./engine.js";
 import { cssColorUtil as cssColorUtil3 } from "./engine.js";
 import { documentResourceParser as documentResourceParser2 } from "./engine.js";
@@ -25108,7 +25133,7 @@ psdCodec.parseFormatData = function(psdBuffer, doc) {
         bits.layerExtraData.TySh.d6 = entries[index];
       }
       const _lineOrientationValueValue = bits.layerExtraData.TySh.d6;
-      const lineOrientationBounds = textLayoutEngine6.getTextBoxBounds(_lineOrientationValueValue);
+      const lineOrientationBounds = textLayoutEngine7.getTextBoxBounds(_lineOrientationValueValue);
       const textObjects = _documentResources._DocumentObjects._TextObjects;
       if (textObjects.length <= index) {
         console.log("Txt2 incomplete");
@@ -25128,7 +25153,7 @@ psdCodec.parseFormatData = function(psdBuffer, doc) {
             Type: 1,
             Values: illustratorTextResourceBuilder2.serializeTextArrayEntries(_lineDashArrayValue._FillBackgroundColor._Color._Values)
           };
-          const result = textLayoutEngine6.openTypeFeatureKeys;
+          const result = textLayoutEngine7.openTypeFeatureKeys;
           for (var lineDashIndex = 0; lineDashIndex < result.length; lineDashIndex++)
             if (_lineDashArrayValue[result[lineDashIndex]] != null) _lineDashArray[result[lineDashIndex]] = _lineDashArrayValue[result[lineDashIndex]];
           const pixel = ["_LineCap", "_LineJoin", "_MiterLimit", "_LineDashOffset", "_DigitSet"];
@@ -25158,7 +25183,7 @@ psdCodec.parseFormatData = function(psdBuffer, doc) {
       if (_runArray._AlternateGlyphRun) {
         var paragraphRunStyleArray = _runArray._AlternateGlyphRun._RunArray;
         var minValue = paragraphRunStyleArray.length;
-        const aurValue = _lineOrientationValueValue.EngineDict.AlternateGlyphRun = textLayoutEngine6.initializeAlternateGlyphRun();
+        const aurValue = _lineOrientationValueValue.EngineDict.AlternateGlyphRun = textLayoutEngine7.initializeAlternateGlyphRun();
         for (var lineDashIndex = 0; lineDashIndex < minValue; lineDashIndex++) {
           var textParagraphSheetFeatures = paragraphRunStyleArray[lineDashIndex];
           const glyph = {};
@@ -25197,7 +25222,7 @@ psdCodec.parseFormatData = function(psdBuffer, doc) {
       }
       if (lineOrientationBounds) {
         concat.translate(lineOrientationBounds[0], lineOrientationBounds[1]);
-        textLayoutEngine6.setTextLayoutBoxBounds(_lineOrientationValueValue, [0, 0, lineOrientationBounds[2] - lineOrientationBounds[0], lineOrientationBounds[3] - lineOrientationBounds[1]]);
+        textLayoutEngine7.setTextLayoutBoxBounds(_lineOrientationValueValue, [0, 0, lineOrientationBounds[2] - lineOrientationBounds[0], lineOrientationBounds[3] - lineOrientationBounds[1]]);
       } else {
         if (word._Bezier && word._Bezier._Points) {
           var bezierPoints = word._Bezier._Points;
@@ -25237,7 +25262,7 @@ psdCodec.parseFormatData = function(psdBuffer, doc) {
             vmsk: new Layer7.vectorMaskState(),
             vogk: null
           };
-          textLayoutEngine6.buildVectorMaskPath(bits.layerExtraData.TySh);
+          textLayoutEngine7.buildVectorMaskPath(bits.layerExtraData.TySh);
         }
       }
       if (_lineOrientationValue._LineOrientation == "i2") _lineOrientationValueValue._LineOrientation = 2;
@@ -25322,13 +25347,13 @@ psdCodec.decodeContainerData = function(add, inputState, alpha) {
     }
     if (record.layerExtraData.TySh) {
       const textIndexBuffer = record.layerExtraData.TySh.d6;
-      const textKind = textLayoutEngine6.determineTextShapeType(textIndexBuffer);
+      const textKind = textLayoutEngine7.determineTextShapeType(textIndexBuffer);
       record.layerExtraData.TySh.rg.TextIndex = {
         t: "long",
         v: push.length
       };
       push.push(textIndexBuffer);
-      if (textKind == 2) textLayoutEngine6.syncTextOnPathCurveFromVectorMask(record.layerExtraData.TySh);
+      if (textKind == 2) textLayoutEngine7.syncTextOnPathCurveFromVectorMask(record.layerExtraData.TySh);
     }
     const strokeStyleResolution = record.layerExtraData.vstk;
     if (strokeStyleResolution) strokeStyleResolution.strokeStyleResolution.v = add.docResolutionDpi;
@@ -26240,12 +26265,12 @@ parseLayerMetadata.parseXcfLayer = function(textLayerIndex, offset, dataOffset, 
           textRunIndex = fontColor.textContent;
         }
         positionBuffer.layerExtraData.lnsr = "rend";
-        positionBuffer.layerExtraData.TySh = textLayoutEngine6.createTextLayerData(0, 0);
+        positionBuffer.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(0, 0);
         positionBuffer.layerExtraData.TySh.iy = new Rect7(0, 0, 100, 100);
         positionBuffer.layerExtraData.TySh.t = new Matrix2D6(1, 0, 0, 1, positionBuffer.boundsRect.x, positionBuffer.boundsRect.y);
         const justificationHelper = positionBuffer.layerExtraData.TySh.d6;
-        textLayoutEngine6.insertTextAtOffset(justificationHelper, 0, textRunIndex);
-        const styleTransform = textLayoutEngine6.getCommonTextStyleForRange(justificationHelper, 0, 0);
+        textLayoutEngine7.insertTextAtOffset(justificationHelper, 0, textRunIndex);
+        const styleTransform = textLayoutEngine7.getCommonTextStyleForRange(justificationHelper, 0, 0);
         const isFallbackAllowed = textWidth.justify;
         let shouldReadAdditionalProps = textWidth["line-spacing"];
         if (renderMode) styleTransform.textCharStyleData.FillColor = {
@@ -26280,15 +26305,15 @@ parseLayerMetadata.parseXcfLayer = function(textLayerIndex, offset, dataOffset, 
             }
             if (layoutScale != boxWidth.length) fillSettings = fillSettings.slice(0, layoutScale - 1).split(" ").join("") + "-" + fillSettings.slice(layoutScale).split(" ").join("");
           }
-          textLayoutEngine6.setFontIndexByName(styleTransform, fillSettings);
+          textLayoutEngine7.setFontIndexByName(styleTransform, fillSettings);
         }
-        textLayoutEngine6.applyTextStyleBundleToRange(justificationHelper, 0, textRunIndex.length, styleTransform);
+        textLayoutEngine7.applyTextStyleBundleToRange(justificationHelper, 0, textRunIndex.length, styleTransform);
         const conditionalFormat = textWidth["box-width"];
         const conditionalFallback = textWidth["box-height"];
         const shapeRenderer = conditionalFormat ? parseFloat(conditionalFormat) : positionBuffer.boundsRect.width;
         const colorSource = conditionalFallback ? parseFloat(conditionalFallback) : positionBuffer.boundsRect.height;
-        textLayoutEngine6.setTextShapeType(justificationHelper, 1);
-        textLayoutEngine6.setTextLayoutBoxBounds(justificationHelper, [0, 0, Math.ceil(shapeRenderer), Math.ceil(colorSource)]);
+        textLayoutEngine7.setTextShapeType(justificationHelper, 1);
+        textLayoutEngine7.setTextLayoutBoxBounds(justificationHelper, [0, 0, Math.ceil(shapeRenderer), Math.ceil(colorSource)]);
       } else console.log("Unknown property " + layerData);
     }
   }
@@ -27261,7 +27286,7 @@ parse.parseFormatData = /* @__PURE__ */ (function() {
       shape = resourceBackedShape(node, shape, groupBuilder, fontRunManager, scaleOrTransform, childIndex);
     } else if (opacityValue == "TxtA" || opacityValue == "TxtF") {
       shape.layerExtraData.lnsr = "rend";
-      shape.layerExtraData.TySh = textLayoutEngine6.createTextLayerData(0, 0);
+      shape.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(0, 0);
       shape.layerExtraData.TySh.iy = new Rect7(0, 0, 100, 100);
       const attachmentState = node.TxtH ? node : node.DsMa;
       const strokeStyle = attachmentState.TxtH.FrmB;
@@ -27295,7 +27320,7 @@ parse.parseFormatData = /* @__PURE__ */ (function() {
         glyphText = glyphText.slice(0, glyphText.length - 1);
         if (glyphText == "") continue;
         shape.setLayerNamePaintState(glyphText.slice(0, 255));
-        textLayoutEngine6.insertTextAtOffset(fontOrPalette, characterOffset, glyphText);
+        textLayoutEngine7.insertTextAtOffset(fontOrPalette, characterOffset, glyphText);
         characterOffset += glyphText.length;
         const textEntry = glyphRecord.GAtt.Runs;
         const textOffset = glyphRecord.PAtt.Runs[0];
@@ -27305,9 +27330,9 @@ parse.parseFormatData = /* @__PURE__ */ (function() {
           const textRunIndex = textRunEntry.Indx;
           const cornerOrBounds = textRunEntry.Item;
           const fillObjects = cornerOrBounds.Objs;
-          const textRunStyle = textLayoutEngine6.getCommonTextStyleForRange(fontOrPalette, textStartOffset, 1);
+          const textRunStyle = textLayoutEngine7.getCommonTextStyleForRange(fontOrPalette, textStartOffset, 1);
           textRunStyle.textParaStyleData.Justification = emphasisFactor == 0 ? 0 : emphasisFactor == 1 ? 2 : 1;
-          textLayoutEngine6.setFontIndexByName(textRunStyle, cornerOrBounds.DFnt.Post);
+          textLayoutEngine7.setFontIndexByName(textRunStyle, cornerOrBounds.DFnt.Post);
           textRunStyle.textCharStyleData.FontSize = cornerOrBounds.Doub[0];
           for (var loopIndex = 0; loopIndex < fillObjects.length; loopIndex++) {
             const fillShaderState = fillObjects[loopIndex];
@@ -27322,12 +27347,12 @@ parse.parseFormatData = /* @__PURE__ */ (function() {
               }
             }
           }
-          textLayoutEngine6.applyTextStyleBundleToRange(fontOrPalette, textStartOffset + rotationStep, textStartOffset + Math.min(textRunIndex, glyphText.length), textRunStyle);
+          textLayoutEngine7.applyTextStyleBundleToRange(fontOrPalette, textStartOffset + rotationStep, textStartOffset + Math.min(textRunIndex, glyphText.length), textRunStyle);
           rotationStep = textRunIndex;
         }
       }
-      textLayoutEngine6.setTextShapeType(fontOrPalette, 1);
-      textLayoutEngine6.setTextLayoutBoxBounds(fontOrPalette, [0, 0, Math.round((strokeStyle[2] - strokeStyle[0]) * flipFlag * 1.02), Math.round((strokeStyle[3] - strokeStyle[1]) * scaleFactor * 1.2)]);
+      textLayoutEngine7.setTextShapeType(fontOrPalette, 1);
+      textLayoutEngine7.setTextLayoutBoxBounds(fontOrPalette, [0, 0, Math.round((strokeStyle[2] - strokeStyle[0]) * flipFlag * 1.02), Math.round((strokeStyle[3] - strokeStyle[1]) * scaleFactor * 1.2)]);
       groupBuilder.needsTextRasterization = true;
     } else if (fallbackObject) {
       shape.layerFlags |= 16;
@@ -28244,7 +28269,7 @@ transformHelper.convertSketchLayersIntoDocumentLayers = function(layers, documen
       textFrame.invertTransformOrBuffer();
       textFrame._ = textFrame.matrixScaleY = Math.min(textFrame._, textFrame.matrixScaleY);
       psdLayer.layerExtraData.lnsr = "rend";
-      psdLayer.layerExtraData.TySh = textLayoutEngine6.createTextLayerData(0, 0);
+      psdLayer.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(0, 0);
       psdLayer.layerExtraData.TySh.iy = new Rect7(0, 0, frameRect.width, frameRect.height);
       psdLayer.layerExtraData.TySh.t = textFrame;
       let attributedText = layer.attributedString;
@@ -28288,14 +28313,14 @@ transformHelper.convertSketchLayersIntoDocumentLayers = function(layers, documen
       textContent = textContent.replace(/\u2029/g, "\n");
       textContent = textContent.replace(/\r/g, "\n");
       const textStyle = psdLayer.layerExtraData.TySh.d6;
-      textLayoutEngine6.insertTextAtOffset(textStyle, 0, textContent);
+      textLayoutEngine7.insertTextAtOffset(textStyle, 0, textContent);
       if (textContent != "") {
         const textBehaviour = layer.textBehaviour;
         const fW = style.textStyle;
         const verticalAlignment = fW ? fW.verticalAlignment : 0;
         let lineHeight = converter.applySketchTextAttributes(textStyle, textRunLengthsAndIndexes, textAttributeRuns, textContent);
         var scaleFactor = textFrame.getScaleFactor();
-        const firstTextRun = textLayoutEngine6.getCommonTextStyleForRange(textStyle, 0, 1);
+        const firstTextRun = textLayoutEngine7.getCommonTextStyleForRange(textStyle, 0, 1);
         let textOffsetX = 0;
         if (firstTextRun.textCharStyleData.Font) {
           const fontName = firstTextRun.eb[firstTextRun.textCharStyleData.Font].Name;
@@ -28306,15 +28331,15 @@ transformHelper.convertSketchLayersIntoDocumentLayers = function(layers, documen
         const frameWidth = frameRect.width;
         const textFrameHeight = frameRect.height;
         if (textBehaviour == 0) {
-          textLayoutEngine6.setTextShapeType(textStyle, 0);
-          const textHorizontalOffset = textLayoutEngine6.normalizeTextJustification(firstTextRun.textParaStyleData);
+          textLayoutEngine7.setTextShapeType(textStyle, 0);
+          const textHorizontalOffset = textLayoutEngine7.normalizeTextJustification(firstTextRun.textParaStyleData);
           if (textHorizontalOffset == 1) textOffsetX = frameWidth * scaleFactor;
           if (textHorizontalOffset == 2) textOffsetX = frameWidth * scaleFactor * 0.5;
           if (verticalAlignment == 0) textVerticalOffset *= 1;
           else textVerticalOffset *= 0.9;
         } else {
-          textLayoutEngine6.setTextShapeType(textStyle, 1);
-          textLayoutEngine6.setTextLayoutBoxBounds(textStyle, [0, 0, Math.round(frameWidth), Math.round(textFrameHeight)]);
+          textLayoutEngine7.setTextShapeType(textStyle, 1);
+          textLayoutEngine7.setTextLayoutBoxBounds(textStyle, [0, 0, Math.round(frameWidth), Math.round(textFrameHeight)]);
           if (textBehaviour == 2 && verticalAlignment == 0) textVerticalOffset = textVerticalOffset * 0.2;
           else if (textBehaviour == 2 && verticalAlignment == 1) {
             textVerticalOffset = scaleFactor * 0.5 * (textFrameHeight - firstTextRun.textCharStyleData.FontSize);
@@ -28426,7 +28451,7 @@ transformHelper.applySketchTextAttributes = function(textObject, fontRuns, color
     if (fontNameOrFallback == 0) continue;
     const colorValue = fontRuns[glyphStartIndex + 1];
     const attributedColor = colorDictionary[colorValue];
-    const colorStringParts = textLayoutEngine6.getCommonTextStyleForRange(textObject, charIndex, charIndex + fontNameOrFallback - 1);
+    const colorStringParts = textLayoutEngine7.getCommonTextStyleForRange(textObject, charIndex, charIndex + fontNameOrFallback - 1);
     var attributedSubstring = attributedColor.NSColor;
     if (attributedSubstring == null) {
       var attributedSubstring = attributedColor.MSAttributedStringColorDictionaryAttribute;
@@ -28474,7 +28499,7 @@ transformHelper.applySketchTextAttributes = function(textObject, fontRuns, color
     }
     var maxFontSize = Math.max(maxFontSize, glyphFontDescriptor);
     colorStringParts.textCharStyleData.FontSize = Math.round(glyphFontDescriptor);
-    textLayoutEngine6.setFontIndexByName(colorStringParts, paragraphTextStyle);
+    textLayoutEngine7.setFontIndexByName(colorStringParts, paragraphTextStyle);
     let strikethroughFlag = attributedColor.NSKern;
     if (strikethroughFlag == null) strikethroughFlag = attributedColor.kerning;
     if (strikethroughFlag != null) colorStringParts.textCharStyleData.Tracking = Math.round(1e3 * strikethroughFlag / glyphFontDescriptor);
@@ -28513,7 +28538,7 @@ transformHelper.applySketchTextAttributes = function(textObject, fontRuns, color
       }
     }
     colorStringParts.textParaStyleData._Direction = useRTL ? 1 : 0;
-    textLayoutEngine6.applyTextStyleBundleToRange(textObject, charIndex, charIndex + fontNameOrFallback, colorStringParts);
+    textLayoutEngine7.applyTextStyleBundleToRange(textObject, charIndex, charIndex + fontNameOrFallback, colorStringParts);
     charIndex += fontNameOrFallback;
   }
   return maxFontSize;
@@ -29265,17 +29290,17 @@ utils.importLayerNode = function(layer, document2, baseMatrix, resources, resour
     let textOffset = 0;
     transform.invertTransformOrBuffer();
     layerWriter.layerExtraData.lnsr = "rend";
-    layerWriter.layerExtraData.TySh = textLayoutEngine6.createTextLayerData(0, 0);
+    layerWriter.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(0, 0);
     layerWriter.layerExtraData.TySh.iy = new Rect7(0, 0, 100, 100);
     layerWriter.layerExtraData.TySh.t = transform;
     const textData = layerWriter.layerExtraData.TySh.d6;
     const normalizedText = textObject.rawText.replace(/\r/g, "\n").replace(/\u000b/g, "\n");
-    textLayoutEngine6.insertTextAtOffset(textData, 0, normalizedText);
+    textLayoutEngine7.insertTextAtOffset(textData, 0, normalizedText);
     if (normalizedText != "") {
-      var textStyleRange = textLayoutEngine6.getCommonTextStyleForRange(textData, 0, 1);
+      var textStyleRange = textLayoutEngine7.getCommonTextStyleForRange(textData, 0, 1);
       var fontName = font.postscriptName;
       if (fontName == null) fontName = font.family;
-      textLayoutEngine6.setFontIndexByName(textStyleRange, fontName);
+      textLayoutEngine7.setFontIndexByName(textStyleRange, fontName);
       textStyleRange.textCharStyleData.FontSize = Math.round(font.size);
       if (fillType == "solid") {
         var strokeColor = fill.color.value;
@@ -29292,7 +29317,7 @@ utils.importLayerNode = function(layer, document2, baseMatrix, resources, resour
           textStyleRange.textCharStyleData.Leading = Math.round(textAttributes.lineHeight);
         }
       }
-      textLayoutEngine6.applyTextStyleBundleToRange(textData, 0, normalizedText.length, textStyleRange);
+      textLayoutEngine7.applyTextStyleBundleToRange(textData, 0, normalizedText.length, textStyleRange);
     }
     const rangedTextStyles = layer.meta.ux.rangedStyles;
     if (rangedTextStyles)
@@ -29300,10 +29325,10 @@ utils.importLayerNode = function(layer, document2, baseMatrix, resources, resour
         var nodeData = rangedTextStyles[index];
         let runLength = Math.min(nodeData.length, normalizedText.length - textOffset);
         if (index == rangedTextStyles.length - 1) runLength = normalizedText.length - textOffset;
-        var textStyleRange = textLayoutEngine6.getCommonTextStyleForRange(textData, textOffset, textOffset + runLength);
+        var textStyleRange = textLayoutEngine7.getCommonTextStyleForRange(textData, textOffset, textOffset + runLength);
         var fontName = nodeData.postscriptName;
         if (fontName == null) fontName = nodeData.family;
-        if (fontName != null) textLayoutEngine6.setFontIndexByName(textStyleRange, fontName);
+        if (fontName != null) textLayoutEngine7.setFontIndexByName(textStyleRange, fontName);
         const textScript = nodeData.textScript;
         const underline = nodeData.underline;
         const fontSize = nodeData.fontSize;
@@ -29314,8 +29339,8 @@ utils.importLayerNode = function(layer, document2, baseMatrix, resources, resour
         if (fontSize != null) textStyleRange.textCharStyleData.FontSize = Math.round(fontSize);
         if (textTransform != null) textStyleRange.textCharStyleData.FontCaps = textTransform == "uppercase" ? 2 : 0;
         if (textTransform == "lowercase") {
-          textLayoutEngine6.deleteTextRangeFromEngineData(textData, textOffset, textOffset + runLength);
-          textLayoutEngine6.insertTextAtOffset(textData, textOffset, normalizedText.slice(textOffset, textOffset + runLength).toLowerCase());
+          textLayoutEngine7.deleteTextRangeFromEngineData(textData, textOffset, textOffset + runLength);
+          textLayoutEngine7.insertTextAtOffset(textData, textOffset, normalizedText.slice(textOffset, textOffset + runLength).toLowerCase());
         }
         if (filterEntry != null) {
           const packedFillColor = filterEntry.value;
@@ -29324,14 +29349,14 @@ utils.importLayerNode = function(layer, document2, baseMatrix, resources, resour
             Values: [1, (packedFillColor >>> 16 & 255) / 255, (packedFillColor >>> 8 & 255) / 255, (packedFillColor >>> 0 & 255) / 255]
           };
         }
-        textLayoutEngine6.applyTextStyleBundleToRange(textData, textOffset, textOffset + runLength, textStyleRange);
+        textLayoutEngine7.applyTextStyleBundleToRange(textData, textOffset, textOffset + runLength, textStyleRange);
         textOffset += runLength;
       }
     if (textFrame.type == "area" || textFrame.type == "autoHeight") {
       const textFrameWidth = textFrame.width;
       const textFrameHeight = textFrame.height;
-      textLayoutEngine6.setTextShapeType(textData, 1);
-      textLayoutEngine6.setTextLayoutBoxBounds(textData, [0, 0, textFrameWidth, textFrameHeight != null ? textFrameHeight : textFrameWidth * 2]);
+      textLayoutEngine7.setTextShapeType(textData, 1);
+      textLayoutEngine7.setTextLayoutBoxBounds(textData, [0, 0, textFrameWidth, textFrameHeight != null ? textFrameHeight : textFrameWidth * 2]);
     }
   } else if (nodeType == "syncRef") {
     const syncSourceGuid = layer.syncSourceGuid;
@@ -29359,7 +29384,7 @@ import { filterCatalog as filterCatalog4 } from "./filters.js";
 import { layerStructureTypes as layerStructureTypes7 } from "./engine.js";
 import { sourceData as sourceData7 } from "./engine.js";
 import { Layer as Layer8 } from "./engine.js";
-import { textLayoutEngine as textLayoutEngine7 } from "./engine.js";
+import { textLayoutEngine as textLayoutEngine8 } from "./engine.js";
 encodeOptions.AW = {};
 encodeOptions.AW.JO = true;
 encodeOptions.AW.decode = function(encodedInput, decodeOptions) {
@@ -29449,7 +29474,7 @@ encodeOptions.CI.decode = /* @__PURE__ */ (function() {
       let characterIndexInParagraph = 0;
       let textOffset = 0;
       let textLayoutObject = paragraphStyleRange[characterIndexInParagraph].layerExtraData.TySh.d6;
-      let startOffset = textLayoutEngine7.getCommonTextStyleForRange(textLayoutObject, 0, 0);
+      let startOffset = textLayoutEngine8.getCommonTextStyleForRange(textLayoutObject, 0, 0);
       const storyDocument = svgDocument(fontMap["Stories/Story_" + paragraphStyleId + ".xml"]);
       const storyChildren = storyDocument.children[0].children[0].children;
       for (var xTranslation = 0; xTranslation < storyChildren.length; xTranslation++) {
@@ -29473,7 +29498,7 @@ encodeOptions.CI.decode = /* @__PURE__ */ (function() {
             value(fontWeightAndStyleKey, spreadDomRoot);
             const fontLookupKey = fontWeightAndStyleKey.a6p + ":" + fontWeightAndStyleKey.a1n;
             const postScriptFontName = fontByNameAndStyle[fontLookupKey];
-            if (postScriptFontName) textLayoutEngine7.setFontIndexByName(fontWeightAndStyleKey, postScriptFontName);
+            if (postScriptFontName) textLayoutEngine8.setFontIndexByName(fontWeightAndStyleKey, postScriptFontName);
             else console.log("font not found: " + fontLookupKey);
             for (var rectangleCursor = 0; rectangleCursor < spreadDomRoot.children.length; rectangleCursor++) {
               let paragraphChildNode = spreadDomRoot.children[rectangleCursor];
@@ -29491,8 +29516,8 @@ encodeOptions.CI.decode = /* @__PURE__ */ (function() {
               } else if (paragraphBreakType == "Properties") {
               } else console.log(paragraphBreakType);
               if (textSegment != "") {
-                textLayoutEngine7.insertTextAtOffset(textLayoutObject, textOffset, textSegment);
-                textLayoutEngine7.applyTextStyleBundleToRange(textLayoutObject, textOffset, textOffset + textSegment.length, fontWeightAndStyleKey);
+                textLayoutEngine8.insertTextAtOffset(textLayoutObject, textOffset, textSegment);
+                textLayoutEngine8.applyTextStyleBundleToRange(textLayoutObject, textOffset, textOffset + textSegment.length, fontWeightAndStyleKey);
                 textOffset += textSegment.length;
               }
             }
@@ -29500,7 +29525,7 @@ encodeOptions.CI.decode = /* @__PURE__ */ (function() {
               characterIndexInParagraph++;
               textOffset = 0;
               textLayoutObject = paragraphStyleRange[characterIndexInParagraph].layerExtraData.TySh.d6;
-              startOffset = textLayoutEngine7.getCommonTextStyleForRange(textLayoutObject, 0, 0);
+              startOffset = textLayoutEngine8.getCommonTextStyleForRange(textLayoutObject, 0, 0);
             }
           }
         }
@@ -29612,10 +29637,10 @@ encodeOptions.CI.decode = /* @__PURE__ */ (function() {
           insetAdjustments.y += insetSpacingValues[0];
           insetAdjustments.height -= insetSpacingValues[0] + insetSpacingValues[2];
         }
-        graphics.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(boundsTransform.matrixTx + insetAdjustments.x, boundsTransform.matrixTy + insetAdjustments.y);
+        graphics.layerExtraData.TySh = textLayoutEngine8.createTextLayerData(boundsTransform.matrixTx + insetAdjustments.x, boundsTransform.matrixTy + insetAdjustments.y);
         const alphaTransform = graphics.layerExtraData.TySh.d6;
-        textLayoutEngine7.setTextShapeType(alphaTransform, 1);
-        textLayoutEngine7.setTextLayoutBoxBounds(alphaTransform, [0, 0, insetAdjustments.width, insetAdjustments.height]);
+        textLayoutEngine8.setTextShapeType(alphaTransform, 1);
+        textLayoutEngine8.setTextLayoutBoxBounds(alphaTransform, [0, 0, insetAdjustments.width, insetAdjustments.height]);
         const verticalJustification = preferenceTextFrame ? preferenceTextFrame.getAttribute("VerticalJustification") : null;
         if (verticalJustification) graphics.layerExtraData.TySh.rg.VAlign.v = ["", "BottomAlign", "CenterAlign"].indexOf(verticalJustification);
         if (parentFrame[storyContainer] == null) parentFrame[storyContainer] = [];
@@ -30509,22 +30534,22 @@ encodeOptions.dZ.decode = /* @__PURE__ */ (function() {
             const textSegmentY = textMaskXRatio[1] + layerNode.OffsetY;
             textSegmentTransform.translate(textOriginX, textSegmentY);
             viewTransform.layerExtraData.lnsr = "rend";
-            viewTransform.layerExtraData.TySh = textLayoutEngine7.createTextLayerData(0, 0);
+            viewTransform.layerExtraData.TySh = textLayoutEngine8.createTextLayerData(0, 0);
             viewTransform.layerExtraData.TySh.iy = new Rect8(0, 0, 500, 500);
             viewTransform.layerExtraData.TySh.t = textSegmentTransform;
             const textLayoutObject = viewTransform.layerExtraData.TySh.d6;
             const textSegmentText = binaryReader8.IK(textSegments[textSegmentIndex]);
             viewTransform.setLayerNamePaintState(textSegmentText);
-            textLayoutEngine7.insertTextAtOffset(textLayoutObject, 0, textSegmentText);
-            textLayoutEngine7.setTextShapeType(textLayoutObject, 1);
-            textLayoutEngine7.setTextLayoutBoxBounds(textLayoutObject, [0, 0, textSegmentWidth, textSegmentHeight]);
+            textLayoutEngine8.insertTextAtOffset(textLayoutObject, 0, textSegmentText);
+            textLayoutEngine8.setTextShapeType(textLayoutObject, 1);
+            textLayoutEngine8.setTextLayoutBoxBounds(textLayoutObject, [0, 0, textSegmentWidth, textSegmentHeight]);
             if (textRuns)
               for (var blendColorChannels = 0; blendColorChannels < textRuns.length; blendColorChannels++) {
                 const textStyleRun = textRuns[blendColorChannels];
                 const runStart = textStyleRun[0];
                 const runEndOffset = runStart + textStyleRun[1];
                 const bitmaskFlags = textStyleRun[2];
-                const transformValues = textLayoutEngine7.getCommonTextStyleForRange(textLayoutObject, runStart, runEndOffset);
+                const transformValues = textLayoutEngine8.getCommonTextStyleForRange(textLayoutObject, runStart, runEndOffset);
                 let textFontSize = nodeLayer.docResolutionDpi / 72 * textSegmentAttributes.size / 100;
                 if ((bitmaskFlags & 512) != 0) textFontSize *= textStyleRun[6] / 100;
                 transformValues.textCharStyleData.FontSize = Math.round(textFontSize);
@@ -30540,8 +30565,8 @@ encodeOptions.dZ.decode = /* @__PURE__ */ (function() {
                     for (var loopIndex = 0; loopIndex < textFontMappings.length; loopIndex++)
                       if (textFontMappings[loopIndex][0] == resolvedFontName) resolvedFontName = textFontMappings[loopIndex][1];
                 }
-                textLayoutEngine7.setFontIndexByName(transformValues, resolvedFontName);
-                textLayoutEngine7.applyTextStyleBundleToRange(textLayoutObject, runStart, runEndOffset, transformValues);
+                textLayoutEngine8.setFontIndexByName(transformValues, resolvedFontName);
+                textLayoutEngine8.applyTextStyleBundleToRange(textLayoutObject, runStart, runEndOffset, transformValues);
               }
             if (viewTransform.boundsRect.getArea() == 0) nodeLayer.needsTextRasterization = true;
             else {

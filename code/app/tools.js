@@ -244,6 +244,7 @@ var Y1 = {
 // src/tools/tool-base.ts
 import { encodeOptions, binaryReader } from "./codecs.js";
 import { KeyboardState } from "./core.js";
+import { keybindingManager } from "./core.js";
 import { Rect } from "./core.js";
 import { localizationTable } from "./core.js";
 import { Matrix2D } from "./core.js";
@@ -475,27 +476,34 @@ var BrushToolBase = class extends ToolBase {
     const originalHardness = normalizeBrushSettingsValue;
     const originalAngle = blend;
     const normalizeBrushSettings = alpha.q(KeyboardState.SHIFT);
-    if (alpha.q(KeyboardState.$S)) {
-      if (normalizeBrushSettings) normalizeBrushSettingsValue = 25 * Math.floor((normalizeBrushSettingsValue - 1) / 25);
-      else {
-        if (diameter <= 10) diameter--;
-        else if (diameter <= 50) diameter = 5 * Math.floor((diameter - 1) / 5);
-        else if (diameter <= 100) diameter = 10 * Math.floor((diameter - 1) / 10);
-        else if (diameter <= 200) diameter = 25 * Math.floor((diameter - 1) / 25);
-        else if (diameter <= 400) diameter = 50 * Math.floor((diameter - 1) / 50);
-        else diameter = 100 * Math.floor((diameter - 1) / 100);
-      }
+    const hasCustomBrushBindings = keybindingManager.getAction("tool:brush_size_dec") != null;
+    const activeCode = alpha.lastKeyDownCode;
+    const isKeyHeld = Boolean(activeCode && alpha.FA && alpha.FA[activeCode]);
+    const ctrlPressed = alpha.q(KeyboardState.CTRL);
+    const altPressed = alpha.q(KeyboardState.ALT);
+    const decSize = hasCustomBrushBindings ? isKeyHeld && keybindingManager.matchesAction("tool:brush_size_dec", activeCode, ctrlPressed, altPressed, normalizeBrushSettings) : !normalizeBrushSettings && alpha.q(KeyboardState.$S);
+    const incSize = hasCustomBrushBindings ? isKeyHeld && keybindingManager.matchesAction("tool:brush_size_inc", activeCode, ctrlPressed, altPressed, normalizeBrushSettings) : !normalizeBrushSettings && alpha.q(KeyboardState.Xl);
+    const decHardness = hasCustomBrushBindings ? isKeyHeld && keybindingManager.matchesAction("tool:brush_hard_dec", activeCode, ctrlPressed, altPressed, normalizeBrushSettings) : normalizeBrushSettings && alpha.q(KeyboardState.$S);
+    const incHardness = hasCustomBrushBindings ? isKeyHeld && keybindingManager.matchesAction("tool:brush_hard_inc", activeCode, ctrlPressed, altPressed, normalizeBrushSettings) : normalizeBrushSettings && alpha.q(KeyboardState.Xl);
+    if (decHardness) {
+      normalizeBrushSettingsValue = 25 * Math.floor((normalizeBrushSettingsValue - 1) / 25);
+    } else if (decSize) {
+      if (diameter <= 10) diameter--;
+      else if (diameter <= 50) diameter = 5 * Math.floor((diameter - 1) / 5);
+      else if (diameter <= 100) diameter = 10 * Math.floor((diameter - 1) / 10);
+      else if (diameter <= 200) diameter = 25 * Math.floor((diameter - 1) / 25);
+      else if (diameter <= 400) diameter = 50 * Math.floor((diameter - 1) / 50);
+      else diameter = 100 * Math.floor((diameter - 1) / 100);
     }
-    if (alpha.q(KeyboardState.Xl)) {
-      if (normalizeBrushSettings) normalizeBrushSettingsValue = 25 * Math.ceil((normalizeBrushSettingsValue + 1) / 25);
-      else {
-        if (diameter < 10) diameter++;
-        else if (diameter < 50) diameter = 5 * Math.ceil((diameter + 1) / 5);
-        else if (diameter < 100) diameter = 10 * Math.ceil((diameter + 1) / 10);
-        else if (diameter < 200) diameter = 25 * Math.ceil((diameter + 1) / 25);
-        else if (diameter < 400) diameter = 50 * Math.ceil((diameter + 1) / 50);
-        else diameter = 100 * Math.ceil((diameter + 1) / 100);
-      }
+    if (incHardness) {
+      normalizeBrushSettingsValue = 25 * Math.ceil((normalizeBrushSettingsValue + 1) / 25);
+    } else if (incSize) {
+      if (diameter < 10) diameter++;
+      else if (diameter < 50) diameter = 5 * Math.ceil((diameter + 1) / 5);
+      else if (diameter < 100) diameter = 10 * Math.ceil((diameter + 1) / 10);
+      else if (diameter < 200) diameter = 25 * Math.ceil((diameter + 1) / 25);
+      else if (diameter < 400) diameter = 50 * Math.ceil((diameter + 1) / 50);
+      else diameter = 100 * Math.ceil((diameter + 1) / 100);
     }
     const increaseAngle = alpha.q(KeyboardState.ARROW_LEFT);
     const angleAdjustmentRequested = alpha.q(KeyboardState.ARROW_RIGHT);
@@ -6571,6 +6579,7 @@ var RulerTool = class extends ToolBase {
 import { productVariant as productVariant2 } from "./core.js";
 import { encodeOptions as encodeOptions3 } from "./codecs.js";
 import { KeyboardState as KeyboardState5 } from "./core.js";
+import { keybindingManager as keybindingManager2 } from "./core.js";
 import { Rect as Rect5 } from "./core.js";
 import { localizationTable as localizationTable2 } from "./core.js";
 import { Matrix2D as Matrix2D3 } from "./core.js";
@@ -6809,6 +6818,28 @@ var ZoomTool = class extends ToolBase {
     }
   }
   static populateZoomAction(zoomToolState, data) {
+    const hasCustomZoom = keybindingManager2.getAction("menu:view/zoom_in") != null;
+    if (hasCustomZoom) {
+      const code = zoomToolState.lastKeyDownCode;
+      if (!code || !zoomToolState.FA || !zoomToolState.FA[code]) return;
+      const ctrl = zoomToolState.q(KeyboardState5.CTRL);
+      const alt = zoomToolState.q(KeyboardState5.ALT);
+      const shift = zoomToolState.q(KeyboardState5.SHIFT);
+      if (keybindingManager2.matchesAction("menu:view/zoom_in", code, ctrl, alt, shift)) {
+        data.U = TransformTool.zoomToolId;
+        data.data = { S: "zoom", lz: true };
+      } else if (keybindingManager2.matchesAction("menu:view/zoom_out", code, ctrl, alt, shift)) {
+        data.U = TransformTool.zoomToolId;
+        data.data = { S: "zoom", lz: false };
+      } else if (keybindingManager2.matchesAction("menu:view/fit_on_screen", code, ctrl, alt, shift)) {
+        data.U = TransformTool.zoomToolId;
+        data.data = { S: "adapt", n: "fitscr" };
+      } else if (keybindingManager2.matchesAction("menu:view/actual_pixels", code, ctrl, alt, shift)) {
+        data.U = TransformTool.zoomToolId;
+        data.data = { S: "adapt", n: "pixel" };
+      }
+      return;
+    }
     if (zoomToolState.q(KeyboardState5.$s) || zoomToolState.q(KeyboardState5.aCg)) {
       data.U = TransformTool.zoomToolId;
       data.data = {
@@ -16528,7 +16559,6 @@ import { layerStructureTypes as layerStructureTypes5 } from "./engine.js";
 import { Layer as Layer5 } from "./engine.js";
 import { EditorDocument as EditorDocument5 } from "./engine.js";
 import { pathRasterizer as pathRasterizer4 } from "./engine.js";
-import { scriptEvaluator } from "./engine.js";
 import { sourceData as sourceData4 } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine5 } from "./engine.js";
 import { TextLayout as TextLayout4 } from "./engine.js";
@@ -16537,6 +16567,9 @@ import { util as util11 } from "./engine.js";
 import { filterCatalog as filterCatalog3 } from "./filters.js";
 import { AppMessages as AppMessages11, AppEvent as AppEvent11 } from "./core.js";
 import { PANEL_IDS as PANEL_IDS3 } from "./core.js";
+var LAYER_KIND_EXTRA_KEYS = "---- SoLd TySh SoCo GdFl PtFl brit levl curv expA vibA hue2 blnc blwh phfl mixr clrL nvrt post thrs grdm selc".split(
+  " "
+);
 var LayersPanel = class extends ToolBase {
   static buildLayerBlendMask(layerSlice, index, layerAlpha, useStartOffset, entries, flag) {
     let item;
@@ -16996,8 +17029,8 @@ var LayersPanel = class extends ToolBase {
       let layerTypePropertyKey = "----";
       const layerTypeId = event.ie;
       result = null;
-      for (xPosition = 0; xPosition < scriptEvaluator.Md.eA.length; xPosition++)
-        if (appState.layerExtraData[scriptEvaluator.Md.eA[xPosition]]) layerTypePropertyKey = scriptEvaluator.Md.eA[xPosition];
+      for (xPosition = 0; xPosition < LAYER_KIND_EXTRA_KEYS.length; xPosition++)
+        if (appState.layerExtraData[LAYER_KIND_EXTRA_KEYS[xPosition]]) layerTypePropertyKey = LAYER_KIND_EXTRA_KEYS[xPosition];
       const actionDefinition = appState.layerExtraData[layerTypePropertyKey];
       if (layerTypeId == "TySh") result = textLayoutEngine5.createTextLayerData(50, 50, toolContext.textEditorStyleSpec);
       entry = new HistoryRecord9("Layer Type", this);
@@ -17053,7 +17086,7 @@ var LayersPanel = class extends ToolBase {
         };
         this.track(selectionModifier);
       }
-      entry = new HistoryRecord9("Layer visibility", this, true);
+      entry = new HistoryRecord9("Layer visibility", this);
       entry.data = {
         S: item,
         uV: element,
@@ -19339,7 +19372,7 @@ var LayersPanel = class extends ToolBase {
       localElementValue = null;
       if (event.z != null) localEntryFunction = event.z;
       const bufferValueContext = layerDocument.selectedLayerIndices.indexOf(localEntryFunction) != -1;
-      const contextItem = flag | event.aaE;
+      const contextItem = (item == Layer5.Db ? flag : 0) | event.aaE;
       if (bufferValueContext) stateValueObject = layerDocument.collectExpandedLayerIndices();
       else stateValueObject = layerDocument.collectSubtreeLayerIndices(localEntryFunction);
       stateValueObject.sort(function(leftOperand, fs) {
@@ -21353,6 +21386,7 @@ var W1 = class extends ToolBase {
     return [value, secondaryResult];
   }
   static dispatchRecordedActionEvent(input, propertyEntry) {
+    if (propertyEntry == null) return;
     const eventName = propertyEntry[0];
     const value = propertyEntry[1];
     let eventDescriptor;
@@ -21988,7 +22022,7 @@ var FilterEditTool = class extends ToolBase {
       TransformTool.W1.pushPixelBufferHistoryEntries(add, this.serializedHistoryPayload, filterCatalog4.names[bits.activeFilterCode], this);
       this.serializedHistoryPayload = null;
       this.lastRenderedFilterParamsJson = null;
-      TransformTool.W1.dispatchRecordedActionEvent(confirmationTarget, this.activeShaderProgram);
+      if (this.activeShaderProgram) TransformTool.W1.dispatchRecordedActionEvent(confirmationTarget, this.activeShaderProgram);
     }
     add.invalidateRenderRegion();
     add.layerTreeDirty = true;
@@ -23005,6 +23039,7 @@ export {
   Hn,
   Iu,
   KC,
+  LAYER_KIND_EXTRA_KEYS,
   LK,
   LassoAndMagicReplaceTool,
   LayersPanel,

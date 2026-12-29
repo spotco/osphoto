@@ -1195,12 +1195,12 @@ import { KeyboardState } from "./core.js";
 
 // src/engine/util-core.ts
 import { Rect as Rect18 } from "./core.js";
-import { Matrix2D as Matrix2D13 } from "./core.js";
+import { Matrix2D as Matrix2D14 } from "./core.js";
 import { util } from "./core.js";
 
 // src/engine/layer-effect-processor.ts
 import { Rect as Rect9 } from "./core.js";
-import { Matrix2D as Matrix2D7 } from "./core.js";
+import { Matrix2D as Matrix2D8 } from "./core.js";
 import { Point as Point7 } from "./core.js";
 
 // src/engine/blend-mode-helper.ts
@@ -1316,7 +1316,7 @@ var blendModeHelper = {
 
 // src/engine/text-layout-engine.ts
 import { Rect as Rect8 } from "./core.js";
-import { Matrix2D as Matrix2D6 } from "./core.js";
+import { Matrix2D as Matrix2D7 } from "./core.js";
 
 // src/engine/paint-state.ts
 import { encodeOptions as encodeOptions5, decoder as decoder2, psdCodec, binaryReader as binaryReader3 } from "./codecs.js";
@@ -1324,7 +1324,7 @@ import { toolRegistryBridge as TransformTool4 } from "./core.js";
 import { filterCatalog as filterCatalog3 } from "./filters.js";
 import { productVariant as productVariant4 } from "./core.js";
 import { Rect as Rect7 } from "./core.js";
-import { Matrix2D as Matrix2D5 } from "./core.js";
+import { Matrix2D as Matrix2D6 } from "./core.js";
 import { Point as Point6 } from "./core.js";
 
 // src/engine/path-rasterizer.ts
@@ -2938,6 +2938,7 @@ import { toolRegistryBridge as TransformTool } from "./core.js";
 import { effectCatalog, filterCatalog } from "./filters.js";
 import { localizationTable as localizationTable2 } from "./core.js";
 import { Rect as Rect3 } from "./core.js";
+import { Matrix2D as Matrix2D3 } from "./core.js";
 import { Point as Point2 } from "./core.js";
 import { AppMessages as AppMessages2, AppEvent as AppEvent2 } from "./core.js";
 import { xmpMetadataHelper } from "./codecs.js";
@@ -3375,10 +3376,43 @@ var actionDescriptorFactory = {
       }
       const slotKey = util.unpackInt24ToRgbObject(actionList.strokeStepSpacing);
       if (flag != null && entries === "fill" && flag.layerExtraData.TySh) {
-        const classId = "var c = new SolidColor();  c.rgb.red=" + slotKey.o + ";  c.rgb.green=" + slotKey.f + ";  c.rgb.blue=" + slotKey.c + ";  app.activeDocument.activeLayer.textItem.color = c;";
-        data.data = {
-          S: AppMessages2.m.ut,
-          t4: classId
+        const tySh = flag.layerExtraData.TySh;
+        const engineData = util.deepClone(tySh.d6);
+        const textTransform = new Matrix2D3(
+          tySh.t._,
+          tySh.t.c,
+          tySh.t.matrixSkewX,
+          tySh.t.matrixScaleY,
+          tySh.t.matrixTx,
+          tySh.t.matrixTy
+        );
+        const normalized = textLayoutEngine.getNormalizedText(engineData);
+        const styleBundle = textLayoutEngine.getCommonTextStyleForRange(
+          engineData,
+          0,
+          Math.max(0, normalized.length - 2)
+        );
+        if (!styleBundle.textCharStyleData.FillColor) {
+          styleBundle.textCharStyleData.FillColor = { Type: 1, Values: [1, 0, 0, 0] };
+        }
+        styleBundle.textCharStyleData.FillColor.Values = [
+          1,
+          slotKey.o / 255,
+          slotKey.f / 255,
+          slotKey.c / 255
+        ];
+        textLayoutEngine.applyTextStyleBundleToRange(
+          engineData,
+          0,
+          Math.max(0, normalized.length - 1),
+          styleBundle
+        );
+        eventBuilder.U = TransformTool.typeCreateOrEditToolId;
+        eventBuilder.data = {
+          S: "newED",
+          FF: history.selectedLayerIndices[0],
+          ary: engineData,
+          t: textTransform
         };
       } else if (flag != null && entries === "delete" && flag.layerExtraData.TySh) {
         eventBuilder.U = TransformTool.typeCreateOrEditToolId;
@@ -4710,7 +4744,7 @@ import { toolRegistryBridge as TransformTool2 } from "./core.js";
 import { regionProcessor, filterCatalog as filterCatalog2 } from "./filters.js";
 import { productVariant as productVariant2 } from "./core.js";
 import { Rect as Rect4 } from "./core.js";
-import { Matrix2D as Matrix2D3 } from "./core.js";
+import { Matrix2D as Matrix2D4 } from "./core.js";
 import { Point as Point3 } from "./core.js";
 
 // src/engine/css-color-util.ts
@@ -5188,13 +5222,13 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
         "repeat"
       );
     }
-    const transformMatrixArray = new Matrix2D3(1 / scaleIndex, 0, 0, 1 / scaleIndex, 0, 0);
+    const transformMatrixArray = new Matrix2D4(1 / scaleIndex, 0, 0, 1 / scaleIndex, 0, 0);
     const yawRadians = resourceLookup.docResolutionDpi / 72;
-    const matrixAccumulator = new Matrix2D3();
+    const matrixAccumulator = new Matrix2D4();
     matrixAccumulator.concat(transformMatrixArray);
     const matrixComponent = lengthSpecifier[1][1];
     matrixAccumulator.concat(
-      new Matrix2D3(
+      new Matrix2D4(
         matrixComponent[0],
         matrixComponent[1],
         matrixComponent[2],
@@ -5267,7 +5301,7 @@ function resolveCanvasPaintStyle(lengthSpecifier, context, resourceLookup, canva
   }
 }
 function previewClipPath(qualityScale, sourceFrame, contextTransform, transformMatrix, dimensionsOverride) {
-  if (transformMatrix == null) transformMatrix = new Matrix2D3();
+  if (transformMatrix == null) transformMatrix = new Matrix2D4();
   let bufferData = sourceFrame.buffer;
   let pow2Offset = sourceFrame.boundsRect;
   if (dimensionsOverride) {
@@ -5280,7 +5314,7 @@ function previewClipPath(qualityScale, sourceFrame, contextTransform, transformM
     pow2Offset = dimensionsOverride[pow2Width + 1].clone();
     pow2Offset.x = pow2Offset.y = 0;
     scaleVal = 1 << pow2Width / 2;
-    const scaledTransform = new Matrix2D3();
+    const scaledTransform = new Matrix2D4();
     scaledTransform.scale(scaleVal, scaleVal);
     scaledTransform.concat(transformMatrix);
     transformMatrix = scaledTransform;
@@ -6619,7 +6653,7 @@ var renderBufferCache = new RenderBufferCache();
 
 // src/engine/view-state.ts
 import { Rect as Rect5 } from "./core.js";
-import { Matrix2D as Matrix2D4 } from "./core.js";
+import { Matrix2D as Matrix2D5 } from "./core.js";
 import { Point as Point4 } from "./core.js";
 var _ViewportState = class _ViewportState {
   static ensureViewportScratchBuffers(viewportRect) {
@@ -6648,7 +6682,7 @@ var _ViewportState = class _ViewportState {
     this.overlayWebGlTexture = null;
   }
   getViewportToDocumentMatrix(useAnimated) {
-    const transform = new Matrix2D4();
+    const transform = new Matrix2D5();
     const viewportSize = this.iA;
     const doc = this.currentDocument;
     const zoomScale = useAnimated ? this.animatedZoomScale : this.viewportZoomScale;
@@ -6905,7 +6939,6 @@ var _EditorDocument = class _EditorDocument {
       let fillRgb;
       bgLayer.setLayerNamePaintState("Background");
       rawBuffer.fy([bgLayer]);
-      bgLayer.layerExtraData.lspf = 1 << 2;
       if (artboardIndex === "Clr") {
         fillRgb = util.gradientRenderer.resolveRgbColor(preset.FlCl.v);
       } else if (artboardIndex !== "Trns") {
@@ -10210,7 +10243,7 @@ _Layer.vectorMaskState = class {
   // for `tests/e2e/support/path-mask-rotation-instrumentation.js`.
   computeVectorPathBounds(shouldRotate) {
     const path = _Layer.vectorMaskState.clonePathEntryRecords(this.h);
-    const rotationMatrix = new Matrix2D5();
+    const rotationMatrix = new Matrix2D6();
     if (shouldRotate) rotationMatrix.rotate(-this.pathMaskRotationRadians);
     util.vectorPathOperations.transformPathPointsByMatrix(path, rotationMatrix);
     return util.vectorPathOperations.computePathBounds(path);
@@ -10219,14 +10252,14 @@ _Layer.vectorMaskState = class {
   getOrientedBoundsQuad() {
     const rotationState = this.computeVectorPathBounds(true);
     const point = util.vectorPathOps.createRectPath(rotationState).p;
-    const rotationTransform = new Matrix2D5();
+    const rotationTransform = new Matrix2D6();
     rotationTransform.rotate(this.pathMaskRotationRadians);
     util.vectorPathOps.t(point, rotationTransform, point);
     return point;
   }
   offset(x, y) {
     this.resolvedMaskChannel = this.getActiveMask();
-    util.vectorPathOperations.transformPathPointsByMatrix(this.h, new Matrix2D5(1, 0, 0, 1, x, y));
+    util.vectorPathOperations.transformPathPointsByMatrix(this.h, new Matrix2D6(1, 0, 0, 1, x, y));
     this.resolvedMaskChannel.V.offset(x, y);
   }
   getActiveMask(entries, flag, bits) {
@@ -10669,7 +10702,7 @@ var textLayoutEngine = {
   createTextLayerData(translateX, translateY, alpha, rotationAngle) {
     const renderState = textLayoutEngine.cloneDefaultTextEngineTemplate();
     if (alpha) textLayoutEngine.applyTextStyleBundleToRange(renderState, 0, 0, alpha);
-    const transform = new Matrix2D6();
+    const transform = new Matrix2D7();
     if (rotationAngle != null) transform.rotate(rotationAngle);
     transform.translate(Math.round(translateX), Math.round(translateY));
     const result = {
@@ -10748,7 +10781,7 @@ var textLayoutEngine = {
         curvePoints[xPosition] -= curveBounds.x;
         curvePoints[xPosition + 1] -= curveBounds.y;
       }
-      const combinedTransform = new Matrix2D6(1, 0, 0, 1, curveBounds.x, curveBounds.y);
+      const combinedTransform = new Matrix2D7(1, 0, 0, 1, curveBounds.x, curveBounds.y);
       combinedTransform.concat(add.t);
       add.t = combinedTransform;
     }
@@ -12500,7 +12533,7 @@ var layerEffectProcessor = {
             const horizontalTranslation = Math.cos(angleRadians) * translationMagnitude;
             const verticalTranslation = -Math.sin(angleRadians) * translationMagnitude;
             const interpolatedScale = effectRecordOffset + eA * (1 - effectRecordOffset);
-            const canvasTransform = new Matrix2D7();
+            const canvasTransform = new Matrix2D8();
             canvasTransform.translate(-canvas.width / 2, -canvas.height / 2);
             canvasTransform.scale(interpolatedScale, interpolatedScale);
             canvasTransform.translate(canvas.width / 2, canvas.height / 2);
@@ -13386,10 +13419,10 @@ var layerEffectProcessor = {
   },
   applyPatternFillTransform(layoutData, targetParams, maxScaleX, maxScaleY, layoutMode, outputShape, translateX, scale) {
     let resolvedScale = scale == null ? 1 : scale;
-    const resolvedTranslate = translateX == null ? new Matrix2D7() : translateX;
+    const resolvedTranslate = translateX == null ? new Matrix2D8() : translateX;
     const inputWidth = layoutData.IN[1].width;
     const inputHeight = layoutData.IN[1].height;
-    const transformMatrix = new Matrix2D7();
+    const transformMatrix = new Matrix2D8();
     const shouldCenter = layoutMode < 2;
     if (shouldCenter) transformMatrix.translate(-inputWidth / 2, -inputHeight / 2);
     if (layoutMode == 0) {
@@ -17973,7 +18006,7 @@ colorMatrix.ae4 = colorMatrix.invertTransformOrBuffer(colorMatrix._j);
 
 // src/engine/image-warp-and-resampling.ts
 import { Rect as Rect10 } from "./core.js";
-import { Matrix2D as Matrix2D8 } from "./core.js";
+import { Matrix2D as Matrix2D9 } from "./core.js";
 import { Point as Point8 } from "./core.js";
 import { toolRegistryBridge as TransformTool5 } from "./core.js";
 var imageWarp = {};
@@ -18076,7 +18109,7 @@ imageWarp.computeHomographyFromQuads = function(entries, alpha) {
       const scaleRatio = ratio / sourceDistance;
       const slot = entries[2 * scale] - entries[0];
       const addr = entries[2 * scale + 1] - entries[1];
-      const translate = new Matrix2D8();
+      const translate = new Matrix2D9();
       translate.translate(-record, -item);
       translate.rotate(Math.atan2(addr, slot) - (blend ? Math.PI / 2 : 0));
       if (blend) translate.scale(1, scaleRatio);
@@ -18097,7 +18130,7 @@ imageWarp.isAffineTransformMatrix = function(entries) {
   return Math.abs(entries[6]) < 1e-18 && Math.abs(entries[7]) < 1e-18;
 };
 imageWarp.convertTransformArrayToMatrix = function(entries) {
-  return new Matrix2D8(entries[0], entries[3], entries[1], entries[4], entries[2], entries[5]);
+  return new Matrix2D9(entries[0], entries[3], entries[1], entries[4], entries[2], entries[5]);
 };
 imageWarp.convertMatrixToTransformArray = function(selector) {
   return [selector._, selector.matrixSkewX, selector.matrixTx, selector.c, selector.matrixScaleY, selector.matrixTy, 0, 0];
@@ -18257,7 +18290,7 @@ imageWarp.drawImage = function(entries, buffer, alpha, bits, items, blend, drawI
 imageWarp.warpHighDepthImagePixels = function(width, inputDataArray, bias, scaleTerm, entries, alpha, useLerpLookup, shouldQuantize) {
   const gain = alpha.width;
   const rowCount = alpha.height;
-  const blendIndex = new Matrix2D8();
+  const blendIndex = new Matrix2D9();
   blendIndex.scale(bias, scaleTerm);
   blendIndex.translate(1, 1);
   const sourceVector = imageWarp.combineTransformOrMask(imageWarp.convertMatrixToTransformArray(blendIndex), width);
@@ -21401,7 +21434,7 @@ var morphologicalExpand = /* @__PURE__ */ (function() {
 // src/engine/vector-shapes-and-paths.ts
 import { regionProcessor as regionProcessor2 } from "./filters.js";
 import { Rect as Rect12 } from "./core.js";
-import { Matrix2D as Matrix2D9 } from "./core.js";
+import { Matrix2D as Matrix2D10 } from "./core.js";
 import { Point as Point10 } from "./core.js";
 var vectorPathOps = {};
 vectorPathOps.Y = function(slice) {
@@ -22022,7 +22055,7 @@ liveShapeOps.computeLineBoxCorners = function(entries, thickness) {
   const sideOffset = entries[3] - entries[1];
   const addr = Math.sqrt(record * record + sideOffset * sideOffset);
   const item = [0, 0, addr, 0, addr, thickness, 0, thickness];
-  const transform = new Matrix2D9();
+  const transform = new Matrix2D10();
   transform.rotate(-rotation);
   transform.translate(entries[0], entries[1]);
   vectorPathOps.t(item, transform, item);
@@ -22138,7 +22171,7 @@ liveShapeOps.t = function(entries, alpha, bits, flag) {
       const boxItems = liveShapeOps.extractRectangleCornerCoordinates(keyOriginLineWeightValue, "keyOriginBoxCorners");
       var ratio = vectorPathOps.computeBoundingBox(boxItems);
       const rate = ratio.x + ratio.width / 2;
-      const translate = new Matrix2D9();
+      const translate = new Matrix2D10();
       translate.translate(-rate, 0);
       translate.scale(-1, 1);
       translate.translate(rate, 0);
@@ -22152,7 +22185,7 @@ liveShapeOps.t = function(entries, alpha, bits, flag) {
       liveShapeOps.setRectangleCorners(keyOriginLineWeightValue, pixel[cornerSetIndex], items);
       var ratio = vectorPathOps.computeBoundingBox(items);
       liveShapeOps.setKeyOriginShapeBBoxFromQuad(keyOriginLineWeightValue, [ratio.x, ratio.y, ratio.x + ratio.width, ratio.y + ratio.height]);
-      const rotate = new Matrix2D9();
+      const rotate = new Matrix2D10();
       rotate.rotate(-liveShapeOps.c3(items));
       const typeSelector = {
         classID: "Trnf"
@@ -22213,7 +22246,7 @@ liveShapeOps.buildPathFromKeyOrigin = function(keyOriginType) {
   let item = geometryParts[1];
   let pixel = geometryParts[2];
   let entry = geometryParts[3];
-  let transformState = new Matrix2D9();
+  let transformState = new Matrix2D10();
   let ratio = keyOriginType.keyOriginPolyCornerRadius;
   let result;
   ratio = ratio ? ratio.v : 0;
@@ -22234,7 +22267,7 @@ liveShapeOps.buildPathFromKeyOrigin = function(keyOriginType) {
   } else if (blend == 4) {
     const entries = liveShapeOps.getLineEndpointsAsArray(keyOriginType);
     const lineWeight = liveShapeOps.getLineArrowSettings(keyOriginType);
-    transformState = new Matrix2D9();
+    transformState = new Matrix2D10();
     if (lineWeight == null) result = util.vectorPathOperations.buildSvgLayerPath.buildStrokeLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v);
     else result = util.vectorPathOperations.buildSvgLayerPath.buildArrowLinePath(entries[0], entries[1], entries[2], entries[3], keyOriginType.keyOriginLineWeight.v, lineWeight);
   } else if (blend == 5) {
@@ -22408,7 +22441,7 @@ liveShapeOps.transformLiveShapeGeometry = function(transformMode, layerValue, en
   const item = entries[1];
   const pixel = (record[2] - record[0]) / (item[2] - item[0]);
   const verticalScale = (record[3] - record[1]) / (item[3] - item[1]);
-  const translate = new Matrix2D9();
+  const translate = new Matrix2D10();
   if (transformMode == 1) {
     if (Math.max(Math.abs(pixel - 1), Math.abs(verticalScale - 1)) > 1e-8) {
       let originXChannel = record[0];
@@ -22784,7 +22817,7 @@ vectorPathOps.createRectPath = function(alpha, blend) {
   };
 };
 vectorPathOps.concat = function(push, alpha, bias) {
-  if (bias == null) bias = new Matrix2D9();
+  if (bias == null) bias = new Matrix2D10();
   const concatValueValue = alpha.p;
   const componentB = alpha.I;
   for (var pairIndex = 0; pairIndex < concatValueValue.length; pairIndex += 2) {
@@ -24101,7 +24134,7 @@ sliceLayoutOps.buildSliceHtmlTable = function(alpha, kind, blend, flag) {
 import { encodeOptions as encodeOptions6 } from "./codecs.js";
 import { toolRegistryBridge as TransformTool6 } from "./core.js";
 import { Rect as Rect14 } from "./core.js";
-import { Matrix2D as Matrix2D10 } from "./core.js";
+import { Matrix2D as Matrix2D11 } from "./core.js";
 function rulerUnitsBase() {
 }
 var rulerUnits = rulerUnitsBase;
@@ -24619,7 +24652,7 @@ thumbnailRenderer.renderAdjustmentTypeThumbnail = function(canvas, sourceValue, 
     const frameCrop = new Rect14(0, 0, 160, 160);
     const bias = 0;
     const scaledWidth = blend - bias * 2;
-    const pixel = TransformTool6.TransformTool.renderTransformedBitmap([bytes, frameCrop], new Matrix2D10(scaledWidth / 160, 0, 0, scaledWidth / 160, 0, 0));
+    const pixel = TransformTool6.TransformTool.renderTransformedBitmap([bytes, frameCrop], new Matrix2D11(scaledWidth / 160, 0, 0, scaledWidth / 160, 0, 0));
     const canvasRect = new Rect14(0, 0, blend, blend);
     const packedBuffer = util.allocatePixelBuffer(canvasRect.getArea() * 4);
     util.pixelCompositor.blendLayersWithMode("norm", pixel.buffer, pixel.V, packedBuffer, canvasRect, pixel.V, 1);
@@ -25501,7 +25534,7 @@ distanceFieldStyleOps.computeSquaredDistanceTransform1D = function(alpha, items,
 
 // src/engine/vector-path-operations.ts
 import { Rect as Rect16 } from "./core.js";
-import { Matrix2D as Matrix2D11 } from "./core.js";
+import { Matrix2D as Matrix2D12 } from "./core.js";
 import { Point as Point12 } from "./core.js";
 var vectorPathOperations = {};
 vectorPathOperations.readPathPoints = function(entries, bits, index) {
@@ -26627,7 +26660,7 @@ vectorPathOperations.buildSvgLayerPath.buildSpiralPath = function(translateX, tr
     vectorPathFillRule: 1
   });
   meshParts = meshParts.concat(baseSegments);
-  const transform = new Matrix2D11(scaleParam / segmentCount, 0, 0, scaleParam / segmentCount, 0, 0);
+  const transform = new Matrix2D12(scaleParam / segmentCount, 0, 0, scaleParam / segmentCount, 0, 0);
   transform.rotate(rotation);
   transform.translate(translateX, translateY);
   vectorPathOperations.transformPathPointsByMatrix(meshParts, transform);
@@ -26653,7 +26686,7 @@ vectorPathOperations.buildSvgLayerPath.buildRegularPolygonPath = function(source
     }
     ratio = 1;
   }
-  const translate = new Matrix2D11(ratio, 0, 0, ratio, 0, 0);
+  const translate = new Matrix2D12(ratio, 0, 0, ratio, 0, 0);
   translate.translate(sourceX, sourcePhase);
   util.vectorPathOps.t(entries, translate, entries);
   return vectorPathOperations.buildSvgLayerPath.buildPathFromPoints(entries, sourceScale);
@@ -26683,7 +26716,7 @@ vectorPathOperations.buildSvgLayerPath.buildStarPath = function(translateX, tran
     const signFactor = (stepIndex & 1) == 0 ? 1 : alternateSign;
     points.push(signFactor * Math.cos(stepIndex * angleStep), signFactor * Math.sin(stepIndex * angleStep));
   }
-  const transformMatrix = new Matrix2D11(transformOrigin, 0, 0, transformOrigin, 0, 0);
+  const transformMatrix = new Matrix2D12(transformOrigin, 0, 0, transformOrigin, 0, 0);
   transformMatrix.rotate(rotateAngle);
   transformMatrix.translate(translateX, translateY);
   util.vectorPathOps.t(points, transformMatrix, points);
@@ -26722,7 +26755,7 @@ vectorPathOperations.buildSvgLayerPath.buildArrowCapPath = function(mode, localS
     else if (bias == 0) push.push(0, distance);
     else push.push(bias, distance, -bias, distance);
   }
-  const translate = new Matrix2D11(1, 0, 0, 1, 0, 0);
+  const translate = new Matrix2D12(1, 0, 0, 1, 0, 0);
   translate.rotate(Math.atan2(-localStateNext + alpha, localStateAlt - localState) + Math.PI / 2);
   translate.translate(localState, alpha);
   util.vectorPathOps.t(push, translate, push);
@@ -26809,7 +26842,7 @@ vectorPathOperations.buildSvgLayerPath.buildEllipticalArcPath = function(transla
       r7: rotationMatrix == 4 ? baseVector.Y() : new Point12(cosineAngle - offsetY, sinScale - offsetX)
     });
   }
-  const renderTarget = new Matrix2D11();
+  const renderTarget = new Matrix2D12();
   renderTarget.rotate(-rotationAngle);
   renderTarget.scale(scaleFactor, scaleFactor);
   renderTarget.translate(translateX, translateY);
@@ -26819,7 +26852,7 @@ vectorPathOperations.buildSvgLayerPath.buildEllipticalArcPath = function(transla
 
 // src/engine/warp-mesh-engine.ts
 import { Rect as Rect17 } from "./core.js";
-import { Matrix2D as Matrix2D12 } from "./core.js";
+import { Matrix2D as Matrix2D13 } from "./core.js";
 import { toolRegistryBridge as TransformTool7 } from "./core.js";
 var warpMeshEngine = {};
 warpMeshEngine.J = {
@@ -27212,7 +27245,7 @@ warpMeshEngine.evaluateWarpSurfaceGrid = function(warpType, alpha, invertScale, 
         }
     if (alpha == 0) warpMeshEngine.scalePresetWarpMeshAroundCenter(slice, sourceWidth, sourceHeight);
     else {
-      const translate = new Matrix2D12();
+      const translate = new Matrix2D13();
       translate.translate(-0.5, -0.5);
       util.vectorPathOps.t(slice, translate, slice);
       warpMeshEngine.smoothWarpMeshControlPoints(slice, sourceHeight, sourceWidth);
@@ -28543,7 +28576,7 @@ util.selectMipmapLevelForTransform = function(entries, bits, thresholdK, flag) {
   while (xPosition + 3 < entries.length && entries[xPosition + 3].getArea() >= flag && bits.getScaleFactor() * (1 << (xPosition >>> 1)) < thresholdK) xPosition += 2;
   const record = entries[1];
   const item = entries[xPosition + 1];
-  const transform = new Matrix2D13();
+  const transform = new Matrix2D14();
   transform.translate(-item.x, -item.y);
   transform.scale(record.width / item.width, record.height / item.height);
   transform.translate(record.x, record.y);
@@ -31999,7 +32032,7 @@ var brushPresetFactory = {
 
 // src/engine/drag-transform.ts
 import { KeyboardState as KeyboardState2 } from "./core.js";
-import { Matrix2D as Matrix2D14 } from "./core.js";
+import { Matrix2D as Matrix2D15 } from "./core.js";
 import { Point as Point13 } from "./core.js";
 var Transform = class {
   constructor(frame, direction) {
@@ -32013,7 +32046,7 @@ var Transform = class {
       cursorPoint.x - basePosition.x,
       cursorPoint.y - basePosition.y
     );
-    const rotationTransform = new Matrix2D14();
+    const rotationTransform = new Matrix2D15();
     rotationTransform.rotate(-this.viewRotationRadians);
     movementVector = rotationTransform.transformPoint(movementVector);
     if (this.curveSegmentDirection == 0 && !basePosition.equals(cursorPoint)) {
@@ -32037,7 +32070,7 @@ var Transform = class {
 import { toolRegistryBridge as TransformTool8 } from "./core.js";
 import { filterCatalog as filterCatalog5 } from "./filters.js";
 import { Rect as Rect20 } from "./core.js";
-import { Matrix2D as Matrix2D15 } from "./core.js";
+import { Matrix2D as Matrix2D16 } from "./core.js";
 import { Point as Point14 } from "./core.js";
 var FractionalCoordinateMapper = class _FractionalCoordinateMapper {
   constructor() {
@@ -32482,7 +32515,7 @@ var _BrushStrokeEngine = class _BrushStrokeEngine {
     const blend = this.brushDimensionSpec;
     const blendFactor = blend.aaq;
     const halfDimension = this.brushTipData.IN[1];
-    const translate = new Matrix2D15();
+    const translate = new Matrix2D16();
     translate.translate(-halfDimension.width / 2, -halfDimension.height / 2);
     translate.scale(1 / this.brushTipData.ae8, 1 / this.brushTipData.ae8);
     translate.scale(bias / baseChannel, bias / baseChannel);
@@ -34949,2426 +34982,6 @@ var documentResourceParser = {
     return result;
   }
 };
-
-// src/engine/script-evaluator.ts
-import { encodeOptions as encodeOptions7 } from "./codecs.js";
-import { toolRegistryBridge as TransformTool9 } from "./core.js";
-import { filterCatalog as filterCatalog6 } from "./filters.js";
-import { Point as Point15 } from "./core.js";
-import { AppMessages as AppMessages4, AppEvent as AppEvent4 } from "./core.js";
-import { downloadBufferBridge, scriptDialogCtorBridge } from "./core.js";
-function isScriptDomObject(val) {
-  return typeof val === "object" && val !== null && typeof val.scriptObjectType === "string";
-}
-function asRecord(val) {
-  return val;
-}
-function asNumber(val) {
-  return val;
-}
-function asString(val) {
-  return val;
-}
-function asWindowRecord() {
-  return window;
-}
-var scriptEnums = {
-  AnchorPosition: {
-    TOPLEFT: 0,
-    TOPCENTER: 1,
-    TOPRIGHT: 2,
-    MIDDLELEFT: 3,
-    MIDDLECENTER: 4,
-    MIDDLERIGHT: 5,
-    BOTTOMLEFT: 6,
-    BOTTOMCENTER: 7,
-    BOTTOMRIGHT: 8
-  },
-  Units: {
-    PIXELS: 0,
-    INCHES: 1,
-    CM: 2,
-    MM: 3,
-    PERCENT: 4,
-    PICAS: 5,
-    POINTS: 6
-  },
-  ElementPlacement: {
-    INSIDE: 0,
-    PLACEATBEGINNING: 1,
-    PLACEATEND: 2,
-    PLACEBEFORE: 3,
-    PLACEAFTER: 4
-  },
-  LayerKind: {
-    NORMAL: 0,
-    SMARTOBJECT: 1,
-    TEXT: 2,
-    SOLIDFILL: 3,
-    GRADIENTFILL: 4,
-    PATTERNFILL: 5,
-    BRIGHTNESSCONTRAST: 6,
-    LEVELS: 7,
-    CURVES: 8,
-    EXPOSURE: 9,
-    VIBRANCE: 10,
-    HUESATURATION: 11,
-    COLORBALANCE: 12,
-    BLACKANDWHITE: 13,
-    PHOTOFILTER: 14,
-    CHANNELMIXER: 15,
-    LAYER3D: 16,
-    INVERSION: 17,
-    POSTERIZE: 18,
-    THRESHOLD: 19,
-    GRADIENTMAP: 20,
-    SELECTIVECOLOR: 21
-  },
-  RippleSize: {
-    SMALL: 0,
-    MEDIUM: 1,
-    LARGE: 2
-  },
-  PolarConversionType: {
-    POLARTORECTANGULAR: 1,
-    RECTANGULARTOPOLAR: 0
-  },
-  OffsetUndefinedAreas: {
-    REPEATEDGEPIXELS: 0,
-    SETTOBACKGROUND: 1,
-    WRAPAROUND: 2
-  },
-  NoiseDistribution: {
-    GAUSSIAN: 0,
-    UNIFORM: 1
-  },
-  TextType: {
-    PARAGRAPHTEXT: 0,
-    POINTTEXT: 1
-  },
-  DialogModes: {
-    ALL: 0,
-    ERROR: 1,
-    NO: 2
-  },
-  SaveOptions: {
-    DONOTSAVECHANGES: 0,
-    PROMPTTOSAVECHANGES: 1,
-    SAVECHANGES: 2
-  },
-  SaveDocumentType: {
-    PNG: "png",
-    JPEG: "jpg",
-    COMPUSERVEGIF: "gif"
-  },
-  ExportType: {
-    SAVEFORWEB: 0
-  },
-  MatteType: {
-    BACKGROUND: 0,
-    BLACK: 1,
-    FOREGROUND: 2,
-    NETSCAPE: 3,
-    NONE: 4,
-    SEMIGRAY: 5,
-    WHITE: 6
-  },
-  FormatOptions: {
-    OPTIMIZEDBASELINE: 0,
-    PROGRESSIVE: 1,
-    STANDARDBASELINE: 3
-  },
-  DocumentMode: {
-    BITMAP: 0,
-    CMYK: 1,
-    DUOTONE: 2,
-    GRAYSCALE: 3,
-    INDEXEDCOLOR: 4,
-    LAB: 5,
-    MULTICHANNEL: 6,
-    RGB: 7
-  },
-  NewDocumentMode: {
-    BITMAP: 0,
-    CMYK: 1,
-    DUOTONE: 2,
-    GRAYSCALE: 3,
-    INDEXEDCOLOR: 4,
-    LAB: 5,
-    MULTICHANNEL: 6,
-    RGB: 7
-  },
-  ChangeMode: {
-    BITMAP: 0,
-    CMYK: 1,
-    DUOTONE: 2,
-    GRAYSCALE: 3,
-    INDEXEDCOLOR: 4,
-    LAB: 5,
-    MULTICHANNEL: 6,
-    RGB: 7
-  },
-  DocumentFill: {
-    WHITE: 0,
-    TRANSPARENT: 1,
-    BACKGROUNDCOLOR: 2
-  },
-  BitsPerChannelType: {
-    ONE: 0,
-    EIGHT: 1,
-    SIXTEEN: 2,
-    THIRTYTWO: 3
-  },
-  TrimType: {
-    TOPLEFT: 0,
-    BOTTOMRIGHT: 1,
-    TRANSPARENT: 2
-  },
-  WaveType: {
-    SINE: 0,
-    TRIANGULAR: 1,
-    SQUARE: 2
-  },
-  UndefinedAreas: {
-    WRAPAROUND: 0,
-    REPEATEDGEPIXELS: 1
-  },
-  BlendMode: {
-    NORMAL: "norm",
-    DISSOLVE: "diss",
-    DARKEN: "dark",
-    MULTIPLY: "mul ",
-    COLORBURN: "idiv",
-    LINEARBURN: "lbrn",
-    DARKERCOLOR: "dkCl",
-    LIGHTEN: "lite",
-    SCREEN: "scrn",
-    COLORDODGE: "div ",
-    LINEARDODGE: "lddg",
-    LIGHTERCOLOR: "lgCl",
-    OVERLAY: "over",
-    SOFTLIGHT: "sLit",
-    HARDLIGHT: "hLit",
-    VIVIDLIGHT: "vLit",
-    LINEARLIGHT: "lLit",
-    PINLIGHT: "pLit",
-    HARDMIX: "hMix",
-    DIFFERENCE: "diff",
-    EXCLUSION: "smud",
-    SUBTRACT: "fsub",
-    DIVIDE: "fdiv",
-    HUE: "hue ",
-    SATURATION: "sat ",
-    COLOR: "colr",
-    LUMINOSITY: "lum "
-  },
-  Justification: {
-    LEFT: 0,
-    RIGHT: 1,
-    CENTER: 2,
-    LEFTJUSTIFIED: 3,
-    RIGHTJUSTIFIED: 4,
-    CENTERJUSTIFIED: 5,
-    FULLYJUSTIFIED: 6
-  },
-  AntiAlias: {
-    NONE: 0,
-    SHARP: 1,
-    CRISP: 2,
-    STRONG: 3,
-    SMOOTH: 4
-  },
-  Extension: {
-    LOWERCASE: 0,
-    NONE: 1,
-    UPPERCASE: 2
-  },
-  RasterizeType: {
-    ENTIRELAYER: 0,
-    FILLCONTENT: 1,
-    LAYERCLIPPINGPATH: 2,
-    LINKEDLAYERS: 3,
-    SHAPE: 4,
-    TEXTCONTENTS: 5
-  },
-  DisplacementMapType: {
-    STRETCHTOFIT: 0,
-    TILE: 1
-  },
-  StrokeLocation: {
-    INSIDE: 0,
-    CENTER: 1,
-    OUTSIDE: 2
-  },
-  SelectionType: {
-    REPLACE: 0,
-    EXTEND: 1,
-    DIMINISH: 2,
-    INTERSECT: 3
-  },
-  ResampleMethod: {
-    AUTOMATIC: 0,
-    BICUBIC: 1,
-    BICUBICAUTOMATIC: 2,
-    BICUBICSHARPER: 3,
-    BICUBICSMOOTHER: 4,
-    BILINEAR: 5,
-    NEARESTNEIGHBOR: 6,
-    NONE: 7,
-    PRESERVEDETAILS: 8
-  },
-  PointKind: {
-    CORNERPOINT: 0,
-    SMOOTHPOINT: 1
-  },
-  ShapeOperation: {
-    SHAPEXOR: 0,
-    SHAPEADD: 1,
-    SHAPESUBTRACT: 2,
-    SHAPEINTERSECT: 3
-  },
-  Direction: {
-    HORIZONTAL: 0,
-    VERTICAL: 1
-  }
-};
-scriptEnums.ColorBlendMode = scriptEnums.BlendMode;
-var scriptEvaluator = {
-  kv: {
-    document: true,
-    parent: true,
-    top: true,
-    eval: true,
-    postMessage: true,
-    UTIF: true,
-    PIMG: true,
-    LNG: true,
-    FNTS: true,
-    setTimeout: true,
-    setInterval: true,
-    fetch: true
-  },
-  runScript(source, evaluationInput) {
-    let lines = source.split("\n");
-    let parsedAst;
-    if (lines.length === 1) lines = source.split("\r");
-    for (let item = 0; item < lines.length; item++) {
-      if (lines[item].trim()[0] === "#") {
-        lines[item] = "";
-      }
-    }
-    const cleaned = lines.join("\n");
-    try {
-      parsedAst = acorn.parse(cleaned);
-    } catch (caughtError) {
-      console.log(caughtError);
-      return;
-    }
-    const evaluationContext = util.deepClone(scriptEvaluator.Md.rO);
-    evaluationContext.__return = false;
-    evaluationContext.__continue = false;
-    evaluationContext.__break = false;
-    evaluationContext.__throw = false;
-    evaluationContext.__fs = {};
-    evaluationContext.__window = {};
-    scriptEvaluator.eval(parsedAst, evaluationInput, [evaluationContext]);
-    const virtualFs = evaluationContext.__fs;
-    if (virtualFs && Object.keys(virtualFs).length !== 0) {
-      const zipBuffer = UZIP.encode(virtualFs);
-      downloadBufferBridge(zipBuffer, "output.zip");
-    }
-  },
-  eval(node, evaluateContext, scopes) {
-    const nodeType = node.type;
-    const activeScope = scopes[0];
-    if (nodeType === "Program" || nodeType === "BlockStatement") {
-      const nodeBody = node.body;
-      for (let item = 0; item < nodeBody.length; item++) {
-        if (nodeBody[item].type === "FunctionDeclaration") {
-          activeScope[nodeBody[item].id.name] = nodeBody[item];
-        }
-      }
-      for (let item = 0; item < nodeBody.length; item++) {
-        const resultNode = scriptEvaluator.eval(nodeBody[item], evaluateContext, scopes);
-        if (activeScope.__continue && activeScope.__pif == null) {
-          activeScope.__continue = false;
-          return resultNode;
-        }
-        if (activeScope.__return || activeScope.__break || activeScope.__throw) return resultNode;
-      }
-    } else if (nodeType === "ReturnStatement") {
-      activeScope.__return = true;
-      return node.argument ? scriptEvaluator.evaluateAstOrIdent(node.argument, evaluateContext, scopes) : null;
-    } else if (nodeType === "BreakStatement") {
-      activeScope.__break = true;
-    } else if (nodeType === "ContinueStatement") {
-      activeScope.__continue = true;
-    } else if (nodeType === "VariableDeclaration") {
-      const declarations = node.declarations;
-      for (let item = 0; item < declarations.length; item++) {
-        scriptEvaluator.eval(declarations[item], evaluateContext, scopes);
-      }
-    } else if (nodeType === "VariableDeclarator") {
-      activeScope[node.id.name] = node.init ? scriptEvaluator.evaluateAstOrIdent(node.init, evaluateContext, scopes) : null;
-    } else if (nodeType === "FunctionDeclaration") {
-      activeScope[node.id.name] = node;
-    } else if (nodeType === "MemberExpression") {
-      const objectNode = scriptEvaluator.evaluateAstOrIdent(node.object, evaluateContext, scopes);
-      let resultNode;
-      if (activeScope.__throw) return;
-      const indexNode = node.computed ? scriptEvaluator.evaluateAstOrIdent(node.property, evaluateContext, scopes) : scriptEvaluator.eval(node.property, evaluateContext, scopes);
-      if (isScriptDomObject(objectNode)) {
-        resultNode = scriptEvaluator.Md.resolveScriptProperty(
-          objectNode,
-          indexNode,
-          evaluateContext,
-          scopes
-        );
-      } else if (objectNode === window && scriptEvaluator.kv[String(indexNode)]) {
-      } else {
-        resultNode = asRecord(objectNode)[indexNode];
-      }
-      return resultNode;
-    } else if (nodeType === "ArrayExpression") {
-      const arr = [];
-      const elements = node.elements;
-      for (let item = 0; item < elements.length; item++) {
-        arr.push(scriptEvaluator.evaluateAstOrIdent(elements[item], evaluateContext, scopes));
-      }
-      return arr;
-    } else if (nodeType === "ObjectExpression") {
-      const obj = {};
-      const props = node.properties;
-      for (let item = 0; item < props.length; item++) {
-        const key = props[item].key.name ? props[item].key.name : String(props[item].key.value);
-        obj[key] = scriptEvaluator.evaluateAstOrIdent(props[item].value, evaluateContext, scopes);
-      }
-      return obj;
-    } else if (nodeType === "ExpressionStatement") {
-      return scriptEvaluator.eval(node.expression, evaluateContext, scopes);
-    } else if (nodeType === "NewExpression") {
-      const argsNodes = node.arguments;
-      const callee = node.callee;
-      const calleeName = callee.name;
-      const args = [];
-      let instance = null;
-      for (let item = 0; item < argsNodes.length; item++) {
-        args.push(scriptEvaluator.evaluateAstOrIdent(argsNodes[item], evaluateContext, scopes));
-      }
-      if (calleeName === "Array") {
-        const ArrayCtor = asWindowRecord()[calleeName];
-        instance = new ArrayCtor();
-      } else if (callee.type === "Identifier") {
-        instance = scriptEvaluator.Md.createScriptObject(calleeName, args, evaluateContext, scopes);
-      } else {
-        throw "e";
-      }
-      if (instance == null) throw "new " + calleeName;
-      return instance;
-    } else if (nodeType === "CallExpression") {
-      const argsNodes = node.arguments;
-      const callee = node.callee;
-      const args = [];
-      for (let item = 0; item < argsNodes.length; item++) {
-        args.push(scriptEvaluator.evaluateAstOrIdent(argsNodes[item], evaluateContext, scopes));
-      }
-      if (callee.type === "Identifier") {
-        let calleeIdentifier = callee.name;
-        let fnBinding = scriptEvaluator.lookupScopeBinding(calleeIdentifier, scopes);
-        if (isScriptDomObject(fnBinding) && fnBinding.scriptObjectType === "AppFunc") {
-          calleeIdentifier = fnBinding.UD;
-          fnBinding = null;
-        }
-        if (fnBinding) {
-          const fnObj = fnBinding;
-          if (typeof fnObj !== "function" && fnObj.params) {
-            const params = fnObj.params;
-            const callScope = {};
-            for (let item = 0; item < params.length; item++) {
-              callScope[params[item].name] = args[item];
-            }
-            return scriptEvaluator.eval(
-              fnObj.body,
-              evaluateContext,
-              [callScope].concat(scopes)
-            );
-          } else {
-            return fnObj.apply(null, args);
-          }
-        } else if (scriptEvaluator.Md.aKU.indexOf(calleeIdentifier) !== -1) {
-          return scriptEvaluator.Md.invokeScriptObjectMethod(
-            { scriptObjectType: "Application" },
-            calleeIdentifier,
-            args,
-            evaluateContext,
-            scopes
-          );
-        } else if (asWindowRecord()[calleeIdentifier] == null) {
-          console.log("Unknown function " + calleeIdentifier);
-        } else if (scriptEvaluator.kv[calleeIdentifier]) {
-          alert(calleeIdentifier + "() not available");
-        } else {
-          const winFn = asWindowRecord()[calleeIdentifier];
-          return winFn.apply(window, args);
-        }
-      } else if (callee.type === "MemberExpression") {
-        const objectNode = scriptEvaluator.evaluateAstOrIdent(
-          callee.object,
-          evaluateContext,
-          scopes
-        );
-        const indexNode = callee.computed ? scriptEvaluator.evaluateAstOrIdent(callee.property, evaluateContext, scopes) : scriptEvaluator.eval(callee.property, evaluateContext, scopes);
-        if (objectNode === window && scriptEvaluator.kv[String(indexNode)]) return;
-        if (isScriptDomObject(objectNode)) {
-          return scriptEvaluator.Md.invokeScriptObjectMethod(
-            objectNode,
-            String(indexNode),
-            args,
-            evaluateContext,
-            scopes
-          );
-        } else if (indexNode === "sort" && Array.isArray(objectNode) && isScriptDomObject(objectNode[0]) && objectNode[0].scriptObjectType === "Layer") {
-          return objectNode.sort(function(firstNode, secondNode) {
-            return firstNode.n.getName() > secondNode.n.getName() ? 1 : -1;
-          });
-        } else if (indexNode === "toSource") {
-          return JSON.stringify(objectNode);
-        } else {
-          const method = asRecord(objectNode)[indexNode];
-          return method.apply(objectNode, args);
-        }
-      } else if (callee.type === "FunctionExpression") {
-        const functionResult = scriptEvaluator.eval(
-          callee.body,
-          evaluateContext,
-          scopes
-        );
-        activeScope.__return = false;
-        return functionResult;
-      } else {
-        console.log(node);
-      }
-    } else if (nodeType === "AssignmentExpression") {
-      const op = node.operator;
-      const leftNode = node.left;
-      const leftVal = scriptEvaluator.evaluateAstOrIdent(leftNode, evaluateContext, scopes);
-      const rightVal = scriptEvaluator.evaluateAstOrIdent(node.right, evaluateContext, scopes);
-      let assigned = null;
-      if (op === "=") assigned = rightVal;
-      else if (op === "+=") {
-        if (typeof leftVal === "string" || typeof rightVal === "string") {
-          assigned = String(leftVal) + String(rightVal);
-        } else {
-          assigned = asNumber(leftVal) + asNumber(rightVal);
-        }
-      } else if (op === "-=") assigned = asNumber(leftVal) - asNumber(rightVal);
-      else if (op === "*=") assigned = asNumber(leftVal) * asNumber(rightVal);
-      else if (op === "/=") assigned = asNumber(leftVal) / asNumber(rightVal);
-      else if (op === "%=") assigned = asNumber(leftVal) % asNumber(rightVal);
-      else if (op === "&=") assigned = asNumber(leftVal) & asNumber(rightVal);
-      else if (op === "|=") assigned = asNumber(leftVal) | asNumber(rightVal);
-      else if (op === "&&=") assigned = leftVal && rightVal;
-      else if (op === "||=") assigned = leftVal || rightVal;
-      else console.log(node);
-      if (leftNode.type === "Identifier") {
-        const nameKey = leftNode.name;
-        if (scriptEvaluator.lookupScopeBinding(nameKey, scopes) != null) {
-          scriptEvaluator.assignVariableInScope(nameKey, scopes, assigned);
-        } else {
-          scopes[scopes.length - 1].__window[nameKey] = assigned;
-        }
-      } else if (leftNode.type === "MemberExpression") {
-        const propKey = scriptEvaluator.eval(leftNode.property, evaluateContext, scopes);
-        const container = scriptEvaluator.evaluateAstOrIdent(
-          leftNode.object,
-          evaluateContext,
-          scopes
-        );
-        if (isScriptDomObject(container)) {
-          scriptEvaluator.Md.setScriptObjectProperty(
-            container,
-            String(propKey),
-            assigned,
-            evaluateContext,
-            scopes
-          );
-        } else {
-          asRecord(container)[propKey] = assigned;
-        }
-      } else {
-        console.log(node);
-      }
-      return assigned;
-    } else if (nodeType === "Identifier") {
-      return node.name;
-    } else if (nodeType === "Literal") {
-      return node.value;
-    } else if (nodeType === "UpdateExpression") {
-      const op = node.operator;
-      const argNode = node.argument;
-      scriptEvaluator.evaluateAstOrIdent(argNode, evaluateContext, scopes);
-      let evalTarget = null;
-      let propKey = null;
-      if (argNode.type === "Identifier") {
-        const propName = argNode.name;
-        let targetScope = scopes[scopes.length - 1].__window;
-        for (let item = 0; item < scopes.length; item++) {
-          if (scopes[item][propName] != null) {
-            targetScope = scopes[item];
-            break;
-          }
-        }
-        evalTarget = targetScope;
-        propKey = propName;
-      } else if (argNode.type === "MemberExpression") {
-        const objName = argNode.object.name;
-        let targetScope = scopes[scopes.length - 1].__window;
-        for (let item = 0; item < scopes.length; item++) {
-          if (scopes[item][objName] != null) {
-            targetScope = scopes[item];
-            break;
-          }
-        }
-        evalTarget = asRecord(targetScope[objName]);
-        propKey = scriptEvaluator.evaluateAstOrIdent(
-          argNode.property,
-          evaluateContext,
-          scopes
-        );
-      } else {
-        throw argNode;
-      }
-      if (op === "++") {
-        const nextVal = asNumber(evalTarget[propKey]) + 1;
-        evalTarget[propKey] = nextVal;
-        return node.prefix ? nextVal : nextVal - 1;
-      } else if (op === "--") {
-        const nextVal = asNumber(evalTarget[propKey]) - 1;
-        evalTarget[propKey] = nextVal;
-        return node.prefix ? nextVal : nextVal + 1;
-      } else {
-        console.log(node);
-      }
-    } else if (nodeType === "UnaryExpression") {
-      const op = node.operator;
-      const operand = scriptEvaluator.evaluateAstOrIdent(node.argument, evaluateContext, scopes);
-      if (isScriptDomObject(operand) && operand.scriptObjectType === "UnitValue") {
-        if (op === "-") return -asNumber(operand.n);
-        else return scriptEvaluator.evaluateUnaryOperator(operand.n, op);
-      } else {
-        return scriptEvaluator.evaluateUnaryOperator(operand, op);
-      }
-    } else if (nodeType === "BinaryExpression" || nodeType === "LogicalExpression") {
-      const op = node.operator;
-      const leftVal = scriptEvaluator.evaluateAstOrIdent(node.left, evaluateContext, scopes);
-      if (nodeType === "LogicalExpression" && op === "&&" && !leftVal) return leftVal;
-      const rightVal = scriptEvaluator.evaluateAstOrIdent(node.right, evaluateContext, scopes);
-      if (leftVal == null || rightVal == null) {
-        return scriptEvaluator.applyScriptBinaryOperator(leftVal, rightVal, op);
-      } else if (isScriptDomObject(leftVal) && leftVal.scriptObjectType === "UnitValue" && isScriptDomObject(rightVal) && rightVal.scriptObjectType === "UnitValue") {
-        return scriptEvaluator.applyScriptBinaryOperator(leftVal.n, rightVal.n, op);
-      } else if (isScriptDomObject(leftVal) && leftVal.scriptObjectType === "UnitValue") {
-        return scriptEvaluator.applyScriptBinaryOperator(leftVal.n, rightVal, op);
-      } else if (isScriptDomObject(rightVal) && rightVal.scriptObjectType === "UnitValue") {
-        if (op === "-") return -(asNumber(leftVal) - asNumber(rightVal.n));
-        else return scriptEvaluator.applyScriptBinaryOperator(leftVal, rightVal.n, op);
-      } else {
-        return scriptEvaluator.applyScriptBinaryOperator(leftVal, rightVal, op);
-      }
-    } else if (nodeType === "IfStatement") {
-      const condition = scriptEvaluator.evaluateAstOrIdent(node.test, evaluateContext, scopes);
-      const prevPif = activeScope.__pif;
-      let resultNode = null;
-      activeScope.__pif = true;
-      if (condition) resultNode = scriptEvaluator.eval(node.consequent, evaluateContext, scopes);
-      else if (node.alternate) {
-        resultNode = scriptEvaluator.eval(node.alternate, evaluateContext, scopes);
-      }
-      activeScope.__pif = prevPif;
-      return resultNode;
-    } else if (nodeType === "ConditionalExpression") {
-      const condition = scriptEvaluator.evaluateAstOrIdent(node.test, evaluateContext, scopes);
-      if (condition) {
-        return scriptEvaluator.evaluateAstOrIdent(node.consequent, evaluateContext, scopes);
-      } else if (node.alternate) {
-        return scriptEvaluator.evaluateAstOrIdent(node.alternate, evaluateContext, scopes);
-      }
-    } else if (nodeType === "ForInStatement") {
-      scriptEvaluator.eval(node.left, evaluateContext, scopes);
-      const varName = node.left.declarations[0].id.name;
-      const forInObject = scriptEvaluator.evaluateAstOrIdent(node.right, evaluateContext, scopes);
-      for (const propKey in asRecord(forInObject)) {
-        activeScope[varName] = propKey;
-        const bodyRes = scriptEvaluator.eval(node.body, evaluateContext, scopes);
-        if (activeScope.__break) break;
-        if (activeScope.__return) return bodyRes;
-      }
-      activeScope.__break = false;
-    } else if (nodeType === "ForStatement") {
-      scriptEvaluator.eval(node.init, evaluateContext, scopes);
-      while (scriptEvaluator.eval(node.test, evaluateContext, scopes)) {
-        const bodyRes = scriptEvaluator.eval(node.body, evaluateContext, scopes);
-        if (activeScope.__break) break;
-        if (activeScope.__return) return bodyRes;
-        scriptEvaluator.eval(node.update, evaluateContext, scopes);
-      }
-      activeScope.__break = false;
-    } else if (nodeType === "WhileStatement") {
-      while (scriptEvaluator.eval(node.test, evaluateContext, scopes)) {
-        const bodyRes = scriptEvaluator.eval(node.body, evaluateContext, scopes);
-        if (activeScope.__break) break;
-        if (activeScope.__return) return bodyRes;
-      }
-      activeScope.__break = false;
-    } else if (nodeType === "DoWhileStatement") {
-      do {
-        const bodyRes = scriptEvaluator.eval(node.body, evaluateContext, scopes);
-        if (activeScope.__break) break;
-        if (activeScope.__return) return bodyRes;
-      } while (scriptEvaluator.eval(node.test, evaluateContext, scopes));
-      activeScope.__break = false;
-    } else if (nodeType === "TryStatement") {
-      scriptEvaluator.eval(node.block, evaluateContext, scopes);
-      if (activeScope.__throw) {
-        const handler = node.handler;
-        activeScope[handler.param.name] = activeScope.__throw;
-        activeScope.__throw = false;
-        scriptEvaluator.eval(handler.body, evaluateContext, scopes);
-        delete activeScope[handler.param.name];
-      }
-    } else if (nodeType === "FunctionExpression") {
-      return node;
-    } else if (nodeType === "EmptyStatement") {
-    } else {
-      console.log(node);
-    }
-    return void 0;
-  },
-  formatConcatOperand(val) {
-    if (typeof val === "object" && val !== null && val.type === "FunctionExpression" && val.id) {
-      return "function " + val.id.name + "() {}";
-    }
-    return val;
-  },
-  applyScriptBinaryOperator(left, right, operator) {
-    if (operator === "+") {
-      if (typeof left === "string" || typeof right === "string") {
-        return String(scriptEvaluator.formatConcatOperand(left)) + String(scriptEvaluator.formatConcatOperand(right));
-      }
-      return asNumber(left) + asNumber(right);
-    } else if (operator === "-") return asNumber(left) - asNumber(right);
-    else if (operator === "*") return asNumber(left) * asNumber(right);
-    else if (operator === "/") return asNumber(left) / asNumber(right);
-    else if (operator === "%") return asNumber(left) % asNumber(right);
-    else if (operator === "^") return asNumber(left) ^ asNumber(right);
-    else if (operator === "&") return asNumber(left) & asNumber(right);
-    else if (operator === "&&") return left && right;
-    else if (operator === "|") return asNumber(left) | asNumber(right);
-    else if (operator === "||") return left || right;
-    else if (operator === "<") return left < right;
-    else if (operator === ">") return left > right;
-    else if (operator === "==") {
-      if (isScriptDomObject(left) && isScriptDomObject(right)) return left.n == right.n;
-      return left == right;
-    } else if (operator === "===") return left === right;
-    else if (operator === "<=") return left <= right;
-    else if (operator === ">=") return left >= right;
-    else if (operator === "!=") return left != right;
-    else if (operator === "!==") return left !== right;
-    else if (operator === "<<") return asNumber(left) << asNumber(right);
-    else if (operator === ">>") return asNumber(left) >> asNumber(right);
-    else console.log(operator);
-    return void 0;
-  },
-  evaluateUnaryOperator(operand, operatorToken) {
-    if (operatorToken === "-") return -asNumber(operand);
-    else if (operatorToken === "!") return !operand;
-    else if (operatorToken === "~") return ~asNumber(operand);
-    else if (operatorToken === "+") return operand;
-    else if (operatorToken === "typeof") return typeof operand;
-    else console.log(operatorToken, operand);
-    return void 0;
-  },
-  evaluateAstOrIdent(node, context, scopes) {
-    if (node.type === "Identifier") {
-      return scriptEvaluator.resolveScriptIdentifier(node.name, context, scopes);
-    }
-    return scriptEvaluator.eval(node, context, scopes);
-  },
-  resolveScriptIdentifier(name2, resolutionContext, scopes) {
-    const rootScope = scopes[scopes.length - 1];
-    if (name2 === "undefined") return void 0;
-    else if (scriptEvaluator.lookupScopeBinding(name2, scopes) != null) {
-      return scriptEvaluator.lookupScopeBinding(name2, scopes);
-    } else if (name2 === "app") return { scriptObjectType: "Application" };
-    else if (name2 === "Folder") return { scriptObjectType: "Folder" };
-    else if (name2 === "File") return { scriptObjectType: "File" };
-    else if (name2 === "$") return { scriptObjectType: "$" };
-    else if (scriptEvaluator.Md.aos.indexOf(name2) !== -1) {
-      return scriptEvaluator.Md.resolveScriptProperty(
-        { scriptObjectType: "Application" },
-        name2,
-        resolutionContext,
-        scopes
-      );
-    } else if (scriptEvaluator.Md.aKU.indexOf(name2) !== -1) {
-      return { scriptObjectType: "AppFunc", UD: name2 };
-    } else if (Object.prototype.hasOwnProperty.call(rootScope.__window, name2)) {
-      return rootScope.__window[name2];
-    } else if (asWindowRecord()[name2] && !scriptEvaluator.kv[name2]) {
-      return asWindowRecord()[name2];
-    } else {
-      rootScope[name2] = null;
-      return null;
-    }
-  },
-  lookupScopeBinding(propertyName, scopes) {
-    for (let item = 0; item < scopes.length; item++) {
-      if (Object.prototype.hasOwnProperty.call(scopes[item], propertyName)) {
-        return scopes[item][propertyName];
-      }
-    }
-    return void 0;
-  },
-  assignVariableInScope(propertyKey, scopes, value) {
-    for (let item = 0; item < scopes.length; item++) {
-      if (Object.prototype.hasOwnProperty.call(scopes[item], propertyKey)) {
-        scopes[item][propertyKey] = value;
-        return;
-      }
-    }
-  },
-  Md: {
-    eA: "---- SoLd TySh SoCo GdFl PtFl brit levl curv expA vibA hue2 blnc blwh phfl mixr clrL nvrt post thrs grdm selc".split(
-      " "
-    ),
-    aos: "activeDocument documents fonts preferences displayDialogs foregroundColor backgroundColor version".split(
-      " "
-    ),
-    aKU: "charIDToTypeID stringIDToTypeID typeIDToStringID executeAction executeActionGet doAction showWindow UnitValue echoToOE".split(
-      " "
-    ),
-    xN: {
-      fauxBold: "FauxBold",
-      fauxItalic: "FauxItalic",
-      useAutoLeading: "AutoLeading",
-      hyphenation: "AutoHyphenate",
-      ligatures: "_Ligatures"
-    },
-    aEm: null,
-    rO: scriptEnums,
-    createScriptObject(typeName, entries, _secondTypeArg, _options) {
-      let avz;
-      if (typeName === "PathPointInfo") {
-        avz = { scriptObjectType: typeName, kind: 0, P: [], Oc: [], r7: [] };
-      }
-      if (typeName === "SubPathInfo") {
-        avz = { scriptObjectType: typeName, Yz: 0, ne: false, n: [] };
-      }
-      if (typeName === "SolidColor") {
-        avz = { scriptObjectType: typeName, n: [1, 0, 0, 0] };
-      }
-      if (typeName === "RGBColor") {
-        avz = { scriptObjectType: typeName, n: [1, 0, 0, 0] };
-      }
-      if (typeName === "Window") {
-        const WindowCtor = scriptDialogCtorBridge;
-        avz = { scriptObjectType: typeName, n: new WindowCtor(entries[0], entries[1], entries[2]) };
-      }
-      if (typeName === "ExportOptionsSaveForWeb") {
-        avz = { scriptObjectType: typeName, n: { cr: "png", YT: 100 } };
-      }
-      if (typeName === "PhotoshopSaveOptions") {
-        avz = { scriptObjectType: typeName, n: { cr: "psd" } };
-      }
-      if (typeName === "PNGSaveOptions") {
-        avz = { scriptObjectType: typeName, n: { cr: "png", YT: 100 } };
-      }
-      if (typeName === "JPEGSaveOptions") {
-        avz = { scriptObjectType: typeName, n: { cr: "jpg", YT: 100 } };
-      }
-      if (typeName === "PDFSaveOptions") {
-        avz = { scriptObjectType: typeName, n: { cr: "pdf", t$: "" } };
-      }
-      if (typeName === "File") {
-        avz = { scriptObjectType: typeName, n: entries[0] };
-      }
-      if (typeName === "ActionReference") {
-        avz = { scriptObjectType: typeName, n: { t: "obj ", v: [] } };
-      }
-      if (typeName === "ActionDescriptor") {
-        avz = { scriptObjectType: typeName, n: { t: "Objc", v: { classID: "null" } } };
-      }
-      if (typeName === "ActionList") {
-        avz = { scriptObjectType: typeName, n: { t: "VlLs", v: [] } };
-      }
-      if (typeName === "UnitValue") {
-        let numericValue = 0;
-        let unitLabel = "px";
-        const split = entries[0];
-        const unitArg = entries[1];
-        if (split) {
-          numericValue = parseFloat(String(split));
-          if (typeof split === "string" && split.indexOf(" ") !== -1) {
-            unitLabel = split.split(" ").pop();
-          }
-        }
-        avz = {
-          scriptObjectType: typeName,
-          n: numericValue,
-          aBA: unitArg ? String(unitArg) : unitLabel
-        };
-      }
-      return avz;
-    },
-    resolveScriptProperty(rootObject, propertyKey, context, argsArray) {
-      const preferences = context.appSettings;
-      const activeScope = argsArray[0];
-      let doc = context.Kf();
-      if (propertyKey === "typename") {
-        if (rootObject.scriptObjectType === "Layer") {
-          return rootObject.n.isLayerGroup() ? "LayerSet" : "ArtLayer";
-        }
-        return rootObject.scriptObjectType;
-      } else if (["Document", "Layer"].indexOf(rootObject.scriptObjectType) !== -1 && ["layers", "artLayers", "layerSets"].indexOf(String(propertyKey)) !== -1) {
-        const ownerDoc = rootObject.scriptObjectType === "Document" ? rootObject.n : rootObject.bV;
-        let rootNode = ownerDoc.root;
-        const infoResponse = {
-          scriptObjectType: "Layers",
-          a89: String(propertyKey),
-          n: [],
-          bV: ownerDoc
-        };
-        if (rootObject.scriptObjectType === "Layer") {
-          rootNode = ownerDoc.root.getNodeByLayerIndex(
-            ownerDoc.layers.indexOf(rootObject.n)
-          );
-        }
-        if (rootNode.children == null) return null;
-        const layerItems = infoResponse.n;
-        for (let childIndex = 0; childIndex < rootNode.children.length; childIndex++) {
-          const childElement = rootNode.children[childIndex].z;
-          const isGroup = childElement.isLayerGroup();
-          if (isGroup && propertyKey === "artLayers" || !isGroup && propertyKey === "layerSets") {
-            continue;
-          }
-          layerItems.push({
-            scriptObjectType: "Layer",
-            n: childElement,
-            bV: ownerDoc
-          });
-        }
-        layerItems.reverse();
-        return infoResponse;
-      } else if (rootObject.scriptObjectType === "Documents" || rootObject.scriptObjectType === "Layers" || rootObject.scriptObjectType === "HistoryStates" || rootObject.scriptObjectType === "LayerComps" || rootObject.scriptObjectType === "PathItems" || rootObject.scriptObjectType === "SubPathItems" || rootObject.scriptObjectType === "PathPoints") {
-        const list = rootObject.n;
-        if (propertyKey === "length") return list.length;
-        else if (Number.isInteger(propertyKey)) return list[propertyKey];
-        else console.log(rootObject.scriptObjectType + ": unknown property ", propertyKey);
-      } else if (rootObject.scriptObjectType === "Application") {
-        if (propertyKey === "activeDocument") {
-          return { scriptObjectType: "Document", n: context.Kf() };
-        } else if (propertyKey === "documents") {
-          const docsList = [];
-          for (let childIndex = 0; childIndex < context.K_.length; childIndex++) {
-            docsList.push({ scriptObjectType: "Document", n: context.K_[childIndex] });
-          }
-          return { scriptObjectType: "Documents", n: docsList };
-        } else if (propertyKey === "fonts") return { scriptObjectType: "TextFonts" };
-        else if (propertyKey === "preferences") return { scriptObjectType: "Preferences" };
-        else if (propertyKey === "displayDialogs") return { scriptObjectType: "DialogModes" };
-        else if (propertyKey === "foregroundColor" || propertyKey === "backgroundColor") {
-          const colorInt = String(propertyKey)[0] === "f" ? preferences.strokeStepSpacing : preferences.strokeFillColor;
-          return {
-            scriptObjectType: "SolidColor",
-            n: [
-              1,
-              (colorInt >>> 16 & 255) / 255,
-              (colorInt >>> 8 & 255) / 255,
-              (colorInt >>> 0 & 255) / 255
-            ]
-          };
-        } else if (propertyKey === "UI") return { scriptObjectType: "UI" };
-        else if (propertyKey === "version") return 30;
-        else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "Document") {
-        doc = rootObject.n;
-        if (propertyKey === "activeLayer") {
-          const childElement = doc.layers[doc.selectedLayerIndices[0]];
-          return { scriptObjectType: "Layer", n: childElement, bV: doc };
-        } else if (propertyKey === "pixelAspectRatio") return 1;
-        else if (propertyKey === "resolution") return doc.docResolutionDpi;
-        else if (propertyKey === "width") return doc.docWidth;
-        else if (propertyKey === "height") return doc.docHeight;
-        else if (propertyKey === "name") return doc.name.split(".")[0];
-        else if (propertyKey === "saved") return !doc.isDirty();
-        else if (propertyKey === "selection") return { scriptObjectType: "Selection" };
-        else if (propertyKey === "activeHistoryState") {
-          return { scriptObjectType: "HistoryState", P8: doc.docHistoryIndex };
-        } else if (propertyKey === "source") return doc.sourceUrl;
-        else if (propertyKey === "layerComps") {
-          const layerCompCollection = doc.layerCompsList.list.v;
-          const compItems = [];
-          for (let childIndex = 0; childIndex < layerCompCollection.length; childIndex++) {
-            compItems.push({ scriptObjectType: "LayerComp", n: childIndex });
-          }
-          return { scriptObjectType: "LayerComps", n: compItems };
-        } else if (propertyKey === "historyStates") {
-          const historyItems = [];
-          for (let childIndex = 0; childIndex < doc.history.length; childIndex++) {
-            historyItems.push({ scriptObjectType: "HistoryState", P8: childIndex });
-          }
-          return { scriptObjectType: "HistoryStates", n: historyItems };
-        } else if (propertyKey === "mode") return doc.docExtraData.fcmy ? 1 : 7;
-        else if (propertyKey === "colorSamplers") {
-          return {
-            scriptObjectType: "ColorSamplers",
-            a89: propertyKey,
-            n: doc.colorSamplerPoints.slice(0),
-            bV: doc
-          };
-        } else if (propertyKey === "pathItems") {
-          const pathItemNodes = [];
-          const layerEntries = doc.collectLayerEntries();
-          const paths = layerEntries[0];
-          for (let childIndex = 0; childIndex < paths.length; childIndex++) {
-            pathItemNodes.push({ scriptObjectType: "PathItem", n: paths[childIndex] });
-          }
-          return { scriptObjectType: "PathItems", n: pathItemNodes };
-        } else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "PathItem") {
-        if (propertyKey === "subPathItems") {
-          const pathRecord = rootObject.n;
-          const pathData = pathRecord.add.vmsk.h;
-          const subPathNodes = [];
-          const subPathCount = util.vectorPathOperations.countPathSubpaths(pathData);
-          for (let childIndex = 0; childIndex < subPathCount; childIndex++) {
-            const headerIdx = util.vectorPathOperations.findSubpathHeaderIndex(pathData, childIndex);
-            const subPathInfo = pathData[headerIdx];
-            const subPathSlice = pathData.slice(
-              headerIdx + 1,
-              headerIdx + 1 + (subPathInfo.length ?? 0)
-            );
-            subPathNodes.push({
-              scriptObjectType: "SubPathItem",
-              Yz: subPathInfo.RM,
-              ne: subPathInfo.J === 0,
-              n: Layer.vectorMaskState.clonePathEntryRecords(
-                subPathSlice
-              )
-            });
-          }
-          return { scriptObjectType: "SubPathItems", n: subPathNodes };
-        } else {
-          alert(propertyKey);
-        }
-      } else if (rootObject.scriptObjectType === "SubPathItem" || rootObject.scriptObjectType === "SubPathInfo") {
-        if (propertyKey === "pathPoints" || propertyKey === "entireSubPath") {
-          const pathAnchors = rootObject.n;
-          const pathItemNodes = [];
-          for (let childIndex = 0; childIndex < pathAnchors.length; childIndex++) {
-            const anchor = pathAnchors[childIndex];
-            pathItemNodes.push({
-              scriptObjectType: "PathPointInfo",
-              kind: anchor.J === 1 || anchor.J === 4 ? 1 : 0,
-              P: [anchor.P.x, anchor.P.y],
-              Oc: [anchor.Oc.x, anchor.Oc.y],
-              r7: [anchor.r7.x, anchor.r7.y]
-            });
-          }
-          return { scriptObjectType: "PathPoints", n: pathItemNodes };
-        } else if (propertyKey === "operation") return rootObject.Yz;
-        else if (propertyKey === "closed") return rootObject.ne;
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "PathPointInfo") {
-        if (propertyKey === "kind") return rootObject.kind;
-        else if (propertyKey === "anchor") return rootObject.P;
-        else if (propertyKey === "leftDirection") return rootObject.Oc;
-        else if (propertyKey === "rightDirection") return rootObject.r7;
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "LayerComp") {
-        const comps = doc.layerCompsList.list.v;
-        if (propertyKey === "name") return comps[rootObject.n].v.Nm.v;
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "ColorSamplers") {
-        if (Number.isInteger(propertyKey)) {
-          return {
-            scriptObjectType: "ColorSampler",
-            n: rootObject.n[propertyKey]
-          };
-        } else if (propertyKey === "length") return doc.colorSamplerPoints.length;
-      } else if (rootObject.scriptObjectType === "ColorSampler") {
-        const pt = rootObject.n;
-        if (propertyKey === "color") {
-          const colorInt = TransformTool9.EyedropperTool.samplePixelColor(
-            doc,
-            doc.A.documentToViewportPoint(pt.x, pt.y),
-            1,
-            2
-          );
-          return {
-            scriptObjectType: "SolidColor",
-            n: [
-              1,
-              (colorInt >>> 16 & 255) / 255,
-              (colorInt >>> 8 & 255) / 255,
-              (colorInt >>> 0 & 255) / 255
-            ]
-          };
-        } else if (propertyKey === "position") return [pt.x, pt.y];
-      } else if (rootObject.scriptObjectType === "Layer") {
-        const lockFlags = {
-          transparentPixelsLocked: 0,
-          pixelsLocked: 1,
-          positionLocked: 2,
-          allLocked: 31
-        };
-        const layer = rootObject.n;
-        const propStr = String(propertyKey);
-        if (propStr === "visible") return layer.isLayerVisible();
-        else if (propStr === "selected") {
-          return doc.selectedLayerIndices.indexOf(doc.layers.indexOf(layer)) !== -1;
-        } else if (propStr === "grouped") return layer.isClippingMask;
-        else if (lockFlags[propStr] != null) return layer.hasLayerStateFlag(lockFlags[propStr]);
-        else if (propStr === "opacity") return layer.layerOpacity * 100 / 255;
-        else if (propStr === "fillOpacity") {
-          const iOpa = layer.layerExtraData.iOpa;
-          return (iOpa == null ? 255 : iOpa) * 100 / 255;
-        } else if (propStr === "blendMode") return layer.layerBlendMode;
-        else if (propStr === "name") return layer.getName();
-        else if (propStr === "id") return layer.layerExtraData.lyid;
-        else if (propStr === "textItem") return { scriptObjectType: "TextItem", n: layer };
-        else if (propStr === "bounds") {
-          const boundsRect = TransformTool9.TransformTool.calculateTransformBounds(doc, [
-            doc.layers.indexOf(layer)
-          ]);
-          return scriptEvaluator.Md.rectToUnitBounds(boundsRect, doc);
-        } else if (propStr === "parent") {
-          const docs = context.K_;
-          let ownerDoc = doc;
-          for (let childIndex = 0; childIndex < docs.length; childIndex++) {
-            if (docs[childIndex].layers.indexOf(layer) !== -1) ownerDoc = docs[childIndex];
-          }
-          const parentNode = ownerDoc.root.getNodeByLayerIndex(
-            ownerDoc.layers.indexOf(layer)
-          ).parent;
-          return parentNode.depth === 0 ? { scriptObjectType: "Document", n: ownerDoc } : { scriptObjectType: "Layer", n: parentNode.z, bV: ownerDoc };
-        } else if (propStr === "kind") {
-          const kindKeys = scriptEvaluator.Md.eA;
-          for (let childIndex = 0; childIndex < kindKeys.length; childIndex++) {
-            if (layer.layerExtraData[kindKeys[childIndex]] != null) return childIndex;
-          }
-          return 0;
-        } else if (propStr === "isBackgroundLayer") return layer.layerExtraData.lnsr === "bgnd";
-        else if (propStr === "itemIndex") return doc.layers.indexOf(layer) + 1;
-        else if (propStr.startsWith("layerMask") || propStr.startsWith("filterMask")) {
-          const mask = propStr.startsWith("layerMask") ? layer.getActiveMask() : layer.getSmartFilterEffectBuffer(doc).userMask;
-          return propStr.endsWith("Density") ? mask.maskDensity * 100 / 255 : mask.maskFeather;
-        } else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "Selection") {
-        if (propertyKey === "bounds") {
-          if (doc.activeSelection == null) {
-            activeScope.__throw = { message: "no selection" };
-          } else {
-            return scriptEvaluator.Md.rectToUnitBounds(doc.activeSelection.V, doc);
-          }
-        } else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "TextItem") {
-        const tySh = rootObject.n.layerExtraData.TySh;
-        const engineData = tySh.d6;
-        const normalizedText = textLayoutEngine.getNormalizedText(engineData);
-        const scaleFactor = tySh.t.getScaleFactor();
-        const styleBundle = textLayoutEngine.getCommonTextStyleForRange(engineData, 0, 0);
-        const propStr = String(propertyKey);
-        if (propStr === "contents") {
-          return normalizedText.slice(0, normalizedText.length - 1).replace(/\n/g, "\r");
-        } else if (propStr === "font") {
-          const fontIdx = styleBundle.textCharStyleData.Font;
-          return fontIdx != null ? styleBundle.eb[fontIdx].Name : null;
-        } else if (propStr === "size") {
-          return scriptEvaluator.Md.createUnitValue(
-            styleBundle.textCharStyleData.FontSize * scaleFactor,
-            doc
-          );
-        } else if (propStr === "leading") {
-          return scriptEvaluator.Md.createUnitValue(
-            styleBundle.textCharStyleData.Leading * scaleFactor,
-            doc
-          );
-        } else if (propStr === "tracking") {
-          return scriptEvaluator.Md.createUnitValue(styleBundle.textCharStyleData.Tracking);
-        } else if (propStr === "baselineShift") {
-          return scriptEvaluator.Md.createUnitValue(
-            styleBundle.textCharStyleData.BaselineShift
-          );
-        } else if (propStr === "kind") {
-          return 1 - textLayoutEngine.determineTextShapeType(engineData);
-        } else if (scriptEvaluator.Md.xN[propStr]) {
-          return styleBundle.textCharStyleData[scriptEvaluator.Md.xN[propStr]];
-        } else if (propStr === "justification") {
-          return scriptEvaluator.Md.createUnitValue(
-            styleBundle.textParaStyleData.Justification
-          );
-        } else if (propStr === "color") {
-          const fillColor = styleBundle.textCharStyleData.FillColor;
-          return { scriptObjectType: "SolidColor", n: fillColor.Values.slice(0) };
-        } else if (propStr === "width" || propStr === "height") {
-          const box = textLayoutEngine.getTextBoxBounds(engineData);
-          const w = (box[2] - box[0]) * scaleFactor;
-          const h = (box[3] - box[1]) * scaleFactor;
-          return scriptEvaluator.Md.createUnitValue(propStr === "width" ? w : h, doc);
-        } else if (propStr === "position") {
-          const tm = tySh.t;
-          return scriptEvaluator.Md.toUnitValues([tm.matrixTx, tm.matrixTy], doc);
-        } else if (propStr === "horizontalScale" || propStr === "verticalScale") {
-          const key = propStr[0].toUpperCase() + propStr.slice(1);
-          return Math.round(styleBundle.textCharStyleData[key] * 100);
-        } else if (propStr === "antiAliasMethod") {
-          textLayoutEngine.getTextAntiAliasModeIndex(tySh);
-        } else if (propStr === "totalTextStyle") {
-          const infoResponse = {};
-          for (let runKind = 0; runKind < 2; runKind++) {
-            const sectionName = ["Style", "Paragraph"][runKind];
-            const runLengths = engineData.EngineDict[sectionName + "Run"].RunLengthArray;
-            const stylesList = [];
-            let runOffset = 0;
-            for (let childIndex = 0; childIndex < runLengths.length; childIndex++) {
-              const runBundle = textLayoutEngine.getCommonTextStyleForRange(
-                engineData,
-                runOffset,
-                Math.min(runOffset + runLengths[childIndex], normalizedText.length - 2)
-              );
-              runOffset += runLengths[childIndex];
-              stylesList.push(
-                runKind === 0 ? runBundle.textCharStyleData : runBundle.textParaStyleData
-              );
-              infoResponse.fontSet = runBundle.eb;
-            }
-            infoResponse[sectionName] = { runs: runLengths, styles: stylesList };
-          }
-          return JSON.stringify(infoResponse);
-        } else if (propStr === "transform") {
-          const tm = tySh.t;
-          return JSON.stringify([tm._, tm.c, tm.matrixSkewX, tm.matrixScaleY, tm.matrixTx, tm.matrixTy]);
-        } else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "Preferences") {
-        if (propertyKey === "rulerUnits") return preferences.ra.rulerUnitMode;
-        else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "SolidColor") {
-        const rgba = rootObject.n;
-        if (propertyKey === "rgb") return { scriptObjectType: "RGBColor", n: rgba };
-        if (propertyKey === "cmyk") {
-          return { scriptObjectType: "CMYKColor", n: util.convertRgbToCmyk(rgba.slice(1)) };
-        }
-        console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "RGBColor") {
-        const rgba = rootObject.n;
-        const r = Math.round(255 * rgba[1]);
-        const g = Math.round(255 * rgba[2]);
-        const b = Math.round(255 * rgba[3]);
-        if (propertyKey === "red") return r;
-        else if (propertyKey === "green") return g;
-        else if (propertyKey === "blue") return b;
-        else if (propertyKey === "hexValue") {
-          return util.formatHexColor(r << 16 | g << 8 | b).toUpperCase();
-        } else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "CMYKColor") {
-        const cmyk = rootObject.n;
-        const cmykPercentages = [];
-        for (let childIndex = 0; childIndex < 4; childIndex++) {
-          cmykPercentages.push(Math.round(cmyk[childIndex] * 100));
-        }
-        const cmykChannelIndex = ["cyan", "magenta", "yellow", "black"].indexOf(String(propertyKey));
-        if (cmykChannelIndex !== -1) return cmykPercentages[cmykChannelIndex];
-        else console.log(rootObject, propertyKey);
-      } else if (rootObject.scriptObjectType === "UnitValue") {
-        if (propertyKey === "value") return rootObject.n;
-        else throw "e";
-      } else if (rootObject.scriptObjectType === "ExportOptionsSaveForWeb") {
-        const opts = rootObject.n;
-        if (propertyKey === "format") return opts.cr;
-        else if (propertyKey === "PNG8" || propertyKey === "interlaced") return false;
-        else if (propertyKey === "quality") return opts.YT;
-        else if (propertyKey === "transparency") return true;
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "PNGSaveOptions" || rootObject.scriptObjectType === "JPEGSaveOptions" || rootObject.scriptObjectType === "PDFSaveOptions") {
-        return 0;
-      } else if (rootObject.scriptObjectType === "$") {
-        if (propertyKey === "localize") return false;
-        else if (propertyKey === "os") return "Windows";
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "ActionList") {
-        const list = rootObject.n.v;
-        if (propertyKey === "count") return list.length;
-        else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "TextFonts") {
-        const textFontKeys = FontManager.l1.wZ();
-        const textFontNames = Object.keys(textFontKeys);
-        if (propertyKey === "length") return textFontNames.length;
-        else if (typeof propertyKey === "number") {
-          return { scriptObjectType: "TextFont", n: textFontNames[propertyKey] };
-        } else throw propertyKey;
-      } else if (rootObject.scriptObjectType === "TextFont") {
-        const textFontKeys = FontManager.l1.wZ();
-        const entry = textFontKeys[rootObject.n];
-        if (propertyKey === "family") return entry[0];
-        else if (propertyKey === "name") return entry[1];
-        else if (propertyKey === "postScriptName") return entry[2];
-        else throw propertyKey;
-      } else {
-        console.log(rootObject, propertyKey);
-      }
-      return void 0;
-    },
-    rectToUnitBounds(frame, selector) {
-      return scriptEvaluator.Md.toUnitValues(
-        [frame.x, frame.y, frame.x + frame.width, frame.y + frame.height],
-        selector
-      );
-    },
-    toUnitValues(entries, mappingKey) {
-      const mappedEntries = [];
-      for (let elementIndex = 0; elementIndex < entries.length; elementIndex++) {
-        mappedEntries.push(scriptEvaluator.Md.createUnitValue(entries[elementIndex], mappingKey));
-      }
-      return mappedEntries;
-    },
-    unwrapScriptValues(entries) {
-      const out = [];
-      for (let item = 0; item < entries.length; item++) {
-        const elem = entries[item];
-        out.push(isScriptDomObject(elem) ? elem.n : elem);
-      }
-      return out;
-    },
-    createUnitValue(numericValue, _unusedParam) {
-      return {
-        scriptObjectType: "UnitValue",
-        n: numericValue,
-        aBA: "px"
-      };
-    },
-    resolveUnitValueToPixels(value, unitValueContainer) {
-      if (isScriptDomObject(value) && value.scriptObjectType === "UnitValue") {
-        return util.rulerUnits.ep(
-          value.n,
-          unitValueContainer.docResolutionDpi,
-          unitValueContainer.docWidth,
-          util.rulerUnits.wg.indexOf(value.aBA)
-        );
-      }
-      return value;
-    },
-    setScriptObjectProperty(target, startsWith, entries, controller, _unusedContext) {
-      const propName = startsWith;
-      const value = entries;
-      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
-      const appEvent = new AppEvent4(AppMessages4.E.b, true);
-      const activeDoc = controller.Kf();
-      const settings = controller.appSettings;
-      if (target.scriptObjectType === "Application") {
-        if (propName === "activeDocument") {
-          appEvent.data = {
-            S: AppMessages4.m.cY,
-            currentDocument: value.n
-          };
-          controller.dispatchEvent(appEvent);
-        } else if (propName === "displayDialogs") {
-        } else if (propName === "foregroundColor" || propName === "backgroundColor") {
-          const rgba = value.n;
-          const packedColor = rgba[1] * 255 << 16 | rgba[2] * 255 << 8 | rgba[3] * 255 << 0;
-          appEvent.data = {
-            S: AppMessages4.m.Am,
-            GJ: toolIdentifiers.jZ,
-            yR: propName === "foregroundColor" ? 0 : 1,
-            n: packedColor
-          };
-          controller.dispatchEvent(appEvent);
-        } else console.log(target, propName, value);
-      } else if (target.scriptObjectType === "Document") {
-        const layerDescriptor = target.n;
-        if (startsWith == "name") {
-          toolEvent.U = TransformTool9.layersPanelId;
-          toolEvent.data = {
-            S: Layer.m_,
-            n: entries,
-            apn: true,
-            X5: layerDescriptor
-          };
-          activeDoc.panelsRefreshNeeded = true;
-        } else if (startsWith == "source") {
-          layerDescriptor.sourceUrl = asString(entries);
-        } else if (startsWith == "activeLayer") {
-          const selectedLayerIndex = layerDescriptor.layers.indexOf(entries.n);
-          if (selectedLayerIndex != -1) layerDescriptor.selectedLayerIndices = [selectedLayerIndex];
-        } else if (startsWith == "activeHistoryState") {
-          toolEvent.U = TransformTool9.historyPanelId;
-          toolEvent.data = {
-            S: "h_itemchange",
-            index: entries.P8
-          };
-        } else console.log(target, startsWith);
-      } else if (target.scriptObjectType === "Layer") {
-        toolEvent.U = TransformTool9.layersPanelId;
-        const lockFlags = {
-          transparentPixelsLocked: 0,
-          pixelsLocked: 1,
-          positionLocked: 2,
-          allLocked: 31
-        };
-        const layer = target.n;
-        const layerIdx = activeDoc.layers.indexOf(layer);
-        if (propName === "visible") {
-          if (layer.isLayerVisible() !== value) {
-            toolEvent.data = { S: Layer.sU, z: layerIdx };
-          }
-        } else if (propName === "opacity") {
-          toolEvent.data = {
-            S: Layer.t_,
-            z: layerIdx,
-            nR: Math.round(255 * asNumber(value) / 100)
-          };
-        } else if (propName === "fillOpacity") {
-          toolEvent.data = {
-            S: Layer.h7,
-            z: layerIdx,
-            nR: Math.round(255 * asNumber(value) / 100)
-          };
-        } else if (propName === "blendMode") {
-          toolEvent.data = {
-            S: Layer.WC,
-            z: layerIdx,
-            nR: blendModeHelper.Mn.indexOf(asString(value))
-          };
-        } else if (propName === "name") {
-          toolEvent.data = { S: Layer.Hg, z: layerIdx, name: value };
-        } else if (lockFlags[propName] != null) {
-          toolEvent.data = {
-            S: Layer.AE,
-            z: layerIdx,
-            nR: [[value], [lockFlags[propName]]]
-          };
-        } else if (propName === "kind") {
-          toolEvent.data = {
-            S: Layer.Th,
-            z: layerIdx,
-            ie: scriptEvaluator.Md.eA[asNumber(value)]
-          };
-        } else if (propName === "grouped") {
-          toolEvent.data = { S: Layer.Ko, z: layerIdx, nR: value };
-        } else if (propName.startsWith("layerMask") || propName.startsWith("filterMask")) {
-          const maskSettings = layer.getMaskDensityAndFeather(
-            propName.startsWith("layerMask") ? 0 : 2
-          );
-          if (propName.endsWith("Density")) {
-            maskSettings.channelUpperLimit = Math.round(asNumber(value) * 255 / 100);
-          } else {
-            maskSettings.channelMinValue = asNumber(value);
-          }
-          toolEvent.data = {
-            S: Layer.eP,
-            n3: layerIdx,
-            serializedStateItems: maskSettings
-          };
-        } else console.log(target, propName, value);
-      } else if (target.scriptObjectType === "TextItem") {
-        toolEvent.U = TransformTool9.typeCreateOrEditToolId;
-        const layer = target.n;
-        const tySh = layer.layerExtraData.TySh;
-        const engineData = util.deepClone(tySh.d6);
-        const textTransform = tySh.t.Y();
-        const scaleFactor = tySh.t.getScaleFactor();
-        const normalized = textLayoutEngine.getNormalizedText(engineData);
-        const styleBundle = textLayoutEngine.getCommonTextStyleForRange(
-          engineData,
-          0,
-          normalized.length - 2
-        );
-        let didUpdate = false;
-        if (propName === "contents") {
-          textLayoutEngine.deleteTextRangeFromEngineData(engineData, 0, normalized.length - 1);
-          textLayoutEngine.insertTextAtOffset(engineData, 0, String(value).replace(/\r/g, "\n"));
-        } else if (propName === "size") {
-          const num = isScriptDomObject(value) && value.n != null ? asNumber(value.n) : asNumber(value);
-          styleBundle.textCharStyleData.FontSize = num / scaleFactor;
-          didUpdate = true;
-        } else if (propName === "leading") {
-          const num = isScriptDomObject(value) && value.n != null ? asNumber(value.n) : asNumber(value);
-          styleBundle.textCharStyleData.Leading = num / scaleFactor;
-          didUpdate = true;
-        } else if (propName === "tracking") {
-          styleBundle.textCharStyleData.Tracking = isScriptDomObject(value) && value.n != null ? value.n : value;
-          didUpdate = true;
-        } else if (propName === "baselineShift") {
-          styleBundle.textCharStyleData.BaselineShift = isScriptDomObject(value) && value.n != null ? value.n : value;
-          didUpdate = true;
-        } else if (propName === "kind") {
-          const shapeType = textLayoutEngine.determineTextShapeType(engineData);
-          const targetKind = asNumber(value);
-          if (shapeType === 1 && targetKind === 1) {
-            const LayoutCtor = TextLayout;
-            const para = new LayoutCtor(engineData, controller.appSettings.jC, tySh.rg).textParaStyleData[0];
-            const firstLineEnd = para.textLineEntries[0].end;
-            const endOffset = para.wordSegments[firstLineEnd - 1].end;
-            textLayoutEngine.deleteTextRangeFromEngineData(engineData, 0, normalized.length - 1);
-            textLayoutEngine.insertTextAtOffset(engineData, 0, normalized.slice(0, endOffset - 1));
-          }
-          if (shapeType === targetKind) textLayoutEngine.setTextShapeType(engineData, 1 - targetKind);
-        } else if (scriptEvaluator.Md.xN[propName]) {
-          styleBundle.textCharStyleData[scriptEvaluator.Md.xN[propName]] = value;
-          didUpdate = true;
-        } else if (propName === "justification") {
-          styleBundle.textParaStyleData.Justification = value;
-          didUpdate = true;
-        } else if (propName === "font") {
-          textLayoutEngine.setFontIndexByName(styleBundle, asString(value));
-          didUpdate = true;
-        } else if (propName === "color") {
-          styleBundle.textCharStyleData.FillColor.Values = value.n.slice(0);
-          didUpdate = true;
-        } else if (propName === "width" || propName === "height") {
-          const box = textLayoutEngine.getTextBoxBounds(engineData).slice(0);
-          const px = scriptEvaluator.Md.resolveUnitValueToPixels(value, activeDoc);
-          if (propName === "width") box[2] = Math.round(box[0] + px / scaleFactor);
-          else box[3] = Math.round(box[1] + px / scaleFactor);
-          textLayoutEngine.setTextLayoutBoxBounds(engineData, box);
-        } else if (propName === "position") {
-          const pos = value;
-          textTransform.matrixTx = pos[0];
-          textTransform.matrixTy = pos[1];
-        } else if (propName === "horizontalScale" || propName === "verticalScale") {
-          const key = propName[0].toUpperCase() + propName.slice(1);
-          styleBundle.textCharStyleData[key] = asNumber(value) / 100;
-          didUpdate = true;
-        } else if (propName === "antiAliasMethod") {
-          textLayoutEngine.setTextAntiAliasModeIndex(tySh, asNumber(value));
-        } else console.log(target, propName, value);
-        if (didUpdate) {
-          textLayoutEngine.applyTextStyleBundleToRange(
-            engineData,
-            0,
-            normalized.length - 1,
-            styleBundle
-          );
-        }
-        toolEvent.data = {
-          S: "newED",
-          FF: activeDoc.layers.indexOf(layer),
-          ary: engineData,
-          t: textTransform
-        };
-      } else if (target.scriptObjectType === "Preferences") {
-        if (propName === "rulerUnits") {
-          const nextRa = util.deepClone(settings.ra);
-          nextRa.rulerUnitMode = asNumber(value);
-          appEvent.data = {
-            S: AppMessages4.m.Am,
-            GJ: toolIdentifiers.Jv,
-            nR: nextRa
-          };
-          controller.dispatchEvent(appEvent);
-        } else console.log(target, propName, value);
-      } else if (target.scriptObjectType === "SolidColor") {
-        if (propName === "rgb") target.n = value.n;
-        else throw propName;
-      } else if (target.scriptObjectType === "RGBColor") {
-        const rgba = target.n;
-        if (propName === "red") rgba[1] = asNumber(value) / 255;
-        else if (propName === "green") rgba[2] = asNumber(value) / 255;
-        else if (propName === "blue") rgba[3] = asNumber(value) / 255;
-        else if (propName === "hexValue") {
-          const hexStr = asString(value);
-          const packed = util.parseHexColor(hexStr.slice(hexStr.charAt(0) === "#" ? 1 : 0));
-          rgba[1] = (packed >>> 16 & 255) / 255;
-          rgba[2] = (packed >>> 8 & 255) / 255;
-          rgba[3] = (packed >>> 0 & 255) / 255;
-        } else console.log(target, propName);
-      } else if (target.scriptObjectType === "ExportOptionsSaveForWeb") {
-        const opts = target.n;
-        if (propName === "format") opts.cr = asString(value);
-        else if (propName === "PNG8" || propName === "transparency" || propName === "interlaced") {
-        } else if (propName === "quality") opts.YT = asNumber(value);
-        else throw propName;
-      } else if (target.scriptObjectType === "PNGSaveOptions" || target.scriptObjectType === "JPEGSaveOptions") {
-        if (propName === "quality") {
-          target.n.YT = Math.round(100 * asNumber(value) / 12);
-        }
-      } else if (target.scriptObjectType === "PDFSaveOptions") {
-        if (propName === "preset") target.n.t$ = asString(value);
-      } else if (target.scriptObjectType === "PathPointInfo") {
-        if (propName === "kind") target.kind = asNumber(value);
-        else if (propName === "anchor") target.P = value;
-        else if (propName === "leftDirection") target.Oc = value;
-        else if (propName === "rightDirection") target.r7 = value;
-        else throw propName;
-      } else if (target.scriptObjectType === "SubPathInfo") {
-        if (propName === "operation") target.Yz = asNumber(value);
-        else if (propName === "closed") target.ne = Boolean(value);
-        else if (propName === "entireSubPath") {
-          const points = [];
-          const inputPts = value;
-          for (let itemIndex = 0; itemIndex < inputPts.length; itemIndex++) {
-            const pt = inputPts[itemIndex];
-            points.push({
-              J: pt.kind === 1 ? 1 : 2,
-              Oc: new Point15(pt.Oc[0], pt.Oc[1]),
-              P: new Point15(pt.P[0], pt.P[1]),
-              r7: new Point15(pt.r7[0], pt.r7[1])
-            });
-          }
-          target.n = points;
-        } else throw propName;
-      } else if (target.scriptObjectType === "$") {
-        if (propName === "localize") {
-        }
-      } else console.log(target, propName, value);
-      if (toolEvent.data != null) controller.dispatchEvent(toolEvent);
-    },
-    populateTextKeyDescriptor(textKey, tySh, controller) {
-      if (tySh == null) return;
-      const runArray = tySh.d6.EngineDict.StyleRun.RunArray;
-      const fontSet = tySh.d6.ResourceDict.FontSet;
-      const textStyleRangeEntries = [];
-      for (let i = 0; i < runArray.length; i++) {
-        const record = runArray[i].StyleSheet.StyleSheetData;
-        const fontPostScriptName = fontSet[record.Font].Name;
-        let matchedFont = controller.appSettings.jC.Kc(fontPostScriptName);
-        if (matchedFont && matchedFont.name.postScriptName !== fontPostScriptName) {
-          matchedFont = null;
-        }
-        textStyleRangeEntries.push({
-          t: "null",
-          v: {
-            TxtS: {
-              t: "null",
-              v: {
-                fontAvailable: { t: "bool", v: matchedFont != null },
-                fontPostScriptName: { t: "TEXT", v: fontPostScriptName }
-              }
-            }
-          }
-        });
-      }
-      textKey.textKey = {
-        t: "textKey",
-        v: {
-          textStyleRange: { t: "obj ", v: textStyleRangeEntries },
-          textKey: { t: "TEXT", v: textLayoutEngine.getNormalizedText(tySh.d6) }
-        }
-      };
-    },
-    invokeScriptObjectMethod(target, methodName, args, controller, scopes) {
-      const targetType = target.scriptObjectType;
-      let dispatchResult = null;
-      const activeScope = scopes[0];
-      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
-      const actionEvent = new AppEvent4(AppMessages4.E.FB, true);
-      const appEvent = new AppEvent4(AppMessages4.E.b, true);
-      let targetDocument = controller.Kf();
-      const openDocs = controller.K_;
-      if (targetType === "Application") {
-        if (methodName === "charIDToTypeID") {
-          const code = asString(args[0]).trim();
-          const charMap = {
-            slct: "select",
-            Dlt: "delete",
-            Mk: "make",
-            Hd: "hide",
-            Shw: "show",
-            Dplc: "duplicate",
-            GrpL: "groupEvent",
-            FgLv: "FrgL",
-            BgLv: "BckL",
-            Scl: "Scln",
-            Txtr: "TxtT",
-            Brlp: "TxBu",
-            Top: "LDTp"
-          };
-          return charMap[code] ? charMap[code] : code;
-        } else if (methodName === "stringIDToTypeID") {
-          const key = asString(args[0]).trim();
-          const stringMap = {
-            percentUnit: "#Prc",
-            red: "Rd",
-            blue: "Bl",
-            color: "Clr",
-            RGBColor: "RGBC",
-            document: "Dcmn",
-            layer: "Lyr",
-            actionSet: "ASet",
-            adjustmentLayer: "AdjL",
-            type: "Type",
-            using: "Usng",
-            targetEnum: "Trgt",
-            to: "T",
-            ordinal: "Ordn",
-            property: "Prpr",
-            numberOfChildren: "NmbC",
-            userMaskEnabled: "UsrM",
-            colorize: "Clrz",
-            hue: "H",
-            saturation: "Strt",
-            lightness: "Lght",
-            shadowMode: "sdwM",
-            highlightMode: "hglM",
-            colorCorrection: "ClrC",
-            center: "Cntr",
-            whiteClip: "WhtC",
-            blackClip: "BlcC",
-            amount: "Amnt",
-            width: "Wdth",
-            radius: "Rds",
-            hueSaturation: "HStr",
-            paintDaubs: "PntD",
-            adjustment: "Adjs",
-            textStyle: "TxtS"
-          };
-          const mapped = stringMap[key];
-          return mapped == null ? key : mapped;
-        } else if (methodName === "typeIDToStringID") {
-          return asString(args[0]).trim();
-        } else if (methodName === "executeAction") {
-          let payload;
-          const actionId = asString(args[0]);
-          if (args[1]) {
-            payload = args[1].n.v;
-            payload.classID = actionId;
-          }
-          const aliasMap = { setd: "set" };
-          let actionName = aliasMap[actionId];
-          if (actionName == null) actionName = actionId;
-          const adjKey = adjustmentTypeDefinitions.hP[actionId];
-          if (adjKey && adjustmentTypeDefinitions.Y1[adjKey]) {
-            actionName = adjustmentTypeDefinitions.Y1[adjKey];
-          }
-          actionEvent.data = { v3: actionName, Kg: payload };
-        } else if (methodName === "executeActionGet") {
-          const refEntries = args[0].n.v;
-          const desc = {};
-          if (refEntries.length === 1) {
-            const classId = desc.classID = asString(refEntries[0].v.classID);
-            if (classId === "Lyr") {
-              const targetLayerIndex = actionDescriptorFactory.resolveLayerReferenceIndex(
-                targetDocument,
-                refEntries[0]
-              );
-              const layer = targetDocument.layers[targetLayerIndex];
-              const soLd = layer.layerExtraData.SoLd;
-              const soCo = layer.layerExtraData.SoCo;
-              const tySh = layer.layerExtraData.TySh;
-              const userMask = layer.getActiveMask();
-              if (soLd) {
-                desc.smartObjectMore = {
-                  t: "Objc",
-                  v: { transform: soLd.nonAffineTransform }
-                };
-              }
-              if (soCo) {
-                desc.adjustment = { t: "VlLs", v: [{ t: "Objc", v: util.deepClone(soCo) }] };
-              }
-              if (tySh) scriptEvaluator.Md.populateTextKeyDescriptor(desc, tySh, controller);
-              if (userMask) desc.UsrM = { t: "Objc", v: {} };
-            } else if (classId === "AdjL") {
-              const targetLayerIndex = actionDescriptorFactory.resolveLayerReferenceIndex(
-                targetDocument,
-                refEntries[0]
-              );
-              const layer = targetDocument.layers[targetLayerIndex];
-              const adjKey = adjustmentTypeDefinitions.get(layer.layerExtraData);
-              desc.Adjs = {
-                t: "VlLs",
-                v: [{ t: "Objc", v: util.deepClone(layer.layerExtraData[adjKey]) }]
-              };
-            } else if (classId === "ASet") {
-              const sets = controller.appSettings.x$;
-              desc.NmbC = { t: "long", v: sets[0].iA.length };
-            }
-            return { scriptObjectType: "ActionDescriptor", n: { t: "null", v: desc } };
-          }
-          if (refEntries.length === 2) {
-            const classId = desc.classID = asString(refEntries[1].v.classID);
-            const keyId = asString(refEntries[0].v.keyID);
-            if (classId === "Dcmn") {
-              if (keyId === "numberOfLayers") {
-                desc[keyId] = { t: "long", v: targetDocument.layers.length };
-              } else throw keyId;
-            } else if (classId === "Lyr") {
-              const targetLayerIndex = actionDescriptorFactory.resolveLayerReferenceIndex(
-                targetDocument,
-                refEntries[1]
-              );
-              const layer = targetDocument.layers[targetLayerIndex];
-              const tySh = layer.layerExtraData.TySh;
-              if (keyId === "textKey") {
-                scriptEvaluator.Md.populateTextKeyDescriptor(desc, tySh, controller);
-              } else throw keyId;
-            } else if (classId === "ASet") {
-              const sets = controller.appSettings.x$;
-              const part = desc.classID = asString(refEntries[0].v.classID);
-              if (part === "Actn") {
-                desc.NmbC = {
-                  t: "long",
-                  v: actionDescriptorFactory.findActionCommandByIds(
-                    sets,
-                    refEntries[0].v.val,
-                    refEntries[1].v.val
-                  ).iA.length
-                };
-              } else throw part;
-            } else throw classId;
-            return { scriptObjectType: "ActionDescriptor", n: { t: "null", v: desc } };
-          }
-        } else if (methodName === "doAction") {
-          appEvent.data = {
-            S: AppMessages4.m.NQ,
-            brushDimensionSpec: [args[0], args[1]]
-          };
-        } else if (methodName === "bringToFront") {
-        } else if (methodName === "open") {
-          const gj = { url: args[0] };
-          if (args[2] && openDocs.length !== 0) gj.accountTierState = openDocs.indexOf(targetDocument);
-          appEvent.data = { S: AppMessages4.m.kf, GJ: gj };
-        } else if (methodName === "echoToOE") {
-          appEvent.data = { S: AppMessages4.m.Ju, GJ: args[0] };
-        } else if (methodName === "showWindow") {
-          appEvent.data = { S: AppMessages4.m._a, dm: args[0] };
-        } else if (methodName === "UnitValue") {
-          return String(args[0]) + " " + String(args[1]);
-        } else console.log(methodName);
-      } else if (targetType === "LayerComp") {
-        if (methodName === "apply") {
-          const comps = targetDocument.layerCompsList.list.v;
-          toolEvent.U = TransformTool9.vN;
-          toolEvent.data = {
-            S: "setLC",
-            P8: comps[target.n].v.compID.v
-          };
-        } else throw methodName;
-      } else if (targetType === "Document") {
-        targetDocument = target.n;
-        if (methodName === "changeMode") {
-          toolEvent.U = TransformTool9.moveToolId;
-          toolEvent.data = { S: "fcmy", n: args[0] === 1 ? 1 : 0 };
-        } else if (methodName === "crop") {
-          const cropBounds = args[0];
-          actionEvent.data = TransformTool9.CropTransformToolBase.buildCropAction([
-            cropBounds[0],
-            cropBounds[1],
-            cropBounds[2] - cropBounds[0],
-            cropBounds[3] - cropBounds[1]
-          ]);
-        } else if (methodName === "trim") {
-          const trimEdges = [];
-          for (let i = 0; i < 4; i++) {
-            trimEdges.push(args[i + 1] != null ? Boolean(args[i + 1]) : true);
-          }
-          actionEvent.data = TransformTool9.CropTransformToolBase.buildTrimAction(
-            args[0] != null ? asNumber(args[0]) : 0,
-            trimEdges
-          );
-        } else if (methodName === "suspendHistory") {
-          const parsedData = acorn.parse(asString(args[1]));
-          scriptEvaluator.eval(parsedData, controller, scopes);
-        } else if (methodName === "save") {
-          appEvent.data = { S: AppMessages4.m.Y0 };
-        } else if (methodName === "saveToOE") {
-          appEvent.data = { S: AppMessages4.m.Y0, aJ0: args };
-        } else if (methodName === "rotateCanvas" || methodName === "flipCanvas") {
-          const isRotation = methodName === "rotateCanvas";
-          actionEvent.data = TransformTool9.TransformTool.buildTransformEvent(
-            isRotation,
-            isRotation ? args[0] : ["Hrzn", "Vrtc"][asNumber(args[0])]
-          );
-        } else if (methodName === "resizeImage" || methodName === "resizeCanvas") {
-          let wArg = args[0];
-          let hArg = args[1];
-          if (wArg != null) {
-            const unitCtx = {
-              docWidth: targetDocument.docWidth,
-              docResolutionDpi: targetDocument.docResolutionDpi
-            };
-            if (args[2]) unitCtx.docResolutionDpi = asNumber(args[2]);
-            wArg = Math.round(scriptEvaluator.Md.resolveUnitValueToPixels(wArg, unitCtx));
-            hArg = Math.round(scriptEvaluator.Md.resolveUnitValueToPixels(hArg, unitCtx));
-          }
-          if (methodName === "resizeCanvas") {
-            actionEvent.data = TransformTool9.CropTransformToolBase.buildCanvasSizeAction(
-              wArg,
-              hArg,
-              args[2]
-            );
-          } else {
-            actionEvent.data = TransformTool9.CropTransformToolBase.buildImageSizeAction(
-              wArg,
-              hArg,
-              args[2],
-              wArg != null ? 1 : null
-            );
-          }
-        } else if (methodName === "paste") {
-          appEvent.data = {
-            S: AppMessages4.m.H_,
-            agK: args.length !== 0 && args[0],
-            Eu: true
-          };
-          controller.dispatchEvent(appEvent);
-          appEvent.data = void 0;
-          return {
-            scriptObjectType: "Layer",
-            n: targetDocument.layers[targetDocument.selectedLayerIndices[0]],
-            bV: targetDocument
-          };
-        } else if (methodName === "close") {
-          appEvent.data = { S: AppMessages4.m.d_, CQ: targetDocument };
-        } else if (methodName === "exportDocument" || methodName === "saveAs") {
-          const virtualFs = scopes[scopes.length - 1].__fs;
-          const saveOpts = (methodName === "exportDocument" ? args[2] : args[1]).n;
-          let fileName = asString(args[0].n).replace(":", "").replace("~/", "");
-          if (!fileName.toLowerCase().endsWith("." + saveOpts.cr)) fileName += "." + saveOpts.cr;
-          const encodedBytes = encodeOptions7.encodeDocumentToFormat(
-            targetDocument,
-            saveOpts.cr,
-            null,
-            null,
-            saveOpts.cr === "pdf" ? null : { qual: saveOpts.YT },
-            controller.appSettings
-          );
-          virtualFs[fileName] = new Uint8Array(encodedBytes);
-        } else if (methodName === "flatten") {
-          actionEvent.data = { v3: "flattenImage" };
-        } else if (methodName === "clearHistory") {
-          toolEvent.U = TransformTool9.historyPanelId;
-          toolEvent.data = { S: "h_clear", force: true };
-        } else console.log(target, methodName, args);
-      } else if (targetType === "Layer") {
-        const layer = target.n;
-        const targetLayerIndex = targetDocument.layers.indexOf(layer);
-        if (methodName === "copy") {
-          scriptEvaluator.Md.saveOrRestoreSelection(targetDocument, controller, 0);
-          appEvent.data = {
-            S: AppMessages4.m.X9,
-            Nl: args[0],
-            LB: targetLayerIndex,
-            Eu: true
-          };
-          controller.dispatchEvent(appEvent);
-          delete appEvent.data;
-          scriptEvaluator.Md.saveOrRestoreSelection(targetDocument, controller, 1);
-        } else if (methodName === "clear") {
-          scriptEvaluator.Md.saveOrRestoreSelection(targetDocument, controller, 0);
-          actionEvent.data = { v3: "delete" };
-          controller.dispatchEvent(actionEvent);
-          delete actionEvent.data;
-          scriptEvaluator.Md.saveOrRestoreSelection(targetDocument, controller, 1);
-        } else if (methodName === "autoLevels" || methodName === "autoContrast") {
-          if (methodName === "autoContrast") {
-            actionEvent.data = {
-              v3: "levels",
-              Kg: { classID: "Lvls", Auto: { t: "bool", v: true } }
-            };
-          } else {
-            actionEvent.data = {
-              v3: "levels",
-              Kg: {
-                classID: "Lvls",
-                autoBlackWhite: { t: "bool", v: true },
-                autoNeutrals: { t: "bool", v: true }
-              }
-            };
-          }
-        } else if (methodName === "duplicate") {
-          if (args.length === 0) {
-            const prevSelection = targetDocument.selectedLayerIndices.slice(0);
-            toolEvent.data = { S: Layer.kL, z: targetLayerIndex };
-            toolEvent.U = TransformTool9.layersPanelId;
-            controller.dispatchEvent(toolEvent);
-            toolEvent.data = void 0;
-            dispatchResult = {
-              scriptObjectType: "Layer",
-              n: targetDocument.layers[targetDocument.selectedLayerIndices[0]],
-              bV: target.bV
-            };
-            targetDocument.selectedLayerIndices = prevSelection;
-          } else if (isScriptDomObject(args[0]) && args[0].scriptObjectType === "Document") {
-            toolEvent.data = {
-              S: Layer.hM,
-              Z: targetDocument.L3(targetLayerIndex),
-              BV: targetDocument,
-              Dl: args[0].n
-            };
-            toolEvent.U = TransformTool9.layersPanelId;
-          }
-          if (toolEvent.data) {
-            controller.dispatchEvent(toolEvent);
-            toolEvent.data = void 0;
-            return {
-              scriptObjectType: "Layer",
-              n: targetDocument.layers[targetDocument.selectedLayerIndices[0]],
-              bV: targetDocument
-            };
-          }
-        } else if (methodName === "merge" || methodName === "remove") {
-          toolEvent.data = {
-            S: methodName === "merge" ? Layer.ce : Layer.lD,
-            z: targetLayerIndex
-          };
-          toolEvent.U = TransformTool9.layersPanelId;
-          const offsetFromEnd = targetDocument.layers.length - targetLayerIndex;
-          controller.dispatchEvent(toolEvent);
-          toolEvent.data = void 0;
-          if (methodName !== "remove") {
-            dispatchResult = {
-              scriptObjectType: "Layer",
-              n: targetDocument.layers[targetDocument.layers.length - offsetFromEnd],
-              bV: target.bV
-            };
-          }
-        } else if (methodName === "move") {
-          const destIdx = targetDocument.layers.indexOf(args[0].n);
-          if (destIdx === targetLayerIndex + 1 && args[1] === 4) return;
-          if (destIdx === targetLayerIndex - 1 && args[1] === 3) return;
-          toolEvent.data = {
-            S: Layer.Db,
-            source: targetLayerIndex,
-            target: destIdx,
-            OX: args[1] !== 3 ? 0.6 : 0.3
-          };
-          toolEvent.U = TransformTool9.layersPanelId;
-        } else if (methodName === "rasterize") {
-          toolEvent.U = TransformTool9.layersPanelId;
-          toolEvent.data = { S: Layer.P5, z: targetLayerIndex };
-          controller.dispatchEvent(toolEvent);
-          toolEvent.data = void 0;
-          target.n = targetDocument.layers[targetLayerIndex];
-        } else if (methodName === "rotate") {
-          toolEvent.data = {
-            S: "rot",
-            FS: [2, 5],
-            n: -asNumber(args[0]) * Math.PI / 180,
-            CX: args[1],
-            z: targetLayerIndex
-          };
-          toolEvent.U = TransformTool9.Rz;
-        } else if (methodName === "resize") {
-          toolEvent.data = {
-            S: "scl",
-            FS: [2, 4],
-            n: new Point15(asNumber(args[0]) / 100, asNumber(args[1]) / 100),
-            CX: args[2],
-            z: targetLayerIndex
-          };
-          toolEvent.U = TransformTool9.Rz;
-        } else if (methodName === "translate") {
-          const map = scriptEvaluator.Md.unwrapScriptValues(args);
-          toolEvent.data = {
-            S: "trsl",
-            z: targetLayerIndex,
-            KA: map[0],
-            bU: map[1]
-          };
-          toolEvent.U = TransformTool9.moveToolId;
-        } else if (methodName === "link") {
-          toolEvent.data = {
-            S: Layer.gC,
-            aPf: [targetLayerIndex, targetDocument.layers.indexOf(args[0].n)]
-          };
-          toolEvent.U = TransformTool9.layersPanelId;
-        } else if (methodName === "invert") {
-          toolEvent.U = TransformTool9.yc;
-          toolEvent.data = { S: "start", Ma: "nvrt" };
-        } else if (methodName === "desaturate") {
-          actionEvent.data = { v3: "desaturate" };
-        } else if (methodName.startsWith("apply") && filterCatalog6.tY[methodName.slice(5)] || methodName.startsWith("adjust") && filterCatalog6.tY[methodName.slice(6)] || methodName === "mixChannels" || methodName === "shadowHighlight") {
-          const isFilter = methodName.startsWith("apply") || methodName === "shadowHighlight";
-          const unwrapped = scriptEvaluator.Md.unwrapScriptValues(args);
-          const filterKey = methodName === "mixChannels" ? "mixr" : methodName === "shadowHighlight" ? "adaptCorrect" : filterCatalog6.tY[methodName.slice(isFilter ? 5 : 6)];
-          if (filterKey === "Dspl") {
-            for (let i = 0; i < targetDocument.layers.length; i++) {
-              if (targetDocument.layers[i].getName() === unwrapped[4]) {
-                const soLd = targetDocument.layers[i].layerExtraData.SoLd;
-                unwrapped[4] = soLd.Idnt.v;
-                break;
-              }
-            }
-          }
-          actionEvent.data = {
-            v3: isFilter ? filterCatalog6.Y1[filterKey] : adjustmentTypeDefinitions.Y1[filterKey]
-          };
-          let filterDesc = filterCatalog6.createDefaultConfig(filterKey);
-          const prevSelection = targetDocument.selectedLayerIndices;
-          targetDocument.selectedLayerIndices = [targetLayerIndex];
-          if (filterDesc) {
-            if (filterKey === "mixr") {
-              const params = new Array(20).fill(0);
-              const matrix = unwrapped[0];
-              for (let i = 0; i < 3; i++) {
-                const row = matrix[i];
-                const offset = i * 5;
-                params[offset + 0] = row[0];
-                params[offset + 1] = row[1];
-                params[offset + 2] = row[2];
-                params[offset + 4] = row[3];
-              }
-              filterDesc = adjustmentTypeDefinitions.buildChannelMixerDescriptor({
-                n: params,
-                alignPreviewCheckbox: Boolean(unwrapped[1])
-              });
-            } else {
-              filterCatalog6.U6["g" + filterKey](filterDesc, unwrapped);
-            }
-            actionEvent.data.Kg = filterDesc;
-          }
-          controller.dispatchEvent(actionEvent);
-          actionEvent.data = void 0;
-          targetDocument.selectedLayerIndices = prevSelection;
-        } else if (methodName === "applyStyle") {
-          const styles = controller.appSettings.layerCountMeta;
-          let matchedStyle = null;
-          for (let i = 0; i < styles.length; i++) {
-            if (styles[i].p5.Nm.v.split("/").pop() === args[0]) matchedStyle = styles[i];
-          }
-          if (matchedStyle == null) {
-            alert("Style not found!");
-            return;
-          }
-          toolEvent.U = TransformTool9.vs;
-          toolEvent.data = { S: "setstl", n: matchedStyle.bq, z: targetLayerIndex };
-          controller.dispatchEvent(toolEvent);
-          toolEvent.data = { S: "confirm", z: targetLayerIndex };
-        } else console.log(target, methodName, args);
-      } else if (targetType === "Documents") {
-        if (methodName === "getByName") {
-          for (let i = 0; i < openDocs.length; i++) {
-            if (openDocs[i].name === args[0] || openDocs[i].name.split(".")[0] === args[0]) {
-              return { scriptObjectType: "Document", n: openDocs[i] };
-            }
-          }
-          return null;
-        } else if (methodName === "add") {
-          const createArgs = args.length === 0 ? [100, 100, 72, "New Project"] : args;
-          const fillIdx = createArgs[5] == null ? 1 : asNumber(createArgs[5]);
-          actionEvent.data = EditorDocument.makeDocumentAction(
-            asNumber(createArgs[0]),
-            asNumber(createArgs[1]),
-            asNumber(createArgs[2]),
-            asString(createArgs[3]),
-            ["Wht", "Trns", "BckC"][fillIdx],
-            false
-          );
-          controller.dispatchEvent(actionEvent);
-          actionEvent.data = void 0;
-          return { scriptObjectType: "Document", n: controller.Kf() };
-        } else throw "e";
-      } else if (targetType === "Layers") {
-        if (methodName === "getByName") {
-          const items = target.n;
-          for (let i = 0; i < items.length; i++) {
-            if (items[i].n.getName() === args[0]) {
-              dispatchResult = items[i];
-              break;
-            }
-          }
-          if (dispatchResult == null) {
-            activeScope.__throw = { message: "No layer with a name " + String(args[0]) };
-          }
-        } else if (methodName === "add") {
-          toolEvent.data = {
-            S: target.a89 === "layerSets" ? Layer.makeLayerGroup : Layer.makeLayer
-          };
-          toolEvent.U = TransformTool9.layersPanelId;
-          controller.dispatchEvent(toolEvent);
-          toolEvent.data = void 0;
-          dispatchResult = {
-            scriptObjectType: "Layer",
-            n: targetDocument.layers[targetDocument.selectedLayerIndices[0]],
-            bV: target.bV
-          };
-        } else console.log(target, methodName, args);
-      } else if (targetType === "Selection") {
-        if (methodName === "select") {
-          const polygonPoints = args[0];
-          const flattened = [];
-          for (let i = 0; i < polygonPoints.length; i++) {
-            flattened.push(polygonPoints[i][0], polygonPoints[i][1]);
-          }
-          actionEvent.data = TransformTool9.SelectionToolBase.buildPolygonSelectionAction(
-            scriptEvaluator.Md.unwrapScriptValues(flattened),
-            args[1]
-          );
-        } else if (methodName === "clear") {
-          actionEvent.data = { v3: "delete" };
-        } else if (methodName === "selectAll") {
-          actionEvent.data = TransformTool9.SelectionToolBase.buildSelectAllAction(true);
-        } else if (methodName === "invert") {
-          actionEvent.data = { v3: "inverse" };
-        } else if (methodName === "copy") {
-          appEvent.data = { S: AppMessages4.m.X9, Nl: args[0], Eu: true };
-        } else if (methodName === "deselect") {
-          actionEvent.data = TransformTool9.SelectionToolBase.buildSelectAllAction();
-        } else if (methodName === "fill") {
-          const rgba = args[0].n;
-          const colorDesc = util.gradientRenderer.dG({
-            o: rgba[1] * 255,
-            f: rgba[2] * 255,
-            c: rgba[3] * 255
-          });
-          actionEvent.data = TransformTool9.BrushToolBase.createFillAction(
-            "Clr",
-            args[1],
-            args[2] == null ? 1 : asNumber(args[2]) / 100,
-            colorDesc
-          );
-        } else if (methodName === "grow" || methodName === "similar") {
-          const desc = {
-            classID: "null",
-            null: { t: "obj ", v: [{ t: "prop", v: { classID: "Chnl", keyID: "fsel" } }] }
-          };
-          if (args[0] != null) desc.Tlrn = { t: "long", v: args[0] };
-          actionEvent.data = { v3: methodName, Kg: desc };
-        } else if (methodName === "expand" || methodName === "contract" || methodName === "feather") {
-          actionEvent.data = TransformTool9.SelectionToolBase.buildSelectionBorderAction(
-            methodName,
-            args[0],
-            true
-          );
-        } else if (methodName === "translate") {
-          const desc = {
-            classID: "null",
-            null: { t: "obj ", v: [{ t: "prop", v: { classID: "Chnl", keyID: "fsel" } }] },
-            T: {
-              t: "Objc",
-              v: {
-                __name: "Offset",
-                classID: "Ofst",
-                Hrzn: { t: "UntF", v: { type: "#Pxl", val: args[0] } },
-                Vrtc: { t: "UntF", v: { type: "#Pxl", val: args[1] } }
-              }
-            }
-          };
-          actionEvent.data = { v3: "move", Kg: desc };
-        } else if (methodName === "smooth") {
-          actionEvent.data = TransformTool9.SelectionToolBase.buildSelectionBorderAction(
-            "smoothness",
-            args[0],
-            false
-          );
-        } else if (methodName === "stroke") {
-          const strokeDesc = JSON.parse(sourceData.defaultEffectDescriptors[1]);
-          const rgba = args[0].n;
-          strokeDesc.Clr.v.Rd.v = rgba[1] * 255;
-          strokeDesc.Clr.v.Grn.v = rgba[2] * 255;
-          strokeDesc.Clr.v.Bl.v = rgba[3] * 255;
-          strokeDesc.Sz.v.val = args[1];
-          strokeDesc.Styl.v.FStl = sourceData.stroke.types[asNumber(args[2])];
-          console.log(strokeDesc, args);
-          toolEvent.U = TransformTool9.eraserToolId;
-          toolEvent.data = { S: "stroke", ai0: strokeDesc };
-        } else console.log(target, methodName, args);
-      } else if (targetType === "Window") {
-        if (methodName === "show") {
-          appEvent.data = { S: AppMessages4.m._a, dm: target.n };
-        } else throw "e";
-      } else if (targetType === "ActionReference") {
-        const refList = target.n.v;
-        if (methodName === "putProperty") {
-          refList.push({ t: "prop", v: { classID: args[0], keyID: args[1] } });
-        } else if (methodName === "putClass") {
-          refList.push({ t: "Clss", v: { classID: args[0] } });
-        } else if (methodName === "putEnumerated") {
-          refList.push({ t: "Enmr", v: { classID: args[0], typeID: args[1], enum: args[2] } });
-        } else if (methodName === "putName") {
-          refList.push({ t: "name", v: { classID: args[0], val: args[1] } });
-        } else if (methodName === "putIndex") {
-          refList.push({ t: "indx", v: { classID: args[0], val: args[1] } });
-        } else console.log(methodName, args);
-      } else if (targetType === "ActionDescriptor" || targetType === "ActionList") {
-        const isList = targetType === "ActionList";
-        const container = target.n;
-        if (methodName.startsWith("put")) {
-          const actionItems = isList ? args : args.slice(1);
-          let encoded = null;
-          if (methodName === "putReference") {
-            encoded = actionItems[0].n;
-          } else if (methodName === "putObject") {
-            const objContainer = actionItems[1].n;
-            objContainer.v.classID = actionItems[0];
-            encoded = objContainer;
-          } else if (methodName === "putList") {
-            encoded = actionItems[0].n;
-          } else if (methodName === "putData") {
-            const str = asString(actionItems[0]);
-            const bytes = [];
-            for (let i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i));
-            encoded = { t: "tdta", v: bytes };
-          } else if (methodName === "putDouble") {
-            encoded = { t: "doub", v: actionItems[0] };
-          } else if (methodName === "putUnitDouble") {
-            encoded = { t: "UntF", v: { type: actionItems[0], val: actionItems[1] } };
-          } else if (methodName === "putBoolean") {
-            encoded = { t: "bool", v: actionItems[0] };
-          } else if (methodName === "putInteger") {
-            encoded = { t: "long", v: actionItems[0] };
-          } else if (methodName === "putString") {
-            encoded = { t: "TEXT", v: actionItems[0] };
-          } else if (methodName === "putClass") {
-            encoded = { t: "type", v: { classID: actionItems[0] } };
-          } else if (methodName === "putEnumerated") {
-            let key0 = asString(args[0]);
-            const parts = key0.split("+");
-            if (parts.length === 2 && args[1] == null) {
-              key0 = parts[0];
-              args[0] = key0;
-              args[1] = actionItems[0] = parts[1];
-            }
-            const enumObj = {};
-            enumObj[asString(actionItems[0])] = actionItems[1];
-            encoded = { t: "enum", v: enumObj };
-          } else throw methodName;
-          if (isList) container.v.push(encoded);
-          else container.v[asString(args[0])] = encoded;
-        } else if (methodName === "hasKey") {
-          return container.v[asString(args[0])] != null;
-        } else if (methodName === "getEnumerationValue") {
-          if (args[0] === "layerSection") dispatchResult = "layerSectionContent";
-          else console.log(args);
-        } else if (methodName === "getBoolean" || methodName === "getString") {
-          dispatchResult = container.v[asString(args[0])].v;
-        } else if (methodName === "getObjectValue") {
-          const val = container.v[asString(args[0])];
-          return { scriptObjectType: "ActionDescriptor", n: util.deepClone(val) };
-        } else if (methodName === "getList") {
-          const val = container.v[asString(args[0])];
-          return { scriptObjectType: "ActionList", n: val };
-        } else if (methodName === "getInteger" || methodName === "getDouble") {
-          return container.v[asString(args[0])].v;
-        } else console.log(methodName, args);
-      } else if (targetType === "$") {
-        if (methodName === "writeln") console.log(args[0]);
-        else throw methodName;
-      } else if (targetType === "UI") {
-        if (methodName === "scroll" || methodName === "scrollTo") {
-          let dx = asNumber(args[0]);
-          let dy = asNumber(args[1]);
-          const zoom = targetDocument.A.viewportZoomScale;
-          if (methodName === "scrollTo") {
-            dx = (-targetDocument.docWidth / 2 + dx) * zoom + targetDocument.A.e.x;
-            dy = (-targetDocument.docHeight / 2 + dy) * zoom + targetDocument.A.e.y;
-          }
-          toolEvent.U = TransformTool9.handToolId;
-          toolEvent.data = { S: "scroll", GC: new Point15(Math.round(dx), Math.round(dy)) };
-        } else {
-          let zoomPayload;
-          if (methodName === "zoomIn" || methodName === "zoomOut") {
-            zoomPayload = { S: "zoom", lz: methodName === "zoomIn" };
-          } else if (methodName === "fitTheArea") {
-            zoomPayload = { S: "adapt", n: "fitscr" };
-          } else if (methodName === "pixelToPixel") {
-            zoomPayload = { S: "adapt", n: "pixel" };
-          }
-          toolEvent.U = TransformTool9.zoomToolId;
-          toolEvent.data = zoomPayload;
-          if (methodName === "switchFullscreen") {
-            const scaleVal = controller.appSettings.YV;
-            const matches = document.fullscreenElement != null === (scaleVal === 2);
-            appEvent.data = {
-              S: AppMessages4.m.MH,
-              n: scaleVal === 0 ? 2 : 0,
-              L_: matches
-            };
-          }
-        }
-      } else if (targetType === "ColorSamplers") {
-        if (methodName === "removeAll") {
-          targetDocument.colorSamplerPoints = [];
-        } else if (methodName === "add") {
-          const pos = args[0];
-          const samplerPoint = { x: pos[0], y: pos[1] };
-          targetDocument.colorSamplerPoints.push(samplerPoint);
-          dispatchResult = { scriptObjectType: "ColorSampler", n: samplerPoint };
-        }
-      } else if (targetType === "ColorSampler") {
-        if (methodName === "move") {
-          const pos = args[0];
-          const idx = targetDocument.colorSamplerPoints.indexOf(
-            target.n
-          );
-          const samplerPoint = targetDocument.colorSamplerPoints[idx];
-          samplerPoint.x = pos[0];
-          samplerPoint.y = pos[1];
-        } else if (methodName === "remove") {
-          const idx = targetDocument.colorSamplerPoints.indexOf(
-            target.n
-          );
-          targetDocument.colorSamplerPoints.splice(idx, 1);
-        }
-      } else if (targetType === "PathItem") {
-        if (methodName === "select") {
-          targetDocument.artboardGuidesList = [
-            targetDocument.vectorPaths.indexOf(
-              target.n
-            )
-          ];
-          targetDocument.panelsRefreshNeeded = true;
-        } else if (methodName === "remove") {
-          toolEvent.U = TransformTool9.pathComponentSelectToolId;
-          toolEvent.data = { S: "pathedit", yR: "del" };
-        } else console.log(methodName);
-      } else if (targetType === "PathItems") {
-        if (methodName === "add") {
-          const subPaths = args[1];
-          const pathItem = EditorDocument.createPathEntry(asString(args[0]));
-          const pathAnchors = pathItem.add.vmsk.h;
-          for (let i = 0; i < subPaths.length; i++) {
-            const subPath = subPaths[i];
-            const anchors = subPath.n;
-            const count = anchors.length;
-            pathAnchors.push({ J: subPath.ne ? 0 : 3, length: count, RM: subPath.Yz });
-            for (let j = 0; j < count; j++) {
-              if (!subPath.ne) anchors[j].J += 3;
-              pathAnchors.push(anchors[j]);
-            }
-          }
-          toolEvent.U = TransformTool9.pathComponentSelectToolId;
-          toolEvent.data = { S: "pathedit", yR: "new", uN: pathItem };
-          controller.dispatchEvent(toolEvent);
-          return { scriptObjectType: "PathItem", n: pathItem };
-        } else throw methodName;
-      } else if (targetType === "Folder") {
-        if (methodName === "selectDialog") dispatchResult = "img";
-        else throw methodName;
-      } else if (targetType === "File") {
-        if (methodName === "openDialog") {
-          alert("A website can not show the Open dialog from a script");
-        } else throw methodName;
-      } else console.log(target, methodName, args);
-      if (toolEvent.data) controller.dispatchEvent(toolEvent);
-      if (actionEvent.data) controller.dispatchEvent(actionEvent);
-      if (appEvent.data) controller.dispatchEvent(appEvent);
-      return dispatchResult;
-    },
-    saveOrRestoreSelection(doc, actionDispatcher, selectionMode) {
-      const toolEvent = new AppEvent4(AppMessages4.E.B, true);
-      toolEvent.U = TransformTool9.marqueeRectToolId;
-      const selectionAction = new AppEvent4(AppMessages4.E.FB, true);
-      if (selectionMode === 0) {
-        scriptEvaluator.Md.aEm = doc.activeSelection;
-        selectionAction.data = TransformTool9.SelectionToolBase.buildSelectAllAction(true);
-      } else {
-        const saved = scriptEvaluator.Md.aEm;
-        if (saved) {
-          toolEvent.data = {
-            S: "setsel",
-            FS: "Restore Selection",
-            g: { V: saved.V.clone(), G: saved.G.slice(0) }
-          };
-        } else {
-          selectionAction.data = TransformTool9.SelectionToolBase.buildSelectAllAction();
-        }
-      }
-      actionDispatcher.dispatchEvent(toolEvent.data ? toolEvent : selectionAction);
-    }
-  }
-};
 export {
   BrushStrokeEngine,
   EditorDocument,
@@ -37420,7 +35033,6 @@ export {
   renderBufferCache,
   renderLensFlare,
   rulerUnits,
-  scriptEvaluator,
   setTime,
   sliceLayoutOps,
   sourceData,

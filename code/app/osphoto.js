@@ -1,38 +1,35 @@
-// osphoto-bundle-chunks-sha256: 89b7cf29719dd836880e859703a4848fcaf101f2a7813e84a497a5df0b74c46b
+// osphoto-bundle-chunks-sha256: df9002f6f549e7bd16680f331fc8303206dc459a9cdddbbf89f2ba34e2bbf501
 // src/app/tool-controller.ts
 import { SwatchPaletteCodec, encodeOptions as encodeOptions2, loadBlobMedia, binaryReader } from "./codecs.js";
 import { FontManager } from "./engine.js";
-import { KeyboardState as KeyboardState2 } from "./core.js";
+import { KeyboardState as KeyboardState3 } from "./core.js";
+import { findKeyDescriptorForCode, isEditableTarget, keybindingManager as keybindingManager2 } from "./core.js";
+import { clearSavedToolPresets, loadSavedToolPresets, saveToolPresets } from "./core.js";
 import { Rect } from "./core.js";
-import { localizationTable as localizationTable2 } from "./core.js";
+import { localizationTable as localizationTable3 } from "./core.js";
 import { Matrix2D } from "./core.js";
 import { Point } from "./core.js";
-import { actionDescriptorFactory as actionDescriptorFactory2 } from "./engine.js";
-import { adjustmentTypeDefinitions as adjustmentTypeDefinitions2 } from "./engine.js";
+import { actionDescriptorFactory as actionDescriptorFactory3 } from "./engine.js";
 import { audioOutputService } from "./engine.js";
-import { blendModeHelper } from "./engine.js";
 import { brushPresetFactory } from "./engine.js";
 import { layerEffectProcessor } from "./engine.js";
-import { Layer as Layer2 } from "./engine.js";
+import { Layer as Layer3 } from "./engine.js";
 import { EditorDocument as EditorDocument2 } from "./engine.js";
 import { pathRasterizer } from "./engine.js";
-import { scriptEvaluator } from "./engine.js";
 import { sourceData } from "./engine.js";
 import { textLayoutEngine } from "./engine.js";
-import { TextLayout } from "./engine.js";
 import { setTime } from "./engine.js";
-import { toolIdentifiers as toolIdentifiers2 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers3 } from "./engine.js";
 import { util } from "./engine.js";
 import { webglState as webglState2 } from "./engine.js";
 import { binaryResourceCodec } from "./filters.js";
-import { TransformTool as TransformTool2 } from "./tools.js";
+import { TransformTool as TransformTool3 } from "./tools.js";
 import { DockedPanelBase } from "./ui.js";
 import { toolOptionPanel } from "./ui.js";
-import { exportFormatEncoder, FileIoController } from "./ui.js";
-import { selectionData as selectionData2 } from "./ui.js";
+import { createDesktopFileHandle, exportFormatEncoder, FileIoController, toDesktopUint8Array } from "./ui.js";
 import { Storage as Storage2 } from "./ui.js";
 import { CustomShapeToolOptions, RotateViewTool, actionFactory, actionHandler, brush, brushPrototype, brushTool, brushToolClass, brushToolFactory, commitTarget, createTool, customShapeTool, handler, healingBrushImplementation, lassoTool, lassoToolPrototype, objectSelectionTool, paintbrushVariant, patchPanel, penToolFactory, presetTool, quickSelectTool, rectangleToolFactory, renderer, selectionHandler, selectionTool, settingsPanel, shapeTool, smudgeToolClass, targetTool, toolClass, toolConfig, toolCtor, toolDefinition, toolEntry, toolFactory, toolFactoryFn, toolHandler, toolId, toolIdentifier, toolImplementation, toolOptionKey, toolProvider, toolRegistryEntry, toolSelectionType, toolTarget, toolType, toolVariant } from "./ui.js";
-import { ContextMenu as ContextMenu2, dom as dom2, AppMessages as AppMessages2, AppEvent as AppEvent2, themeVars as themeVars2 } from "./ui.js";
+import { ContextMenu as ContextMenu2, dom as dom2, AppMessages as AppMessages3, AppEvent as AppEvent3, themeVars as themeVars2 } from "./ui.js";
 import { SelectTool, ToolConstructor, messageQueue, nameWindowConfig, notificationCenter, targetHandler, toolActionHandler, toolImpl, toolOptionHandler, toolRegistryValue, toolconfPanel, transformSelectionTool } from "./ui.js";
 
 // src/app/app-chrome-and-boot.ts
@@ -301,7 +298,7 @@ function bootApp() {
             if (productVariant == 1) flag = storageItem.sourceFileFormat == "ai";
           }
           return {
-            d: storageItem != null && (storageItem.oq != null || storageItem.nativeFileHandle != null && flag || storageItem.parsedDocFieldState != null || storageItem.activeSmartObjectRef != null && storageItem.activeSmartObjectRef.uK != null || save.ov.save != null),
+            d: storageItem != null && (storageItem.oq != null || storageItem.nativeFileHandle != null && flag || storageItem.parsedDocFieldState != null || storageItem.activeSmartObjectRef != null && storageItem.activeSmartObjectRef.uK != null),
             kP: displayLabel
           };
         }
@@ -406,9 +403,6 @@ function bootApp() {
           name: "Crop and Straighten Photos",
           evaluateMenuState: hasSource
         }]
-      }, {
-        name: [1, 10],
-        gV: true
       }],
       sB: [{
         s: AppMessages.E.b,
@@ -567,12 +561,6 @@ function bootApp() {
             S: "cropAndStr"
           }
         }]
-      }, {
-        s: AppMessages.E.b,
-        M: {
-          S: AppMessages.m._a,
-          dm: "script"
-        }
       }]
     }, {
       name: [0, 1],
@@ -675,6 +663,10 @@ function bootApp() {
       }, {
         name: [1, 15],
         gV: true
+      }, {
+        name: [11, 13],
+        gV: true,
+        XS: [presetModeRefList, profileIndexRefList, profileIndexStateList, alpha.oT]
       }, {
         name: [12, 79],
         gV: true,
@@ -836,6 +828,12 @@ function bootApp() {
         s: AppMessages.E.b,
         M: {
           S: AppMessages.m._a,
+          dm: "shortcuts"
+        }
+      }, {
+        s: AppMessages.E.b,
+        M: {
+          S: AppMessages.m._a,
           dm: "preferences"
         }
       }, {
@@ -933,7 +931,6 @@ function bootApp() {
               });
               push2.push({
                 name: [19, 7, 0],
-                XS: [profileIndexStateList, profileIndexRefList, alpha.U7],
                 evaluateMenuState: scheduleEnabled
               });
               push2.push({
@@ -2915,349 +2912,1510 @@ function bootApp() {
     }, selectionPanelItemResolver(items[7], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]), items[8]];
     return productVariant == 0 ? items : record;
   })();
-  document.body.appendChild(new AppController().rootDomElement);
+  const appController2 = new AppController();
+  document.body.appendChild(appController2.rootDomElement);
+  return appController2;
+}
+
+// src/app/keybinding-catalog.ts
+import { KeyboardState as KeyboardState2 } from "./core.js";
+import {
+  comboFromKeyDescriptors,
+  keybindingManager
+} from "./core.js";
+import { localizationTable as localizationTable2 } from "./core.js";
+import { actionDescriptorFactory as actionDescriptorFactory2 } from "./engine.js";
+import { blendModeHelper } from "./engine.js";
+import { Layer as Layer2 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers2 } from "./engine.js";
+import { TransformTool as TransformTool2 } from "./tools.js";
+import { AppEvent as AppEvent2, AppMessages as AppMessages2 } from "./ui.js";
+import { productVariant as productVariant2 } from "./core.js";
+var menuBindingsById = /* @__PURE__ */ new Map();
+var registeredToolMatrixRef = null;
+var registeredMenuDataRef = null;
+function slugifySegment(raw) {
+  return raw.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "item";
+}
+function identifyKnownMenuAction(topIdx, menuItem, actionSpec, pathNames) {
+  if (!actionSpec) return null;
+  const s = actionSpec.s;
+  const u = actionSpec.U;
+  const m = actionSpec.M;
+  if (s == AppMessages2.E.b && m) {
+    if (m.S == AppMessages2.m._a) {
+      switch (m.dm) {
+        case "newproject":
+          return {
+            id: "menu:file/new",
+            defaultBindings: ["Ctrl+Alt+N", "Ctrl+N"],
+            photoshopBindings: ["Ctrl+N"],
+            psCommandNames: ["New..."]
+          };
+        case "storwindow":
+          if (m.symmetryAngleCount === 0) {
+            return { id: "menu:file/open_storage", defaultBindings: ["Ctrl+Alt+O"] };
+          }
+          break;
+        case "saveforweb":
+          if (m.aj4 === true) {
+            return {
+              id: "menu:file/print",
+              defaultBindings: ["Ctrl+P"],
+              psCommandNames: ["Print..."]
+            };
+          }
+          break;
+        case "finfo":
+          return {
+            id: "menu:file/file_info",
+            defaultBindings: ["Ctrl+Alt+Shift+I"],
+            psCommandNames: ["File Info..."]
+          };
+        case "afw_fade":
+          return {
+            id: "menu:edit/fade",
+            defaultBindings: ["Ctrl+Shift+F"],
+            psCommandNames: ["Fade..."],
+            specialBehavior: "fade"
+          };
+        case "fill":
+          return {
+            id: "menu:edit/fill",
+            defaultBindings: ["Shift+F5"],
+            psCommandNames: ["Fill..."]
+          };
+        case "preferences":
+          return {
+            id: "menu:edit/preferences",
+            defaultBindings: ["Ctrl+K"],
+            psCommandNames: ["General...", "Preferences..."]
+          };
+        case "shortcuts":
+          return {
+            id: "menu:edit/keyboard_shortcuts",
+            defaultBindings: ["Ctrl+Alt+Shift+K", "Shift+,"],
+            photoshopBindings: ["Ctrl+Alt+Shift+K"],
+            psCommandNames: ["Keyboard Shortcuts..."]
+          };
+        case "csize":
+          return {
+            id: "menu:image/canvas_size",
+            defaultBindings: ["Ctrl+Alt+C"],
+            psCommandNames: ["Canvas Size..."]
+          };
+        case "isize":
+          return {
+            id: "menu:image/image_size",
+            defaultBindings: ["Ctrl+Alt+I"],
+            psCommandNames: ["Image Size..."]
+          };
+        case "trim":
+          return {
+            id: "menu:image/trim",
+            defaultBindings: ["Ctrl+."],
+            psCommandNames: ["Trim..."]
+          };
+        case "sel_feather":
+          return {
+            id: "menu:select/feather",
+            defaultBindings: ["Shift+F6"],
+            psCommandNames: ["Feather..."]
+          };
+        default:
+          break;
+      }
+    }
+    if (m.S == AppMessages2.m.Ay && !m.anU && !m.undoSnapshotJson) {
+      return {
+        id: "menu:file/open",
+        defaultBindings: ["Ctrl+O"],
+        psCommandNames: ["Open..."],
+        specialBehavior: "open"
+      };
+    }
+    if (m.S == AppMessages2.m.Y0) {
+      return {
+        id: "menu:file/save",
+        defaultBindings: ["Ctrl+S"],
+        psCommandNames: ["Save"],
+        bypassEnabledCheck: true
+      };
+    }
+    if (m.S == AppMessages2.m.oL) {
+      return {
+        id: "menu:file/save_as_psd",
+        defaultBindings: ["Ctrl+Shift+S"],
+        psCommandNames: ["Save As..."],
+        bypassEnabledCheck: true
+      };
+    }
+    if (m.S == AppMessages2.m.ml) {
+      return {
+        id: "menu:edit/cut",
+        defaultBindings: ["Ctrl+X"],
+        psCommandNames: ["Cut"]
+      };
+    }
+    if (m.S == AppMessages2.m.X9) {
+      if (m.Nl === true) {
+        return {
+          id: "menu:edit/copy_merged",
+          defaultBindings: ["Ctrl+Shift+C"],
+          psCommandNames: ["Copy Merged"]
+        };
+      }
+      return {
+        id: "menu:edit/copy",
+        defaultBindings: ["Ctrl+C"],
+        psCommandNames: ["Copy"]
+      };
+    }
+    if (m.S == AppMessages2.m.H_) {
+      return {
+        id: "menu:edit/paste",
+        defaultBindings: ["Ctrl+V"],
+        repeatable: true,
+        psCommandNames: ["Paste"],
+        bypassEnabledCheck: true,
+        specialBehavior: "paste"
+      };
+    }
+    if (m.S == AppMessages2.m.hF && m.U == TransformTool2.Rz && m.Cz == null) {
+      return {
+        id: "menu:edit/free_transform",
+        defaultBindings: ["Ctrl+Alt+T", "Ctrl+T"],
+        photoshopBindings: ["Ctrl+T"],
+        psCommandNames: ["Free Transform"]
+      };
+    }
+    if (m.S == AppMessages2.m.Am) {
+      if (m.GJ == toolIdentifiers2.m1) {
+        return { id: "menu:view/extras", defaultBindings: ["Ctrl+H"], psCommandNames: ["Extras"] };
+      }
+      if (m.GJ == toolIdentifiers2.k0) {
+        return { id: "menu:view/guides", defaultBindings: ["Ctrl+;"], psCommandNames: ["Guides"] };
+      }
+      if (m.GJ == toolIdentifiers2.hz) {
+        return { id: "menu:view/grid", defaultBindings: ["Ctrl+'"], psCommandNames: ["Grid"] };
+      }
+      if (m.GJ == toolIdentifiers2.vP) {
+        return { id: "menu:view/rulers", defaultBindings: ["Ctrl+R"], psCommandNames: ["Rulers"] };
+      }
+    }
+  }
+  if (s == AppMessages2.E.B && m) {
+    if (u == TransformTool2.historyPanelId) {
+      if (m.S == "h_stepbck") {
+        return {
+          id: "menu:edit/step_backward",
+          defaultBindings: ["Ctrl+Z"],
+          repeatable: true,
+          psCommandNames: ["Undo", "Step Backward"]
+        };
+      }
+      if (m.S == "h_stepfwd") {
+        return {
+          id: "menu:edit/step_forward",
+          defaultBindings: ["Ctrl+Shift+Z"],
+          repeatable: true,
+          psCommandNames: ["Redo", "Step Forward"]
+        };
+      }
+      if (m.S == "h_undoredo") {
+        return {
+          id: "menu:edit/undo_redo",
+          defaultBindings: [],
+          psCommandNames: ["Toggle Last State"]
+        };
+      }
+    }
+    if (u == TransformTool2.Rz && m.S == "again") {
+      return {
+        id: "menu:edit/transform_again",
+        defaultBindings: ["Ctrl+Alt+Shift+T", "Ctrl+Shift+T"],
+        photoshopBindings: ["Ctrl+Shift+T"],
+        psCommandNames: ["Again"],
+        specialBehavior: "transform_again"
+      };
+    }
+    if (u == TransformTool2.yc && m.S == "start") {
+      if (m.Ma == "levl") return { id: "menu:image/adjustments/levels", defaultBindings: ["Ctrl+L"], psCommandNames: ["Levels..."] };
+      if (m.Ma == "curv") return { id: "menu:image/adjustments/curves", defaultBindings: ["Ctrl+M"], psCommandNames: ["Curves..."] };
+      if (m.Ma == "hue2") return { id: "menu:image/adjustments/hue_saturation", defaultBindings: ["Ctrl+U"], psCommandNames: ["Hue/Saturation..."] };
+      if (m.Ma == "blnc") return { id: "menu:image/adjustments/color_balance", defaultBindings: ["Ctrl+B"], psCommandNames: ["Color Balance..."] };
+      if (m.Ma == "nvrt") return { id: "menu:image/adjustments/invert", defaultBindings: ["Ctrl+I"], psCommandNames: ["Invert"] };
+    }
+    if (u == TransformTool2.layersPanelId) {
+      if (m.S == Layer2.makeLayer) {
+        return {
+          id: "menu:layer/new_layer",
+          defaultBindings: ["Ctrl+Shift+N"],
+          psCommandNames: ["Layer..."]
+        };
+      }
+      if (m.S == Layer2.Ko) {
+        return {
+          id: "menu:layer/clipping_mask",
+          defaultBindings: ["Ctrl+Alt+G"],
+          psCommandNames: ["Create Clipping Mask", "Release Clipping Mask"],
+          specialBehavior: "clipping_mask"
+        };
+      }
+      if (m.S == Layer2.groupLayersAction && !m.isClippingPathMask) {
+        return {
+          id: "menu:layer/group_layers",
+          defaultBindings: ["Ctrl+G"],
+          psCommandNames: ["Group Layers"]
+        };
+      }
+      if (m.S == Layer2.Ku) {
+        if (m.yR === 0) return { id: "menu:layer/arrange_front", defaultBindings: ["Ctrl+Shift+]"], psCommandNames: ["Bring to Front"] };
+        if (m.yR === 1) return { id: "menu:layer/arrange_forward", defaultBindings: ["Ctrl+]"], repeatable: true, psCommandNames: ["Bring Forward"] };
+        if (m.yR === 2) return { id: "menu:layer/arrange_backward", defaultBindings: ["Ctrl+["], repeatable: true, psCommandNames: ["Send Backward"] };
+        if (m.yR === 3) return { id: "menu:layer/arrange_back", defaultBindings: ["Ctrl+Shift+["], psCommandNames: ["Send to Back"] };
+      }
+    }
+    if (u == TransformTool2.qg) {
+      if (m.S == "applylast") {
+        return {
+          id: "menu:filter/last_filter",
+          defaultBindings: ["Ctrl+Alt+F"],
+          psCommandNames: ["Last Filter"]
+        };
+      }
+      if (m.S == "start" && m.activeFilterCode == "Adobe Camera Raw Filter") {
+        return {
+          id: "menu:filter/camera_raw",
+          defaultBindings: ["Ctrl+Shift+A"],
+          psCommandNames: ["Camera Raw Filter"]
+        };
+      }
+    }
+    if (u == TransformTool2.zoomToolId) {
+      if (m.S == "zoom" && m.lz === true) {
+        return { id: "menu:view/zoom_in", defaultBindings: ["Ctrl++"], repeatable: true, psCommandNames: ["Zoom In"] };
+      }
+      if (m.S == "zoom" && m.lz === false) {
+        return { id: "menu:view/zoom_out", defaultBindings: ["Ctrl+-"], repeatable: true, psCommandNames: ["Zoom Out"] };
+      }
+      if (m.S == "adapt" && m.n == "fitscr") {
+        return { id: "menu:view/fit_on_screen", defaultBindings: ["Ctrl+0"], psCommandNames: ["Fit on Screen"] };
+      }
+      if (m.S == "adapt" && m.n == "pixel") {
+        return { id: "menu:view/actual_pixels", defaultBindings: ["Ctrl+1"], psCommandNames: ["100%", "Actual Pixels"] };
+      }
+      if (m.S == "prvw" && productVariant2 == 1) {
+        return { id: "menu:view/outline_view", defaultBindings: ["Ctrl+Y"] };
+      }
+    }
+    if (u == TransformTool2.marqueeRectToolId && m.S == "qmask") {
+      return null;
+    }
+  }
+  if (s == AppMessages2.E.FB && m) {
+    if (m.v3 == "desaturate") {
+      return {
+        id: "menu:image/adjustments/desaturate",
+        defaultBindings: [],
+        photoshopBindings: ["Ctrl+Shift+U"],
+        psCommandNames: ["Desaturate"],
+        specialBehavior: "desaturate"
+      };
+    }
+    if (m.v3 == "copyToLayer") {
+      return { id: "menu:layer/via_copy", defaultBindings: ["Ctrl+J"], psCommandNames: ["Layer Via Copy"] };
+    }
+    if (m.v3 == "cutToLayer") {
+      return { id: "menu:layer/via_cut", defaultBindings: ["Ctrl+Shift+J"], psCommandNames: ["Layer Via Cut"] };
+    }
+    if (m.v3 == "mergeLayersNew") {
+      return { id: "menu:layer/merge_layers", defaultBindings: ["Ctrl+E"], psCommandNames: ["Merge Layers", "Merge Down"] };
+    }
+    if (m.v3 == "inverse") {
+      return { id: "menu:select/inverse", defaultBindings: ["Ctrl+Shift+I"], psCommandNames: ["Inverse"] };
+    }
+    if (m.v3 == "setd" && m.Kg && m.Kg.T && m.Kg.T.v && m.Kg.T.v.enum == "Al") {
+      return { id: "menu:select/all", defaultBindings: ["Ctrl+A"], psCommandNames: ["All"] };
+    }
+    if (m.v3 == "setd" && m.Kg && m.Kg.T && m.Kg.T.v && m.Kg.T.v.enum == "None") {
+      return { id: "menu:select/deselect", defaultBindings: ["Ctrl+D"], psCommandNames: ["Deselect"] };
+    }
+    if (m.v3 == "delete" && topIdx === 1) {
+      return null;
+    }
+  }
+  void menuItem;
+  void pathNames;
+  return null;
+}
+function registerKeybindingCatalog(menuData, toolMatrixRegistry) {
+  registeredMenuDataRef = menuData;
+  registeredToolMatrixRef = toolMatrixRegistry;
+  menuBindingsById.clear();
+  const usedIds = /* @__PURE__ */ new Set();
+  const registerUniqueMenuAction = (topIdx, topMenuLabel, pathNames, menuItem, actionSpec, itemIndex) => {
+    const label = localizationTable2.get(menuItem.name) || "";
+    if (topIdx === menuData.length - 1 && pathNames.length >= 2 && pathNames[1] === localizationTable2.get([0, 9])) {
+      return;
+    }
+    if (!label.trim()) return;
+    if (actionSpec && actionSpec.s == AppMessages2.E.B && actionSpec.U == TransformTool2.marqueeRectToolId && actionSpec.M && actionSpec.M.S == "qmask") {
+      menuItem.kbId = "tool:quick_mask";
+      return;
+    }
+    if (actionSpec && actionSpec.s == AppMessages2.E.FB && actionSpec.M && actionSpec.M.v3 == "delete" && topIdx === 1) {
+      menuItem.kbId = "tool:clear_or_delete";
+      return;
+    }
+    if (actionSpec && actionSpec.s == AppMessages2.E.b && actionSpec.M && actionSpec.M.S == AppMessages2.m._a && actionSpec.M.dm == "shortcuts") {
+      menuItem.kbId = "menu:edit/keyboard_shortcuts";
+      if (!menuBindingsById.has("menu:edit/keyboard_shortcuts")) {
+        menuBindingsById.set("menu:edit/keyboard_shortcuts", { menuItem, actionSpec, itemIndex });
+      }
+      if (!usedIds.has("menu:edit/keyboard_shortcuts")) {
+        usedIds.add("menu:edit/keyboard_shortcuts");
+        keybindingManager.registerAction({
+          id: "menu:edit/keyboard_shortcuts",
+          category: "app-menus",
+          group: topMenuLabel,
+          label,
+          menuPath: pathNames,
+          defaultBindings: ["Ctrl+Alt+Shift+K", "Shift+,"],
+          photoshopBindings: ["Ctrl+Alt+Shift+K"],
+          psCommandNames: ["Keyboard Shortcuts..."]
+        });
+      }
+      return;
+    }
+    const known = identifyKnownMenuAction(topIdx, menuItem, actionSpec, pathNames);
+    let actionId;
+    let defaultBindings = [];
+    let photoshopBindings;
+    let repeatable = false;
+    let psCommandNames;
+    if (known) {
+      actionId = known.id;
+      defaultBindings = known.defaultBindings;
+      photoshopBindings = known.photoshopBindings;
+      repeatable = Boolean(known.repeatable);
+      psCommandNames = known.psCommandNames;
+    } else {
+      const baseSlug = "menu:" + pathNames.map(slugifySegment).join("/");
+      actionId = baseSlug;
+      let suffix = 2;
+      while (usedIds.has(actionId)) {
+        actionId = baseSlug + "_" + suffix;
+        suffix++;
+      }
+      if (menuItem.XS && !(typeof menuItem.XS === "string" && menuItem.XS.startsWith("."))) {
+        const parsed = comboFromKeyDescriptors(menuItem.XS);
+        if (parsed) defaultBindings = [parsed];
+      }
+    }
+    menuItem.kbId = actionId;
+    if (usedIds.has(actionId)) return;
+    usedIds.add(actionId);
+    const groupName = pathNames.length > 2 ? pathNames.slice(0, 2).join(" > ") : topMenuLabel;
+    menuBindingsById.set(actionId, {
+      menuItem,
+      actionSpec,
+      itemIndex,
+      bypassEnabledCheck: known?.bypassEnabledCheck,
+      specialBehavior: known?.specialBehavior
+    });
+    keybindingManager.registerAction({
+      id: actionId,
+      category: "app-menus",
+      group: groupName,
+      label,
+      menuPath: pathNames,
+      defaultBindings,
+      photoshopBindings,
+      repeatable,
+      psCommandNames
+    });
+  };
+  const walkMenuLevel = (topIdx, topMenuLabel, items, actions, parentPath) => {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const act = actions ? actions[i] : null;
+      const itemLabel = localizationTable2.get(item.name) || "";
+      const nextPath = [...parentPath, itemLabel];
+      if (item.sub) {
+        walkMenuLevel(topIdx, topMenuLabel, item.sub, act ? act.sub : null, nextPath);
+      } else {
+        registerUniqueMenuAction(topIdx, topMenuLabel, nextPath, item, act, i);
+      }
+    }
+  };
+  for (let topIdx = 0; topIdx < menuData.length; topIdx++) {
+    const topMenu = menuData[topIdx];
+    const topLabel = localizationTable2.get(topMenu.name) || "Menu";
+    walkMenuLevel(topIdx, topLabel, topMenu.items, topMenu.sB, [topLabel]);
+  }
+  keybindingManager.registerAction({
+    id: "menu:file/export_as",
+    category: "app-menus",
+    group: localizationTable2.get([0, 0]) || "File",
+    label: "Export As...",
+    menuPath: [localizationTable2.get([0, 0]) || "File", "Export As..."],
+    defaultBindings: ["Ctrl+Alt+Shift+S"],
+    psCommandNames: ["Export As...", "Save for Web (Legacy)..."]
+  });
+  const panelActions = [
+    {
+      id: "panel:layers/ungroup_layers",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Ungroup Layers",
+      defaultBindings: ["Ctrl+Shift+G"],
+      psCommandNames: ["Ungroup Layers"]
+    },
+    {
+      id: "panel:layers/merge_visible",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Merge Visible",
+      defaultBindings: ["Ctrl+Shift+E"],
+      psCommandNames: ["Merge Visible"]
+    },
+    {
+      id: "panel:layers/select_all_layers",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Select All Layers",
+      defaultBindings: ["Ctrl+Alt+A"],
+      psCommandNames: ["All Layers"]
+    },
+    {
+      id: "panel:layers/toggle_visibility",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Toggle Layer Visibility",
+      defaultBindings: ["Ctrl+,"]
+    },
+    {
+      id: "panel:layers/select_backward",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Select Backward Layer",
+      defaultBindings: ["Alt+["],
+      repeatable: true
+    },
+    {
+      id: "panel:layers/select_forward",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Select Forward Layer",
+      defaultBindings: ["Alt+]"],
+      repeatable: true
+    },
+    {
+      id: "panel:layers/select_bottom",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Select Bottom Layer",
+      defaultBindings: ["Alt+,"]
+    },
+    {
+      id: "panel:layers/select_top",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Select Top Layer",
+      defaultBindings: ["Alt+."]
+    },
+    {
+      id: "panel:layers/blend_mode_next",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Next Blend Mode",
+      defaultBindings: ["Shift++"],
+      repeatable: true
+    },
+    {
+      id: "panel:layers/blend_mode_prev",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Previous Blend Mode",
+      defaultBindings: ["Shift+-"],
+      repeatable: true
+    },
+    {
+      id: "panel:layers/lock_transparency",
+      category: "panel-menus",
+      group: "Layers",
+      label: "Toggle Lock Transparency",
+      defaultBindings: ["/"],
+      psCommandNames: ["Toggle Preserve Transparency"]
+    },
+    // Channels — reconciled with docs/feature-ideas/KEYBINDS.md:
+    // Unbound in OSPhoto Defaults; Ctrl+2..5 in Photoshop Classic.
+    {
+      id: "panel:channels/rgb",
+      category: "panel-menus",
+      group: "Channels",
+      label: "View Composite RGB Channel",
+      defaultBindings: [],
+      photoshopBindings: ["Ctrl+2"]
+    },
+    {
+      id: "panel:channels/red",
+      category: "panel-menus",
+      group: "Channels",
+      label: "View Red Channel",
+      defaultBindings: [],
+      photoshopBindings: ["Ctrl+3"]
+    },
+    {
+      id: "panel:channels/green",
+      category: "panel-menus",
+      group: "Channels",
+      label: "View Green Channel",
+      defaultBindings: [],
+      photoshopBindings: ["Ctrl+4"]
+    },
+    {
+      id: "panel:channels/blue",
+      category: "panel-menus",
+      group: "Channels",
+      label: "View Blue Channel",
+      defaultBindings: [],
+      photoshopBindings: ["Ctrl+5"]
+    },
+    // Masks
+    {
+      id: "panel:masks/toggle_rubylith",
+      category: "panel-menus",
+      group: "Masks",
+      label: "Toggle Mask Rubylith Overlay",
+      defaultBindings: ["\\"]
+    },
+    {
+      id: "panel:masks/toggle_view",
+      category: "panel-menus",
+      group: "Masks",
+      label: "Toggle Mask Channel View",
+      defaultBindings: ["`"]
+    },
+    // Paths
+    {
+      id: "panel:paths/make_selection",
+      category: "panel-menus",
+      group: "Paths",
+      label: "Make Selection from Path",
+      defaultBindings: ["Ctrl+Enter"]
+    }
+  ];
+  keybindingManager.registerActions(panelActions);
+  if (toolMatrixRegistry && toolMatrixRegistry.n6) {
+    for (let groupIdx = 0; groupIdx < toolMatrixRegistry.n6.length; groupIdx++) {
+      const group = toolMatrixRegistry.n6[groupIdx];
+      const groupKeyDesc = toolMatrixRegistry.keys ? toolMatrixRegistry.keys[groupIdx] : null;
+      for (let t = 0; t < group.length; t++) {
+        const tool = group[t].U;
+        let keyDesc = groupKeyDesc;
+        if (keyDesc == KeyboardState2.Kb && t === 1) keyDesc = KeyboardState2.J_;
+        const baseCombo = keyDesc ? comboFromKeyDescriptors([keyDesc]) : null;
+        let defaultBindings = baseCombo ? [baseCombo] : [];
+        let photoshopBindings;
+        if (tool.id == TransformTool2.moveToolId) {
+          defaultBindings = ["V", "Alt+T"];
+          photoshopBindings = ["V"];
+        }
+        const toolName = localizationTable2.get(tool.name) || "Tool " + tool.id;
+        keybindingManager.registerAction({
+          id: "tool:" + tool.id,
+          category: "tools",
+          group: "Tools",
+          label: toolName,
+          defaultBindings,
+          photoshopBindings,
+          toolId: String(tool.id),
+          toolGroupIndex: groupIdx,
+          psCommandNames: [toolName, toolName + " Tool"]
+        });
+      }
+    }
+  }
+  const toolControlActions = [
+    {
+      id: "tool:default_colors",
+      category: "tools",
+      group: "Tool Controls",
+      label: localizationTable2.get([22, 7, 1]) || "Default Colors",
+      defaultBindings: ["D"],
+      psCommandNames: ["Default Foreground/Background Colors"]
+    },
+    {
+      id: "tool:swap_colors",
+      category: "tools",
+      group: "Tool Controls",
+      label: localizationTable2.get([22, 7, 0]) || "Swap Colors",
+      defaultBindings: ["X"],
+      psCommandNames: ["Switch Foreground/Background Colors"]
+    },
+    {
+      id: "tool:quick_mask",
+      category: "tools",
+      group: "Tool Controls",
+      label: localizationTable2.get([6, 6, 1]) || "Quick Mask Mode",
+      defaultBindings: ["Q"],
+      psCommandNames: ["Toggle Standard/Quick Mask Modes"]
+    },
+    {
+      id: "tool:screen_mode",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Toggle Screen Mode",
+      defaultBindings: ["F"],
+      psCommandNames: ["Toggle Screen Modes"]
+    },
+    {
+      id: "tool:toggle_ui",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Toggle Panels & Toolbars",
+      defaultBindings: ["Tab"]
+    },
+    {
+      id: "tool:brush_size_dec",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Decrease Brush Size",
+      defaultBindings: ["["],
+      repeatable: true,
+      psCommandNames: ["Decrease Brush Size"]
+    },
+    {
+      id: "tool:brush_size_inc",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Increase Brush Size",
+      defaultBindings: ["]"],
+      repeatable: true,
+      psCommandNames: ["Increase Brush Size"]
+    },
+    {
+      id: "tool:brush_hard_dec",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Decrease Brush Hardness",
+      defaultBindings: ["Shift+["],
+      repeatable: true,
+      psCommandNames: ["Decrease Brush Hardness"]
+    },
+    {
+      id: "tool:brush_hard_inc",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Increase Brush Hardness",
+      defaultBindings: ["Shift+]"],
+      repeatable: true,
+      psCommandNames: ["Increase Brush Hardness"]
+    },
+    {
+      id: "tool:fill_foreground",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Fill with Foreground Color",
+      defaultBindings: ["Alt+Backspace", "Alt+Delete"]
+    },
+    {
+      id: "tool:fill_background",
+      category: "tools",
+      group: "Tool Controls",
+      label: "Fill with Background Color",
+      defaultBindings: ["Ctrl+Backspace", "Ctrl+Delete"]
+    },
+    {
+      id: "tool:clear_or_delete",
+      category: "tools",
+      group: "Tool Controls",
+      label: localizationTable2.get([2, 2]) || "Clear / Delete",
+      defaultBindings: ["Delete", "Backspace"]
+    },
+    {
+      id: "tool:command_search",
+      category: "tools",
+      group: "Tool Controls",
+      label: localizationTable2.get([12, 86]) || "Search Commands",
+      defaultBindings: ["Ctrl+F"]
+    }
+  ];
+  keybindingManager.registerActions(toolControlActions);
+  const navActions = [
+    {
+      id: "nav:close_document",
+      category: "navigation",
+      group: "Document Tabs",
+      label: "Close Active Document",
+      defaultBindings: ["Ctrl+W"],
+      psCommandNames: ["Close"]
+    },
+    {
+      id: "nav:next_document",
+      category: "navigation",
+      group: "Document Tabs",
+      label: "Next Document Tab",
+      defaultBindings: ["Ctrl+Tab"]
+    },
+    {
+      id: "nav:prev_document",
+      category: "navigation",
+      group: "Document Tabs",
+      label: "Previous Document Tab",
+      defaultBindings: ["Ctrl+Shift+Tab"]
+    },
+    {
+      id: "nav:scroll_vertical",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: "Vertical Scroll",
+      defaultBindings: [],
+      readonlyDisplay: "Wheel"
+    },
+    {
+      id: "nav:scroll_horizontal",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: "Horizontal Scroll",
+      defaultBindings: [],
+      readonlyDisplay: "Ctrl+Wheel"
+    },
+    {
+      id: "nav:zoom_wheel",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: "Zoom Canvas",
+      defaultBindings: [],
+      readonlyDisplay: "Alt+Wheel"
+    },
+    {
+      id: "nav:quick_move",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: localizationTable2.get([10, 11]) || "Quick Move Tool",
+      defaultBindings: [],
+      readonlyDisplay: "Hold Ctrl"
+    },
+    {
+      id: "nav:quick_hand",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: localizationTable2.get([10, 7]) || "Quick Hand Tool",
+      defaultBindings: [],
+      readonlyDisplay: "Hold Space"
+    },
+    {
+      id: "nav:quick_zoom",
+      category: "navigation",
+      group: "Canvas & Quick Tools",
+      label: localizationTable2.get([10, 17]) || "Quick Zoom Tool",
+      defaultBindings: [],
+      readonlyDisplay: "Hold Ctrl+Space"
+    }
+  ];
+  keybindingManager.registerActions(navActions);
+  keybindingManager.loadFromStorage();
+}
+function refreshKeybindingCatalogLabels() {
+  if (registeredMenuDataRef) {
+    const walk = (items, parentPath) => {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const label = localizationTable2.get(item.name) || "";
+        const nextPath = [...parentPath, label];
+        if (item.sub) {
+          walk(item.sub, nextPath);
+        } else if (item.kbId && label.trim() && item.kbId.startsWith("menu:")) {
+          const groupName = nextPath.length > 2 ? nextPath.slice(0, 2).join(" > ") : nextPath[0] || "Menu";
+          keybindingManager.updateActionLabel(item.kbId, label, groupName, nextPath);
+        }
+      }
+    };
+    for (let t = 0; t < registeredMenuDataRef.length; t++) {
+      const top = registeredMenuDataRef[t];
+      walk(top.items, [localizationTable2.get(top.name) || "Menu"]);
+    }
+  }
+  if (registeredToolMatrixRef && registeredToolMatrixRef.n6) {
+    for (let g = 0; g < registeredToolMatrixRef.n6.length; g++) {
+      const group = registeredToolMatrixRef.n6[g];
+      for (let t = 0; t < group.length; t++) {
+        const tool = group[t].U;
+        const label = localizationTable2.get(tool.name);
+        if (label) keybindingManager.updateActionLabel("tool:" + tool.id, label);
+      }
+    }
+  }
+}
+function dispatchKeybindingAction(controller, action, doc, kbState) {
+  const appSettings = controller.appSettings;
+  const hasSelectedLayer = doc != null && doc.selectedLayerIndices.length !== 0;
+  const menuBinding = menuBindingsById.get(action.id);
+  if (menuBinding) {
+    const { menuItem, actionSpec, itemIndex, bypassEnabledCheck, specialBehavior } = menuBinding;
+    if (specialBehavior === "paste") {
+      if (!kbState.lastKeyDownRepeat) {
+        const evt2 = new AppEvent2(AppMessages2.E.b);
+        evt2.data = { S: AppMessages2.m.H_ };
+        controller.dispatchEvent(evt2);
+      }
+      kbState.RT(kbState.lastKeyDownCode);
+      return true;
+    }
+    if (specialBehavior === "fade" && appSettings.activeToolCode == TransformTool2.Rz) {
+      return false;
+    }
+    if (specialBehavior === "clipping_mask") {
+      if (!doc || doc.selectedLayerIndices.length === 0 || !doc.isLayerDescendantVisible(doc.selectedLayerIndices[0])) {
+        return true;
+      }
+      const evt2 = new AppEvent2(AppMessages2.E.B);
+      evt2.U = TransformTool2.layersPanelId;
+      evt2.data = { S: Layer2.Ko };
+      controller.dispatchEvent(evt2);
+      return true;
+    }
+    if (specialBehavior === "transform_again") {
+      if (!doc) return true;
+      if (kbState.q(KeyboardState2.ALT)) {
+        const dupEvt = new AppEvent2(AppMessages2.E.B);
+        dupEvt.U = TransformTool2.layersPanelId;
+        dupEvt.data = { S: Layer2.kL };
+        controller.dispatchEvent(dupEvt);
+      }
+      const againEvt = new AppEvent2(AppMessages2.E.B);
+      againEvt.U = TransformTool2.Rz;
+      againEvt.data = { S: "again" };
+      controller.dispatchEvent(againEvt);
+      return true;
+    }
+    let effectiveSpec = actionSpec;
+    if (!bypassEnabledCheck && menuItem.evaluateMenuState) {
+      const state = menuItem.evaluateMenuState(doc, appSettings, itemIndex);
+      if (state && state.d === false) {
+        return true;
+      }
+      if (state && state.M != null) {
+        effectiveSpec = state.M;
+      }
+    }
+    if (!effectiveSpec) return false;
+    const evt = new AppEvent2(effectiveSpec.s);
+    evt.U = effectiveSpec.U;
+    evt.data = effectiveSpec.M;
+    controller.dispatchEvent(evt);
+    if (specialBehavior === "open") {
+      kbState.reset();
+    }
+    return true;
+  }
+  if (action.id === "menu:file/export_as") {
+    if (!doc) return true;
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m._a, dm: "saveforweb" };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/ungroup_layers") {
+    if (!doc) return true;
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.layersPanelId;
+    evt.data = { S: Layer2.groupLayersAction, qh: true };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/merge_visible") {
+    if (!doc) return true;
+    const evt = new AppEvent2(AppMessages2.E.FB);
+    evt.data = { v3: "mergeVisible" };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/select_all_layers") {
+    if (!doc) return true;
+    const evt = new AppEvent2(AppMessages2.E.FB);
+    evt.data = {
+      v3: "selectAllLayers",
+      Kg: { classID: "null", null: actionDescriptorFactory2.createObjectReference("Lyr", true) }
+    };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/toggle_visibility") {
+    if (!hasSelectedLayer) return true;
+    const isVis = doc.layers[doc.selectedLayerIndices[0]].isLayerVisible();
+    const evt = new AppEvent2(AppMessages2.E.FB);
+    evt.data = {
+      v3: isVis ? "hide" : "show",
+      Kg: {
+        classID: "null",
+        null: { t: "VlLs", v: [actionDescriptorFactory2.createObjectReference("Lyr", true)] }
+      }
+    };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/select_backward" || action.id === "panel:layers/select_forward" || action.id === "panel:layers/select_bottom" || action.id === "panel:layers/select_top") {
+    if (!doc) return true;
+    const enumMap = {
+      "panel:layers/select_backward": "Bckw",
+      "panel:layers/select_forward": "Frwr",
+      "panel:layers/select_bottom": "Back",
+      "panel:layers/select_top": "Frnt"
+    };
+    const evt = new AppEvent2(AppMessages2.E.FB);
+    evt.data = {
+      v3: "select",
+      Kg: {
+        __name: "Select",
+        classID: "slct",
+        null: {
+          t: "obj ",
+          v: [{ t: "Enmr", v: { classID: "Lyr", typeID: "Ordn", enum: enumMap[action.id] } }]
+        },
+        MkVs: { t: "bool", v: false }
+      }
+    };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/blend_mode_next" || action.id === "panel:layers/blend_mode_prev") {
+    if (!hasSelectedLayer) return true;
+    const layerRecord = doc.layers[doc.selectedLayerIndices[0]];
+    const entries = blendModeHelper.Mn;
+    const count = entries.length;
+    const idx = entries.indexOf(layerRecord.layerBlendMode);
+    const delta = action.id === "panel:layers/blend_mode_next" ? 1 : -1;
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.layersPanelId;
+    evt.data = { S: Layer2.WC, nR: (idx + count + delta) % count };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:layers/lock_transparency") {
+    if (!doc || doc.selectedLayerIndices.length !== 1) return true;
+    const layerRecord = doc.layers[doc.selectedLayerIndices[0]];
+    const hasAnyLock = layerRecord.hasLayerStateFlag(0) || layerRecord.hasLayerStateFlag(1) || layerRecord.hasLayerStateFlag(2) || layerRecord.hasLayerStateFlag(31);
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.layersPanelId;
+    evt.data = {
+      S: Layer2.AE,
+      nR: hasAnyLock ? [[false, false, false, false], [0, 1, 2, 31]] : [[true], [0]]
+    };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id.startsWith("panel:channels/")) {
+    if (!doc) return true;
+    const maskMap = {
+      "panel:channels/rgb": [1, 1, 1],
+      "panel:channels/red": [1, 0, 0],
+      "panel:channels/green": [0, 1, 0],
+      "panel:channels/blue": [0, 0, 1]
+    };
+    const channelMask = maskMap[action.id];
+    if (!channelMask) return false;
+    const evt = new AppEvent2(AppMessages2.E.B, true);
+    evt.U = TransformTool2.handToolId;
+    evt.data = { S: "setcls", activeChannelMask: channelMask };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:masks/toggle_rubylith" || action.id === "panel:masks/toggle_view") {
+    if (!hasSelectedLayer) return true;
+    const layerRecord = doc.layers[doc.selectedLayerIndices[0]];
+    const mode = layerRecord.layerEditTargetMode;
+    const activeMask = mode == 3 ? layerRecord.getSmartFilterEffectBuffer(doc).userMask : layerRecord.getActiveMask();
+    if (!activeMask) return true;
+    const currentMaskView = activeMask.isChannelVisible ? doc.A.activeChannelMask.join("") == "111" ? 1 : 2 : 0;
+    const targetMode = action.id === "panel:masks/toggle_rubylith" ? 1 : 2;
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.zoomToolId;
+    evt.data = { S: "mskView", n: currentMaskView == targetMode ? 0 : targetMode };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "panel:paths/make_selection") {
+    if (!doc) return true;
+    let opMode = 0;
+    if (kbState.q(KeyboardState2.SHIFT)) opMode++;
+    if (kbState.q(KeyboardState2.ALT)) opMode += 2;
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.marqueeRectToolId;
+    evt.data = { S: "frompath", brushDimensionSpec: [null, 0, opMode] };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:default_colors") {
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m.Am, GJ: toolIdentifiers2.jZ, yR: 3 };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:swap_colors") {
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m.Am, GJ: toolIdentifiers2.jZ, yR: 2 };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:quick_mask") {
+    if (controller.currentPointerState.n7) return true;
+    const evt = new AppEvent2(AppMessages2.E.B);
+    evt.U = TransformTool2.marqueeRectToolId;
+    evt.data = { S: "qmask" };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:screen_mode") {
+    const valueMode = appSettings.YV;
+    const activationCoordinate = document.fullscreenElement != null == (valueMode == 2);
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m.MH, n: valueMode == 0 ? 2 : 0, L_: activationCoordinate };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:toggle_ui") {
+    const valueMode = appSettings.YV;
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m.MH, n: valueMode == 0 ? 1 : 0 };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:fill_foreground" || action.id === "tool:fill_background") {
+    if (!doc) return true;
+    const evt = new AppEvent2(AppMessages2.E.FB);
+    evt.data = TransformTool2.BrushToolBase.createFillAction(
+      action.id === "tool:fill_background" ? "BckC" : "FrgC"
+    );
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:clear_or_delete") {
+    if (controller.dialogWindowManager.getTopmostOverlayPanel() != null || !doc || controller.currentPointerState.n7) {
+      return false;
+    }
+    if (doc.activeSelection != null) {
+      const evt = new AppEvent2(AppMessages2.E.FB);
+      evt.data = { v3: "delete" };
+      controller.dispatchEvent(evt);
+      return true;
+    }
+    if (doc.selectedLayerIndices.length !== 0) {
+      const layerRecord = doc.layers[doc.selectedLayerIndices[0]];
+      const evt = new AppEvent2(AppMessages2.E.B);
+      evt.U = TransformTool2.layersPanelId;
+      if (layerRecord.layerEditTargetMode == 1) evt.data = { S: Layer2.b_ };
+      else if (layerRecord.layerEditTargetMode == 3) evt.data = { S: Layer2.g0 };
+      else evt.data = { S: Layer2.lD };
+      controller.dispatchEvent(evt);
+      return true;
+    }
+    return false;
+  }
+  if (action.id === "tool:command_search") {
+    const evt = new AppEvent2(AppMessages2.E.b);
+    evt.data = { S: AppMessages2.m.yr };
+    controller.dispatchEvent(evt);
+    return true;
+  }
+  if (action.id === "tool:brush_size_dec" || action.id === "tool:brush_size_inc" || action.id === "tool:brush_hard_dec" || action.id === "tool:brush_hard_inc") {
+    return true;
+  }
+  if (action.id === "nav:close_document") {
+    controller.documentTabsPanel.requestCloseActivePanelItem();
+    return true;
+  }
+  if (action.id === "nav:next_document" || action.id === "nav:prev_document") {
+    const count = controller.K_.length;
+    const delta = action.id === "nav:prev_document" ? -1 : 1;
+    if (count > 1) {
+      controller.documentTabsPanel.selectActivePanelTab(
+        (controller.documentTabsPanel.getActiveDocumentTabIndex() + count + delta) % count
+      );
+    }
+    return true;
+  }
+  return false;
+}
+function dispatchMatchedToolActions(controller, toolActions, cycleNext) {
+  if (toolActions.length === 0 || controller.currentPointerState.n7) return false;
+  const visibleToolIds = controller.appSettings.visibleToolIds;
+  const eligible = toolActions.filter((item) => {
+    if (!item.toolId) return false;
+    return visibleToolIds == null || visibleToolIds.indexOf(parseInt(item.toolId, 10)) !== -1;
+  });
+  if (eligible.length === 0) return false;
+  const activeToolId = String(controller.appSettings.activeToolCode);
+  const currentIdx = eligible.findIndex((item) => item.toolId === activeToolId);
+  let chosen = null;
+  if (eligible.length === 1) {
+    if (currentIdx === -1) chosen = eligible[0];
+  } else if (currentIdx !== -1) {
+    if (cycleNext) {
+      chosen = eligible[(currentIdx + 1) % eligible.length];
+    }
+  } else {
+    const groupIdx = eligible[0].toolGroupIndex;
+    const allSameGroup = groupIdx != null && eligible.every((item) => item.toolGroupIndex === groupIdx);
+    if (allSameGroup && controller.X && controller.X.$a && controller.X.n6[groupIdx]) {
+      const groupActiveOffset = controller.X.$a[groupIdx];
+      const groupActiveTool = controller.X.n6[groupIdx][groupActiveOffset]?.U;
+      const matchInEligible = groupActiveTool ? eligible.find((item) => item.toolId === String(groupActiveTool.id)) : void 0;
+      chosen = matchInEligible ?? eligible[0];
+    } else {
+      chosen = eligible[0];
+    }
+  }
+  if (!chosen || !chosen.toolId) return false;
+  const evt = new AppEvent2(AppMessages2.E.b);
+  evt.data = { S: AppMessages2.m.hF, U: chosen.toolId };
+  controller.dispatchEvent(evt);
+  return true;
 }
 
 // src/app/tool-controller.ts
-import { isQuickMaskAction, localSettings, productVariant as productVariant2 } from "./core.js";
+import { isQuickMaskAction, localSettings, productVariant as productVariant3 } from "./core.js";
 var AppController = class _AppController extends nameWindowConfig {
   static createDefaultToolMatrix() {
     let item;
     let itemIndex;
-    const toolMatrix = productVariant2 == 0 ? [
+    const toolMatrix = productVariant3 == 0 ? [
       [{
-        U: new TransformTool2.MoveTool(),
+        U: new TransformTool3.MoveTool(),
         xg: toolEntry
       }, {
-        U: new TransformTool2.ArtboardTool(),
+        U: new TransformTool3.ArtboardTool(),
         xg: toolVariant
       }],
       [{
-        U: new TransformTool2.RectangleSelectTool(),
+        U: new TransformTool3.RectangleSelectTool(),
         xg: toolSelectionType,
         ph: 0
       }, {
-        U: new TransformTool2.EllipseSelectTool(),
+        U: new TransformTool3.EllipseSelectTool(),
         xg: selectionTool,
         ph: 0
       }],
       [{
-        U: new TransformTool2.LassoAndMagicReplaceTool(),
+        U: new TransformTool3.LassoAndMagicReplaceTool(),
         xg: lassoTool,
         ph: 0
       }, {
-        U: new TransformTool2.PolygonalLassoTool(),
+        U: new TransformTool3.PolygonalLassoTool(),
         xg: settingsPanel,
         ph: 0
       }, {
-        U: new TransformTool2.MagneticLassoTool(),
+        U: new TransformTool3.MagneticLassoTool(),
         xg: lassoToolPrototype,
         ph: 0
       }],
       [{
-        U: new TransformTool2.MagicWandTool(),
+        U: new TransformTool3.MagicWandTool(),
         xg: toolImplementation,
         ph: 0
       }, {
-        U: new TransformTool2.QuickSelectTool(),
+        U: new TransformTool3.QuickSelectTool(),
         xg: quickSelectTool,
         ph: 0
       }, {
-        U: new TransformTool2.ObjectSelectionTool(),
+        U: new TransformTool3.ObjectSelectionTool(),
         xg: objectSelectionTool,
         ph: 0
       }],
       [{
-        U: new TransformTool2.CropTool(),
+        U: new TransformTool3.CropTool(),
         xg: targetTool
       }, {
-        U: new TransformTool2.PerspectiveCropTool(),
+        U: new TransformTool3.PerspectiveCropTool(),
         xg: toolRegistryEntry
       }, {
-        U: new TransformTool2.SliceToolBase(),
+        U: new TransformTool3.SliceToolBase(),
         xg: handler,
         ph: 0
       }, {
-        U: new TransformTool2.SliceSelectTool(),
+        U: new TransformTool3.SliceSelectTool(),
         xg: toolType,
         ph: 0
       }],
       [{
-        U: new TransformTool2.EyedropperTool(),
+        U: new TransformTool3.EyedropperTool(),
         xg: toolTarget
       }, {
-        U: new TransformTool2.ty(),
+        U: new TransformTool3.ty(),
         xg: SelectTool,
         ph: 0
       }, {
-        U: new TransformTool2.RulerTool(),
+        U: new TransformTool3.RulerTool(),
         xg: actionHandler
       }],
       [{
-        U: new TransformTool2.SpotHealingBrushTool(),
+        U: new TransformTool3.SpotHealingBrushTool(),
         xg: brushTool,
         ph: 0
       }, {
-        U: new TransformTool2.HealingBrushTool(),
+        U: new TransformTool3.HealingBrushTool(),
         xg: healingBrushImplementation,
         ph: 0
       }, {
-        U: new TransformTool2.LassoAndMagicReplaceTool(true),
+        U: new TransformTool3.LassoAndMagicReplaceTool(true),
         xg: toolOptionHandler,
         ph: 0
       }, {
-        U: new TransformTool2.PatchContentToolBase(),
+        U: new TransformTool3.PatchContentToolBase(),
         xg: patchPanel,
         ph: 0
       }, {
-        U: new TransformTool2.ContentAwareMoveTool(),
+        U: new TransformTool3.ContentAwareMoveTool(),
         xg: renderer,
         ph: 0
       }, {
-        U: new TransformTool2.RedEyeTool(),
+        U: new TransformTool3.RedEyeTool(),
         xg: brushPrototype,
         ph: 0
       }],
       [{
-        U: new TransformTool2.PaintbrushTool(),
+        U: new TransformTool3.PaintbrushTool(),
         xg: paintbrushVariant,
         ph: 0
       }, {
-        U: new TransformTool2.PencilTool(),
+        U: new TransformTool3.PencilTool(),
         xg: presetTool,
         ph: 0
       }, {
-        U: new TransformTool2.ColorReplacementTool(),
+        U: new TransformTool3.ColorReplacementTool(),
         xg: brushToolClass,
         ph: 0
       }],
       [{
-        U: new TransformTool2.SampledBrushToolBase(),
+        U: new TransformTool3.SampledBrushToolBase(),
         xg: toolProvider,
         ph: 0
       }],
       [{
-        U: new TransformTool2.EraserTool(),
+        U: new TransformTool3.EraserTool(),
         xg: brush,
         ph: 0
       }, {
-        U: new TransformTool2.BackgroundEraserTool(),
+        U: new TransformTool3.BackgroundEraserTool(),
         xg: toolConfig,
         ph: 0
       }, {
-        U: new TransformTool2.BucketTool(true),
+        U: new TransformTool3.BucketTool(true),
         xg: createTool,
         ph: 0
       }],
       [{
-        U: new TransformTool2.GradientTool(),
+        U: new TransformTool3.GradientTool(),
         xg: toolClass,
         ph: 0
       }, {
-        U: new TransformTool2.BucketTool(),
+        U: new TransformTool3.BucketTool(),
         xg: createTool,
         ph: 0
       }],
       [{
-        U: new TransformTool2.BlurTool(),
+        U: new TransformTool3.BlurTool(),
         xg: brushToolFactory,
         ph: 0
       }, {
-        U: new TransformTool2.SharpenTool(),
+        U: new TransformTool3.SharpenTool(),
         xg: toolFactoryFn,
         ph: 0
       }, {
-        U: new TransformTool2.SmudgeTool(),
+        U: new TransformTool3.SmudgeTool(),
         xg: smudgeToolClass,
         ph: 0
       }],
       [{
-        U: new TransformTool2.DodgeTool(),
+        U: new TransformTool3.DodgeTool(),
         xg: toolCtor,
         ph: 0
       }, {
-        U: new TransformTool2.BurnTool(),
+        U: new TransformTool3.BurnTool(),
         xg: toolId,
         ph: 0
       }, {
-        U: new TransformTool2.SpongeTool(),
+        U: new TransformTool3.SpongeTool(),
         xg: toolDefinition,
         ph: 0
       }],
       [{
-        U: new TransformTool2.TypeTool(),
+        U: new TransformTool3.TypeTool(),
         xg: commitTarget
       }, {
-        U: new TransformTool2.VerticalTypeTool(),
+        U: new TransformTool3.VerticalTypeTool(),
         xg: commitTarget
       }],
       [{
-        U: new TransformTool2.PenTool(0),
+        U: new TransformTool3.PenTool(0),
         xg: penToolFactory
       }, {
-        U: new TransformTool2.FreeformPenTool(),
+        U: new TransformTool3.FreeformPenTool(),
         xg: actionFactory
       }, {
-        U: new TransformTool2.PenTool(1),
+        U: new TransformTool3.PenTool(1),
         xg: penToolFactory
       }, {
-        U: new TransformTool2.PenTool(2),
+        U: new TransformTool3.PenTool(2),
         xg: penToolFactory
       }, {
-        U: new TransformTool2.PenTool(3),
+        U: new TransformTool3.PenTool(3),
         xg: penToolFactory
       }, {
-        U: new TransformTool2.PenTool(4),
+        U: new TransformTool3.PenTool(4),
         xg: penToolFactory
       }],
       [{
-        U: new TransformTool2.PathComponentSelectTool(),
+        U: new TransformTool3.PathComponentSelectTool(),
         xg: toolOptionKey
       }, {
-        U: new TransformTool2.DirectSelectTool(),
+        U: new TransformTool3.DirectSelectTool(),
         xg: selectionHandler
       }],
       [{
-        U: new TransformTool2.RectangleShapeTool(),
+        U: new TransformTool3.RectangleShapeTool(),
         xg: rectangleToolFactory
       }, {
-        U: new TransformTool2.EllipseShapeTool(),
+        U: new TransformTool3.EllipseShapeTool(),
         xg: CustomShapeToolOptions
       }, {
-        U: new TransformTool2.LineShapeTool(),
+        U: new TransformTool3.LineShapeTool(),
         xg: shapeTool
       }, {
-        U: new TransformTool2.ParametricShapeTool(),
+        U: new TransformTool3.ParametricShapeTool(),
         xg: toolFactory
       }, {
-        U: new TransformTool2.CustomShapeTool(),
+        U: new TransformTool3.CustomShapeTool(),
         xg: customShapeTool
       }],
       [{
-        U: new TransformTool2.HandTool(),
+        U: new TransformTool3.HandTool(),
         xg: toolIdentifier
       }, {
-        U: new TransformTool2.RotateViewTool(),
+        U: new TransformTool3.RotateViewTool(),
         xg: RotateViewTool
       }],
       [{
-        U: new TransformTool2.ZoomTool(),
+        U: new TransformTool3.ZoomTool(),
         xg: toolHandler
       }]
     ] : [
       [{
-        U: new TransformTool2.MoveTool(),
+        U: new TransformTool3.MoveTool(),
         xg: toolEntry
       }],
       [{
-        U: new TransformTool2.DirectSelectTool(),
+        U: new TransformTool3.DirectSelectTool(),
         xg: selectionHandler
       }],
       [{
-        U: new TransformTool2.PenTool(0),
+        U: new TransformTool3.PenTool(0),
         xg: penToolFactory
       }],
       [{
-        U: new TransformTool2.FreeformPenTool(),
+        U: new TransformTool3.FreeformPenTool(),
         xg: actionFactory
       }],
       [{
-        U: new TransformTool2.TypeTool(),
+        U: new TransformTool3.TypeTool(),
         xg: commitTarget
       }, {
-        U: new TransformTool2.VerticalTypeTool(),
+        U: new TransformTool3.VerticalTypeTool(),
         xg: commitTarget
       }],
       [{
-        U: new TransformTool2.LineShapeTool(),
+        U: new TransformTool3.LineShapeTool(),
         xg: shapeTool
       }],
       [{
-        U: new TransformTool2.RectangleShapeTool(),
+        U: new TransformTool3.RectangleShapeTool(),
         xg: rectangleToolFactory
       }, {
-        U: new TransformTool2.EllipseShapeTool(),
+        U: new TransformTool3.EllipseShapeTool(),
         xg: CustomShapeToolOptions
       }, {
-        U: new TransformTool2.LineShapeTool(),
+        U: new TransformTool3.LineShapeTool(),
         xg: shapeTool
       }, {
-        U: new TransformTool2.ParametricShapeTool(),
+        U: new TransformTool3.ParametricShapeTool(),
         xg: toolFactory
       }, {
-        U: new TransformTool2.CustomShapeTool(),
+        U: new TransformTool3.CustomShapeTool(),
         xg: customShapeTool
       }],
       [{
-        U: new TransformTool2.Ft(),
+        U: new TransformTool3.Ft(),
         xg: toolIdentifier
       }],
       [{
-        U: new TransformTool2.zI(),
+        U: new TransformTool3.zI(),
         xg: toolClass
       }],
       [{
-        U: new TransformTool2.EyedropperTool(),
+        U: new TransformTool3.EyedropperTool(),
         xg: toolTarget
       }],
       [{
-        U: new TransformTool2.HandTool(),
+        U: new TransformTool3.HandTool(),
         xg: toolIdentifier
       }, {
-        U: new TransformTool2.RotateViewTool(),
+        U: new TransformTool3.RotateViewTool(),
         xg: RotateViewTool
       }],
       [{
-        U: new TransformTool2.ZoomTool(),
+        U: new TransformTool3.ZoomTool(),
         xg: toolHandler
       }]
     ];
     let toolsHtmlLog = "";
     let toolsHtml = "";
-    if (productVariant2 == 0 && !dom2.isCapabilitySlotEnabled(1)) toolMatrix[6].splice(2, 1);
+    if (productVariant3 == 0 && !dom2.isCapabilitySlotEnabled(1)) toolMatrix[6].splice(2, 1);
     const toolKeysById = [
-      [KeyboardState2.Qf, KeyboardState2.nV, KeyboardState2.yn, KeyboardState2.a45, KeyboardState2.ia, KeyboardState2.xs, KeyboardState2.Rd, KeyboardState2.Xr, KeyboardState2.ub, KeyboardState2.E, KeyboardState2.ib, null, KeyboardState2.Sz, KeyboardState2.e1, KeyboardState2.Jx, KeyboardState2.m, KeyboardState2.U7, KeyboardState2.Kb, KeyboardState2.zZ],
-      [KeyboardState2.Qf, KeyboardState2.m, KeyboardState2.Jx, null, KeyboardState2.e1, KeyboardState2.ash, KeyboardState2.nV, null, KeyboardState2.ib, KeyboardState2.xs, KeyboardState2.Kb, KeyboardState2.zZ]
-    ][productVariant2];
+      [KeyboardState3.Qf, KeyboardState3.nV, KeyboardState3.yn, KeyboardState3.a45, KeyboardState3.ia, KeyboardState3.xs, KeyboardState3.Rd, KeyboardState3.Xr, KeyboardState3.ub, KeyboardState3.E, KeyboardState3.ib, null, KeyboardState3.Sz, KeyboardState3.e1, KeyboardState3.Jx, KeyboardState3.m, KeyboardState3.U7, KeyboardState3.Kb, KeyboardState3.zZ],
+      [KeyboardState3.Qf, KeyboardState3.m, KeyboardState3.Jx, null, KeyboardState3.e1, KeyboardState3.ash, KeyboardState3.nV, null, KeyboardState3.ib, KeyboardState3.xs, KeyboardState3.Kb, KeyboardState3.zZ]
+    ][productVariant3];
     const toolCatalog = [{
-      U: TransformTool2.zoomToolId,
+      U: TransformTool3.zoomToolId,
       gE: false,
-      XS: [KeyboardState2.CTRL_OR_ALT, KeyboardState2.SPACE]
+      XS: [KeyboardState3.CTRL_OR_ALT, KeyboardState3.SPACE]
     }, {
-      U: TransformTool2.zoomToolId,
+      U: TransformTool3.zoomToolId,
       gE: false,
-      XS: [KeyboardState2.CTRL_OR_ALT],
-      lB: [TransformTool2.handToolId]
+      XS: [KeyboardState3.CTRL_OR_ALT],
+      lB: [TransformTool3.handToolId]
     }, {
-      U: TransformTool2.handToolId,
+      U: TransformTool3.handToolId,
       gE: false,
-      XS: [KeyboardState2.SPACE]
+      XS: [KeyboardState3.SPACE]
     }, {
-      U: TransformTool2.sliceToolId,
+      U: TransformTool3.sliceToolId,
       gE: true,
-      XS: [KeyboardState2.CTRL],
-      lB: [TransformTool2.sliceSelectToolId]
+      XS: [KeyboardState3.CTRL],
+      lB: [TransformTool3.sliceSelectToolId]
     }, {
-      U: TransformTool2.sliceSelectToolId,
+      U: TransformTool3.sliceSelectToolId,
       gE: true,
-      XS: [KeyboardState2.CTRL],
-      lB: [TransformTool2.sliceToolId]
+      XS: [KeyboardState3.CTRL],
+      lB: [TransformTool3.sliceToolId]
     }, {
-      U: TransformTool2.directSelectToolId,
+      U: TransformTool3.directSelectToolId,
       gE: true,
-      XS: [KeyboardState2.CTRL],
-      lB: [TransformTool2.pathComponentSelectToolId, TransformTool2.penToolId, TransformTool2.freeformPenToolId]
+      XS: [KeyboardState3.CTRL],
+      lB: [TransformTool3.pathComponentSelectToolId, TransformTool3.penToolId, TransformTool3.freeformPenToolId]
     }];
-    if (productVariant2 == 0) toolCatalog.push({
-      U: TransformTool2.pathComponentSelectToolId,
+    if (productVariant3 == 0) toolCatalog.push({
+      U: TransformTool3.pathComponentSelectToolId,
       gE: true,
-      XS: [KeyboardState2.CTRL],
-      lB: [TransformTool2.directSelectToolId, TransformTool2.rectangleToolId, TransformTool2.ellipseToolId, TransformTool2.lineToolId, TransformTool2.polygonToolId, TransformTool2.customShapeToolId]
+      XS: [KeyboardState3.CTRL],
+      lB: [TransformTool3.directSelectToolId, TransformTool3.rectangleToolId, TransformTool3.ellipseToolId, TransformTool3.lineToolId, TransformTool3.polygonToolId, TransformTool3.customShapeToolId]
     });
     toolCatalog.push({
-      U: TransformTool2.moveToolId,
+      U: TransformTool3.moveToolId,
       gE: true,
-      XS: [KeyboardState2.CTRL]
+      XS: [KeyboardState3.CTRL]
     });
     const map = {
       awz: toolCatalog,
@@ -3265,39 +4423,39 @@ var AppController = class _AppController extends nameWindowConfig {
       $a: [],
       keys: toolKeysById,
       FI: [{
-        U: new TransformTool2.FreeTransformTool(),
+        U: new TransformTool3.FreeTransformTool(),
         xg: toolRegistryValue
       }, {
-        U: new TransformTool2.TransformSelectionTool(),
+        U: new TransformTool3.TransformSelectionTool(),
         xg: transformSelectionTool
       }, {
-        U: new TransformTool2.ContentAwareScaleTool(),
+        U: new TransformTool3.ContentAwareScaleTool(),
         xg: toolImpl
       }, {
-        U: new TransformTool2.EyedropperTool(true),
+        U: new TransformTool3.EyedropperTool(true),
         xg: toolTarget
       }, {
-        U: new TransformTool2.$Q(),
+        U: new TransformTool3.$Q(),
         xg: ToolConstructor
       }, {
-        U: new TransformTool2.PerspectiveWarpTool(),
+        U: new TransformTool3.PerspectiveWarpTool(),
         xg: toolActionHandler
       }, {
-        U: new TransformTool2.BlurGalleryTool(),
+        U: new TransformTool3.BlurGalleryTool(),
         xg: targetHandler
       }],
       agx: [{
-        U: new TransformTool2.LayersPanel()
+        U: new TransformTool3.LayersPanel()
       }, {
-        U: new TransformTool2.History()
+        U: new TransformTool3.History()
       }, {
-        U: new TransformTool2.sr()
+        U: new TransformTool3.sr()
       }, {
-        U: new TransformTool2.Hn()
+        U: new TransformTool3.Hn()
       }, {
-        U: new TransformTool2.W1()
+        U: new TransformTool3.W1()
       }, {
-        U: new TransformTool2.FilterEditTool()
+        U: new TransformTool3.FilterEditTool()
       }],
       map: {},
       aa_: null,
@@ -3309,7 +4467,7 @@ var AppController = class _AppController extends nameWindowConfig {
       const spliceValueValue = entries[item];
       if (FontManager == "---") continue;
       for (itemIndex = 0; itemIndex < spliceValueValue.length; itemIndex++)
-        if (spliceValueValue[itemIndex].ph != null && spliceValueValue[itemIndex].ph != productVariant2) {
+        if (spliceValueValue[itemIndex].ph != null && spliceValueValue[itemIndex].ph != productVariant3) {
           spliceValueValue.splice(itemIndex, 1);
           itemIndex--;
         }
@@ -3327,7 +4485,7 @@ var AppController = class _AppController extends nameWindowConfig {
         map.map[toolGroup[itemIndex].U.id] = toolGroup[itemIndex];
         toolGroup[itemIndex].toolGroupIndex = item;
         toolGroup[itemIndex].a5A = itemIndex;
-        const toolPreferenceIndex = localizationTable2.get(toolGroup[itemIndex].U.name);
+        const toolPreferenceIndex = localizationTable3.get(toolGroup[itemIndex].U.name);
         toolsHtml += "<li>" + toolGroup[itemIndex].U.id + ": " + toolPreferenceIndex + "</li>";
         toolsHtmlLog += "	" + JSON.stringify(toolGroup[itemIndex].U.name) + ", " + (selectedToolStateIndex ? '"' + selectedToolStateIndex.VM + '"' : "null") + ", " + toolGroup[itemIndex].U.id + ", // " + toolPreferenceIndex + "\n";
       }
@@ -3360,6 +4518,8 @@ var AppController = class _AppController extends nameWindowConfig {
     this.oG = false;
     this.isEditorChromeShown = false;
     this.defaultServerConfig = null;
+    this.defaultToolPresets = [];
+    this.desktopBridgeUnsubscribers = [];
     this.nextLocalDocumentId = 0;
     this.isFreshUserSession = false;
     this.lastTimestampMs = 0;
@@ -3378,10 +4538,10 @@ var AppController = class _AppController extends nameWindowConfig {
       } else if (request.data.startsWith("--ur ")) {
         let commandArguments = request.data.split(" ").pop();
         commandArguments = commandArguments.length == 0 ? [] : commandArguments.split(",");
-        event = new AppEvent2(AppMessages2.E.b, true);
+        event = new AppEvent3(AppMessages3.E.b, true);
         event.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.o7,
+          S: AppMessages3.m.Am,
+          GJ: toolIdentifiers3.o7,
           nR: commandArguments
         };
         this.dispatchEvent(event);
@@ -3389,14 +4549,6 @@ var AppController = class _AppController extends nameWindowConfig {
         if (this.dialogWindowManager.getTopmostOverlayPanel()) this.dialogWindowManager.getTopmostOverlayPanel().close();
         this.fileImportManager.fetchOfflineStubResource(request.data.split(" ").pop());
       } else if (request.data.startsWith("--et ")) {
-      } else {
-        event = new AppEvent2(AppMessages2.E.b, true);
-        event.data = {
-          S: AppMessages2.m.ut,
-          t4: request.data
-        };
-        this.dispatchEvent(event);
-        this.dispatchStatusNotification();
       }
     }.bind(this);
     window.onbeforeunload = function(unusedParam) {
@@ -3441,9 +4593,9 @@ var AppController = class _AppController extends nameWindowConfig {
               }, fset[entryKey], alpha);
               const splitValue = entryKey.split(".").pop();
               let onsuccessValue = "";
-              for (const onsuccess2 in toolIdentifiers2.Bl)
-                if (toolIdentifiers2.Bl[onsuccess2][0] == splitValue) onsuccessValue = onsuccess2;
-              if (toolIdentifiers2.O_[onsuccessValue] && !entryKey.startsWith("_all_")) delete fset[entryKey];
+              for (const onsuccess2 in toolIdentifiers3.Bl)
+                if (toolIdentifiers3.Bl[onsuccess2][0] == splitValue) onsuccessValue = onsuccess2;
+              if (toolIdentifiers3.O_[onsuccessValue] && !entryKey.startsWith("_all_")) delete fset[entryKey];
             }
           }
         };
@@ -3523,7 +4675,7 @@ var AppController = class _AppController extends nameWindowConfig {
       x$: [],
       X3: null,
       jO: 0,
-      RN: 1 - productVariant2,
+      RN: 1 - productVariant3,
       gd: sourceData.gd.createDefaultConfig(),
       abf: sourceData.gd.createDefaultConfig(),
       wo: {
@@ -3534,9 +4686,9 @@ var AppController = class _AppController extends nameWindowConfig {
       avw: [].concat(null, sourceData.TV),
       an7: [].concat(null, sourceData.TV),
       jC: new FontManager(function(resourcePath) {
-        const data = new AppEvent2(AppMessages2.E.b, true);
+        const data = new AppEvent3(AppMessages3.E.b, true);
         data.data = {
-          S: AppMessages2.m.kf,
+          S: AppMessages3.m.kf,
           GJ: {
             url: localSettings.resolveResourceUrl("rsrc/fonts/" + resourcePath)
           }
@@ -3607,24 +4759,30 @@ var AppController = class _AppController extends nameWindowConfig {
       BT: new Point()
     };
     this.appSettings.textEditorStyleSpec = textLayoutEngine.createDefaultTextStyle();
+    registerKeybindingCatalog(toolContext.data, this.X);
     this.topMenuBar = new toolContext();
     this.toolOptionsBar = new notificationCenter();
     this.toolControllerFieldState = new toolconfPanel();
     this.toolStripWidget = new onRangeAppend(this.X, true);
     this.rightSidebarDock = new pluginEntry();
     this.documentTabsPanel = new messageQueue(this);
+    keybindingManager2.subscribe(() => {
+      this.topMenuBar.updateLabels();
+      this.toolStripWidget.updateLabels();
+      this.dialogWindowManager.updateLabels();
+    });
     this.IU = dom2.createElement("div");
     this.isAdContainerMounted = false;
     this.boundLocaleReadyCallback = this.refreshChromeAfterLocaleTableReady.bind(this);
     dom2.addCssClass(this.documentTabsPanel.rootDomElement, "mainblock");
     this.topChromeHeaderBar.parent = this.topMenuBar.parent = this.toolOptionsBar.parent = this.toolStripWidget.parent = this.rightSidebarDock.parent = this.documentTabsPanel.parent = this;
-    this.documentTabsPanel.bindEventListener(AppMessages2.E.i, this.switchActiveDocumentTab, this);
-    this.documentTabsPanel.bindEventListener(AppMessages2.E.bG, this.closeDocumentTab, this);
+    this.documentTabsPanel.bindEventListener(AppMessages3.E.i, this.switchActiveDocumentTab, this);
+    this.documentTabsPanel.bindEventListener(AppMessages3.E.bG, this.closeDocumentTab, this);
     this.documentTabsPanel.bindEventListener("shuffleItems", this.remapOpenDocumentsFromTabShuffle, this);
-    this.documentTabsPanel.bindEventListener(AppMessages2.E.aEX, this.requestDuplicateToDocument, this);
+    this.documentTabsPanel.bindEventListener(AppMessages3.E.aEX, this.requestDuplicateToDocument, this);
     this.bindEventListener("mouse", this.dispatchDocumentPointerGesture, this);
-    this.bindEventListener(AppMessages2.E.B, this.dispatchPresetOrToolAction, this);
-    this.bindEventListener(AppMessages2.E.FB, this.insertHistoryStepEntry, this);
+    this.bindEventListener(AppMessages3.E.B, this.dispatchPresetOrToolAction, this);
+    this.bindEventListener(AppMessages3.E.FB, this.insertHistoryStepEntry, this);
     document.body.addEventListener("keydown", this.handleDocumentBodyKeyDown.bind(this), false);
     window.addEventListener("keyup", this.handleGlobalKeyUp.bind(this), false);
     window.addEventListener("paste", this.handleSystemPaste.bind(this), false);
@@ -3637,10 +4795,10 @@ var AppController = class _AppController extends nameWindowConfig {
     window.addEventListener("beforeinstallprompt", function(event) {
       if (window.innerWidth > 400) event.preventDefault();
       this.appSettings.pq = event;
-      const request = new AppEvent2(AppMessages2.E.b, true);
+      const request = new AppEvent3(AppMessages3.E.b, true);
       request.data = {
-        S: AppMessages2.m.Am,
-        GJ: toolIdentifiers2.z7
+        S: AppMessages3.m.Am,
+        GJ: toolIdentifiers3.z7
       };
       this.dispatchEvent(request);
     }.bind(this));
@@ -3648,29 +4806,31 @@ var AppController = class _AppController extends nameWindowConfig {
     this.K_ = [];
     this.fileImportManager = new FileIoController(exportFormatEncoder.Ol);
     this.fileImportManager.parent = this;
+    this.setupDesktopBridgeListeners();
     const workspaceContainer = this.appShellContainer;
     const appendChild = this.widgetContainerEl = dom2.createElement("div");
     appendChild.appendChild(this.topMenuBar.rootDomElement);
     appendChild.appendChild(this.toolOptionsBar.rootDomElement);
     this.topChromeHeaderBar.setContentElement(appendChild);
-    const workspaceRow = this.mainWorkspaceRowEl = dom2.createElement("div", "flexrow");
+    const workspaceRow = this.mainWorkspaceRowEl = dom2.createElement("div", "flexrow app-workspace-row");
     workspaceContainer.appendChild(workspaceRow);
     workspaceRow.appendChild(this.toolStripWidget.rootDomElement);
-    const mainContentPanel = this.mainContentContainer = dom2.createElement("div");
+    const mainContentPanel = this.mainContentContainer = dom2.createElement("div", "app-main-content");
     workspaceRow.appendChild(mainContentPanel);
     mainContentPanel.appendChild(this.documentTabsPanel.rootDomElement);
     mainContentPanel.appendChild(this.rightSidebarDock.getCenterFooterPanelBlock().rootDomElement);
     workspaceRow.appendChild(this.rightSidebarDock.rootDomElement);
     this.fileImportManager.routeFileUrlForImport({
-      url: localSettings.resolveAppUrl("rsrc/basic/basic.zip")
+      url: localSettings.resolveAppUrl("rsrc/basic/basic.zip"),
+      a0e: true
     });
-    this.activateTool(productVariant2 == 0 ? TransformTool2.moveToolId : TransformTool2.moveToolId);
+    this.activateTool(productVariant3 == 0 ? TransformTool3.moveToolId : TransformTool3.moveToolId);
     setTimeout(this.bootstrapMainUiAfterAccountHydrate.bind(this), 1);
   }
   dispatchStatusNotification(message) {
-    const data = new AppEvent2(AppMessages2.E.b);
+    const data = new AppEvent3(AppMessages3.E.b);
     data.data = {
-      S: AppMessages2.m.Ju,
+      S: AppMessages3.m.Ju,
       GJ: message ? message : "done"
     };
     this.dispatchEvent(data);
@@ -3684,7 +4844,7 @@ var AppController = class _AppController extends nameWindowConfig {
       const currentItem = items[item];
       if (currentItem.lastAutosavedHistoryIndex != currentItem.docHistoryIndex && currentItem.depth == 8) {
         const timestamp = Date.now();
-        const payload = encodeOptions2.encodeDocumentToFormat(currentItem, ["psd", "ai"][productVariant2], 0, 0, [true, false, true, false, true]);
+        const payload = encodeOptions2.encodeDocumentToFormat(currentItem, ["psd", "ai"][productVariant3], 0, 0, [true, false, true, false, true]);
         currentItem.lastAutosavedHistoryIndex = currentItem.docHistoryIndex;
         sourceState.hS[currentItem.name] = payload;
         didSave = true;
@@ -3692,10 +4852,10 @@ var AppController = class _AppController extends nameWindowConfig {
       }
     }
     if (didSave) {
-      const request = new AppEvent2(AppMessages2.E.b);
+      const request = new AppEvent3(AppMessages3.E.b);
       request.data = {
-        S: AppMessages2.m.Am,
-        GJ: toolIdentifiers2.kN,
+        S: AppMessages3.m.Am,
+        GJ: toolIdentifiers3.kN,
         aDU: true
       };
       this.dispatchEvent(request);
@@ -3706,22 +4866,166 @@ var AppController = class _AppController extends nameWindowConfig {
     if (globals != null && globals.globals != null) this.applyUserGlobalPreferences(globals.globals);
     else {
       this.isFreshUserSession = true;
-      const entries = localizationTable2.getNormalizedNavigatorLanguages();
+      const entries = localizationTable3.getNormalizedNavigatorLanguages();
       if (entries && entries.length != 0) {
         const entry = entries[0];
-        localizationTable2.loadLanguageTableByCode(entry, this.boundLocaleReadyCallback);
+        localizationTable3.loadLanguageTableByCode(entry, this.boundLocaleReadyCallback);
       }
     }
     this.applyStartupLocationRoute();
     this.showMainEditorChrome();
     this.oG = true;
     this.dispatchStatusNotification();
+    const desktopBridge = window.osphotoDesktop;
+    if (desktopBridge && typeof desktopBridge.notifyReady === "function") {
+      try {
+        desktopBridge.notifyReady();
+      } catch (_err) {
+      }
+    }
+  }
+  setupDesktopBridgeListeners() {
+    const desktopBridge = window.osphotoDesktop;
+    if (!desktopBridge) return;
+    if (typeof desktopBridge.onOpenFileRequest === "function") {
+      const writeApprovedFile = typeof desktopBridge.writeApprovedFile === "function" ? desktopBridge.writeApprovedFile.bind(desktopBridge) : null;
+      const unsubOpen = desktopBridge.onOpenFileRequest((openedFile) => {
+        if (!openedFile || !openedFile.bytes || !openedFile.name) return;
+        const bytes = toDesktopUint8Array(openedFile.bytes);
+        const file = new File([bytes], openedFile.name);
+        const handle = writeApprovedFile && openedFile.handleId ? createDesktopFileHandle(openedFile.handleId, openedFile.name, writeApprovedFile) : null;
+        this.fileImportManager.enqueueDroppedFiles(
+          [file],
+          null,
+          null,
+          null,
+          handle ? [handle] : void 0
+        );
+      });
+      if (typeof unsubOpen === "function") {
+        this.desktopBridgeUnsubscribers.push(unsubOpen);
+      }
+    }
+    if (typeof desktopBridge.onDesktopCommand === "function") {
+      const unsubCmd = desktopBridge.onDesktopCommand((command) => {
+        this.handleDesktopCommand(command);
+      });
+      if (typeof unsubCmd === "function") {
+        this.desktopBridgeUnsubscribers.push(unsubCmd);
+      }
+    }
+  }
+  handleDesktopCommand(command) {
+    if (typeof command !== "string") return;
+    const activeDoc = this.Kf();
+    switch (command) {
+      case "file-new": {
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m._a, dm: "newproject" };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "file-open": {
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.Ay };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "file-save": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.Y0 };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "file-save-as": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.oL };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "file-close": {
+        if (activeDoc == null) return;
+        this.documentTabsPanel.requestCloseActivePanelItem();
+        return;
+      }
+      case "edit-undo": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.B, true);
+        evt.U = TransformTool3.historyPanelId;
+        evt.data = { S: "h_stepbck" };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "edit-redo": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.B, true);
+        evt.U = TransformTool3.historyPanelId;
+        evt.data = { S: "h_stepfwd" };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "edit-cut": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.ml };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "edit-copy": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.X9 };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "edit-paste": {
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.H_ };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "free-transform": {
+        if (activeDoc == null || activeDoc.selectedLayerIndices.length === 0) return;
+        const evt = new AppEvent3(AppMessages3.E.b, true);
+        evt.data = { S: AppMessages3.m.hF, U: TransformTool3.Rz };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "view-zoom-in": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.B, true);
+        evt.U = TransformTool3.zoomToolId;
+        evt.data = { S: "zoom", lz: true };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "view-zoom-out": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.B, true);
+        evt.U = TransformTool3.zoomToolId;
+        evt.data = { S: "zoom", lz: false };
+        this.dispatchEvent(evt);
+        return;
+      }
+      case "view-fit-on-screen": {
+        if (activeDoc == null) return;
+        const evt = new AppEvent3(AppMessages3.E.B, true);
+        evt.U = TransformTool3.zoomToolId;
+        evt.data = { S: "adapt", n: "fitscr" };
+        this.dispatchEvent(evt);
+        return;
+      }
+      default:
+        return;
+    }
   }
   showMainEditorChrome(_event) {
     this.isEditorChromeShown = true;
     if (!this.appSettings.activePopupElement) this.documentTabsPanel.activePopupElement = null;
     else if (this.K_.length == 0) this.documentTabsPanel.showEmptyPanelState();
-    this.switchActiveTool(toolIdentifiers2.uW);
+    this.switchActiveTool(toolIdentifiers3.uW);
     this.updateLabels();
     this.updateViewportLayout();
     this.rightSidebarDock.updateView(this.Kf(), this.K_, this.appSettings);
@@ -3783,7 +5087,7 @@ var AppController = class _AppController extends nameWindowConfig {
       if (slices.pg != null) slicesColorState.showPixelGrid = slices.pg == 1;
       if (slices.sl != null) slicesColorState.documentSlices = slices.sl == 1;
     }
-    if (userPrefs.lang != null) localizationTable2.loadLanguageTableByCode(userPrefs.lang, this.boundLocaleReadyCallback);
+    if (userPrefs.lang != null) localizationTable3.loadLanguageTableByCode(userPrefs.lang, this.boundLocaleReadyCallback);
     if (userPrefs.theme != null) blend.ff = userPrefs.theme;
     if (userPrefs.to) {
       const entries = userPrefs.to;
@@ -3829,8 +5133,6 @@ var AppController = class _AppController extends nameWindowConfig {
       let ids = pageUrl.substring(indexValueValueValue + 1, pageUrl.length);
       ids = JSON.parse(decodeURIComponent(ids));
       if (routeMode == "p") {
-        if (ids.script == "alert(73)") this.appSettings.o1 = false;
-        if (ids.script) TextLayout.ensureBidiWasmLoaded(this);
         if (ids.server) this.defaultServerConfig = ids.server;
         if (ids.resources)
           for (item = 0; item < ids.resources.length; item++) this.fileImportManager.routeFileUrlForImport({
@@ -3840,15 +5142,13 @@ var AppController = class _AppController extends nameWindowConfig {
           for (item = 0; item < ids.files.length; item++) this.fileImportManager.routeFileUrlForImport({
             url: ids.files[item],
             activeSmartObjectRef: {
-              uK: ids.server,
-              akB: ids.script
+              uK: ids.server
             }
           });
         let icons = ids.environment;
         if (icons == null) icons = {};
         if (icons.plugins != null) this.rightSidebarDock.registerPluginPanels(icons.plugins);
         if (icons.localsave != null) this.appSettings.h6 = icons.localsave;
-        if (icons.customIO != null) this.appSettings.ov = icons.customIO;
         if (icons.vmode != null) {
           const vmode = icons.vmode;
           if (vmode == 1) this.appSettings.compact = true;
@@ -3864,13 +5164,13 @@ var AppController = class _AppController extends nameWindowConfig {
           this.appSettings.visibleToolIds = entries;
           if (showToolsIndex == -1) this.activateTool(entries[0]);
         }
-        if (icons.phrases != null) localizationTable2.afc(icons.phrases);
+        if (icons.phrases != null) localizationTable3.afc(icons.phrases);
         if (icons.autosave != null) {
           this.appSettings.aaX = 0;
           window.setInterval(function() {
-            const requestPayload = new AppEvent2(AppMessages2.E.b);
+            const requestPayload = new AppEvent3(AppMessages3.E.b);
             requestPayload.data = {
-              S: AppMessages2.m.Y0
+              S: AppMessages3.m.Y0
             };
             this.dispatchEvent(requestPayload);
           }.bind(this), icons.autosave * 1e3);
@@ -3884,16 +5184,12 @@ var AppController = class _AppController extends nameWindowConfig {
             }
         }
         this.applyUserGlobalPreferences(icons);
-        if (ids.files == null && ids.script) {
-          scriptEvaluator.runScript(ids.script, this);
-          this.dispatchStatusNotification();
-        }
       } else if (routeMode == "state") {
         pageRouteHandler = this.fileImportManager;
         if (ids.action == "create") {
-          const createProjectRequest = new AppEvent2(AppMessages2.E.b);
+          const createProjectRequest = new AppEvent3(AppMessages3.E.b);
           createProjectRequest.data = {
-            S: AppMessages2.m._a,
+            S: AppMessages3.m._a,
             dm: "newproject",
             a8x: ids.folderId
           };
@@ -3932,12 +5228,12 @@ var AppController = class _AppController extends nameWindowConfig {
       let bias = 0;
       headingElement.textContent = "Free Online Photo Editor";
       const entries = getElementsTagName.getElementsByTagName("p");
-      let slice = "OSPhoto: " + dom2.escapeHtml(localizationTable2.get([0, 17, 1]));
+      let slice = "OSPhoto: " + dom2.escapeHtml(localizationTable3.get([0, 17, 1]));
       const item = ["PSD", "AI", "PDF", "SVG", "CDR"];
       for (itemIndex = 0; itemIndex < item.length; itemIndex++) slice = slice.replace(item[itemIndex], "<b>" + item[itemIndex] + "</b>");
       if (!bits) slice += " (<b>Adobe Photoshop</b>, <b>Adobe Illustrator</b>, <b>PDF</b>,  <b>SVG</b>, <b>CorelDRAW</b>).";
       entries[0].innerHTML = slice;
-      slice = localizationTable2.get([0, 17, 2]) + " " + localizationTable2.get([0, 17, 3]);
+      slice = localizationTable3.get([0, 17, 2]) + " " + localizationTable3.get([0, 17, 3]);
       for (itemIndex = 0; itemIndex < slice.length; itemIndex++) {
         const currentCharacter = slice[itemIndex];
         if (currentCharacter == "<") openingTagCount++;
@@ -3953,7 +5249,7 @@ var AppController = class _AppController extends nameWindowConfig {
           slice = record + slice.slice(indexValue + 1);
         }
         entries[1].innerHTML = slice;
-      } else entries[1].innerHTML = localizationTable2.get([0, 17, 2]);
+      } else entries[1].innerHTML = localizationTable3.get([0, 17, 2]);
     }
     this.topChromeHeaderBar.updateLabels();
     this.topMenuBar.updateLabels();
@@ -3984,7 +5280,7 @@ var AppController = class _AppController extends nameWindowConfig {
     const remainingHeight = s - count;
     if (dom2.isNodeInDocument(this.toolStripWidget.rootDomElement)) this.toolStripWidget.resizeLayout(B, remainingHeight);
     this.rightSidebarDock.resizeLayout(B, remainingHeight);
-    const deltaWidth = B - this.toolStripWidget.getOuterWidth() - this.rightSidebarDock.getOuterWidth();
+    const deltaWidth = Math.max(0, B - this.toolStripWidget.getOuterWidth() - this.rightSidebarDock.getOuterWidth());
     const abj = this.rightSidebarDock.getCenterFooterPanelBlock();
     dom2.setStyle(abj.rootDomElement, "border-bottom-width:0px");
     const borderBottomWidth = abj.getPanelTabCount() == 0 ? 0 : 350;
@@ -4033,8 +5329,8 @@ var AppController = class _AppController extends nameWindowConfig {
       }
     } else {
       if (panel2.pB) {
-        panelOptions = new AppEvent2(AppMessages2.E.B, true);
-        panelOptions.U = TransformTool2.historyPanelId;
+        panelOptions = new AppEvent3(AppMessages3.E.B, true);
+        panelOptions.U = TransformTool3.historyPanelId;
         panelOptions.data = {
           S: "h_stepbck"
         };
@@ -4042,24 +5338,24 @@ var AppController = class _AppController extends nameWindowConfig {
       }
     }
     panel2.pB = currentBufferViewConfig;
-    panelOptions = new AppEvent2(AppMessages2.E.b, true);
+    panelOptions = new AppEvent3(AppMessages3.E.b, true);
     panelOptions.data = {
-      S: AppMessages2.m.H_,
+      S: AppMessages3.m.H_,
       aJe: true
     };
     this.dispatchEvent(panelOptions);
   }
   alertEscapeOrConfirmCurrentAction() {
-    if (this.dialogWindowManager.getTopmostOverlayPanel() != null) alert(localizationTable2.get([15, 7, 8]));
+    if (this.dialogWindowManager.getTopmostOverlayPanel() != null) alert(localizationTable3.get([15, 7, 8]));
     else alert("Escape or Confirm the current action (in the top menu).");
   }
   dispatchPresetOrToolAction(data) {
     const toolState = this.Kf();
     if (toolState == null) {
-      alert(localizationTable2.get([15, 7, 7]));
+      alert(localizationTable3.get([15, 7, 7]));
       return;
     }
-    const isPointerTool = data.U == TransformTool2.handToolId || data.U == TransformTool2.zoomToolId;
+    const isPointerTool = data.U == TransformTool3.handToolId || data.U == TransformTool3.zoomToolId;
     if (this.dialogWindowManager.isModalDialog() && data.bypassModalLock != true && !isPointerTool) {
       this.alertEscapeOrConfirmCurrentAction();
       return;
@@ -4067,18 +5363,18 @@ var AppController = class _AppController extends nameWindowConfig {
     const map = this.X;
     const bits = this.appSettings.activeToolCode;
     let flag = data.U;
-    if (flag == TransformTool2.typeCreateOrEditToolId && bits == TransformTool2.typeVerticalCreateOrEditToolId) flag = TransformTool2.typeVerticalCreateOrEditToolId;
-    if (bits != flag && map.map[bits].U.isToolActive() && !isPointerTool && !((bits == TransformTool2.Iu || bits == TransformTool2.KC || bits == TransformTool2.GW) && flag == TransformTool2.qg)) {
+    if (flag == TransformTool3.typeCreateOrEditToolId && bits == TransformTool3.typeVerticalCreateOrEditToolId) flag = TransformTool3.typeVerticalCreateOrEditToolId;
+    if (bits != flag && map.map[bits].U.isToolActive() && !isPointerTool && !((bits == TransformTool3.Iu || bits == TransformTool3.KC || bits == TransformTool3.GW) && flag == TransformTool3.qg)) {
       console.log("disabling", bits);
       map.map[bits].U.disable(toolState, this, this.appSettings, this.sp);
     }
-    if (flag != TransformTool2.handToolId && flag != TransformTool2.zoomToolId) toolState.syncExpandedEditableLayer(true);
+    if (flag != TransformTool3.handToolId && flag != TransformTool3.zoomToolId) toolState.syncExpandedEditableLayer(true);
     const entries = this.X.map[flag].U;
-    entries[flag == TransformTool2.marqueeRectToolId || flag == TransformTool2.marqueeEllipToolId || flag == TransformTool2.objectSelectToolId || flag == TransformTool2.lassoToolId || flag == TransformTool2.polygonalLassoToolId || flag == TransformTool2.magneticLassoToolId || flag == TransformTool2.quickSelectToolId || flag == TransformTool2.magicWandToolId ? "applySelectionAction" : "handleToolAction"](data.data, this, toolState, this.sp, this.appSettings);
+    entries[flag == TransformTool3.marqueeRectToolId || flag == TransformTool3.marqueeEllipToolId || flag == TransformTool3.objectSelectToolId || flag == TransformTool3.lassoToolId || flag == TransformTool3.polygonalLassoToolId || flag == TransformTool3.magneticLassoToolId || flag == TransformTool3.quickSelectToolId || flag == TransformTool3.magicWandToolId ? "applySelectionAction" : "handleToolAction"](data.data, this, toolState, this.sp, this.appSettings);
   }
   insertHistoryStepEntry(data) {
     const ahaValue = this.appSettings;
-    if (data.data.n2 != true) actionDescriptorFactory2.dispatchActionDescriptorCommand({
+    if (data.data.n2 != true) actionDescriptorFactory3.dispatchActionDescriptorCommand({
       v3: data.data.v3,
       Kg: data.data.Kg
     }, this, ahaValue, this.Kf());
@@ -4097,7 +5393,7 @@ var AppController = class _AppController extends nameWindowConfig {
     if (data.data.Kg) options.Kg = data.data.Kg;
     aha[stepIndexTuple[0]].iA[stepIndexTuple[1]].iA.splice(stepIndexTuple[2] + 1, 0, options);
     stepIndexTuple[2]++;
-    this.switchActiveTool(toolIdentifiers2.B);
+    this.switchActiveTool(toolIdentifiers3.B);
   }
   handleAppCommandMessage(value) {
     let settings;
@@ -4133,7 +5429,7 @@ var AppController = class _AppController extends nameWindowConfig {
     }
     const actionType = value.data.S;
     settings = this.appSettings;
-    if (productVariant2 == 0 && actionType == AppMessages2.m.om) {
+    if (productVariant3 == 0 && actionType == AppMessages3.m.om) {
       item = this.Kf();
       if (item.Hq) {
         item.Hq = false;
@@ -4145,26 +5441,26 @@ var AppController = class _AppController extends nameWindowConfig {
       }
       item.invalidateRenderRegion();
     }
-    if (actionType == AppMessages2.m.NQ) actionDescriptorFactory2.executeActionDescriptorSteps(this.Kf(), this.appSettings.x$, value.data.brushDimensionSpec[0], value.data.brushDimensionSpec[1], this);
-    if (actionType == AppMessages2.m.aM$) {
+    if (actionType == AppMessages3.m.NQ) actionDescriptorFactory3.executeActionDescriptorSteps(this.Kf(), this.appSettings.x$, value.data.brushDimensionSpec[0], value.data.brushDimensionSpec[1], this);
+    if (actionType == AppMessages3.m.aM$) {
       this.duplicateToDocument(value.data.a4y);
     }
-    if (actionType == AppMessages2.m.aLF) {
+    if (actionType == AppMessages3.m.aLF) {
       this.updateLabels();
       this.updateViewportLayout();
     }
-    if (actionType == AppMessages2.m.He) this.updateViewportLayout();
-    if (actionType == AppMessages2.m.z7) {
+    if (actionType == AppMessages3.m.He) this.updateViewportLayout();
+    if (actionType == AppMessages3.m.z7) {
       if (this.appSettings.pq) {
         this.appSettings.pq.prompt();
         this.appSettings.pq = null;
       }
     }
-    if (actionType == AppMessages2.m.xq) this.documentTabsPanel.pushOrReplaceCursor(value.data.W2, value.data.push);
-    if (actionType == AppMessages2.m.aGj) this.documentTabsPanel.acc();
-    if (actionType == AppMessages2.m.acx) this.switchActiveDocumentTab(null, value.data.curveSegmentDirection);
-    if (actionType == AppMessages2.m.d_) this.documentTabsPanel.removePanelTab(this.K_.indexOf(value.data.CQ ? value.data.CQ : this.Kf()));
-    if (actionType == AppMessages2.m.MH) {
+    if (actionType == AppMessages3.m.xq) this.documentTabsPanel.pushOrReplaceCursor(value.data.W2, value.data.push);
+    if (actionType == AppMessages3.m.aGj) this.documentTabsPanel.acc();
+    if (actionType == AppMessages3.m.acx) this.switchActiveDocumentTab(null, value.data.curveSegmentDirection);
+    if (actionType == AppMessages3.m.d_) this.documentTabsPanel.removePanelTab(this.K_.indexOf(value.data.CQ ? value.data.CQ : this.Kf()));
+    if (actionType == AppMessages3.m.MH) {
       const keyboardApi = navigator.keyboard;
       if (value.data.L_ && keyboardApi && keyboardApi.lock) keyboardApi.lock(["Escape"]);
       if (value.data.L_ && document.fullscreenEnabled) {
@@ -4173,17 +5469,17 @@ var AppController = class _AppController extends nameWindowConfig {
       } else if (value.data.L_ && document.body.webkitRequestFullScreen) document.body.webkitRequestFullScreen();
       if (value.data.n != null) this.setWorkspacePanelLayout(value.data.n);
     }
-    if (actionType == AppMessages2.m.a03) {
+    if (actionType == AppMessages3.m.a03) {
       if (value.data.n7) this.sp.LL(value.data.agw);
       else this.sp.RT(value.data.agw);
       this.handleOverlayKeyInput(value.data.n7 ? "down" : "up");
     }
-    if (actionType == AppMessages2.m.axR) {
+    if (actionType == AppMessages3.m.axR) {
       noteData = value.data.n;
       this.rightSidebarDock.registerPluginPanels([noteData]);
       this.updateLabels();
     }
-    if (actionType == AppMessages2.m.Rx) {
+    if (actionType == AppMessages3.m.Rx) {
       item = this.Kf();
       activeLayer = item.layers[item.selectedLayerIndices[0]];
       documentBounds = new Rect(0, 0, item.docWidth, item.docHeight);
@@ -4191,7 +5487,7 @@ var AppController = class _AppController extends nameWindowConfig {
       pixelBuffer = util.allocatePixelBuffer(selectionRegion.getArea() * 4);
       util.copyRgbaPixelsInRect(item.getCompositeBuffer(), documentBounds, pixelBuffer, selectionRegion);
       const resourceUuid = EditorDocument2.generateRandomHexPrefix() + "-d71c-11e5-b1ae-a548a96e5f9f";
-      entry = new AppEvent2(AppMessages2.E.b, true);
+      entry = new AppEvent3(AppMessages3.E.b, true);
       if (value.data.GJ == 0) {
         const presetEntry = {
           name: "Default/" + item.name.split(".")[0],
@@ -4199,9 +5495,9 @@ var AppController = class _AppController extends nameWindowConfig {
           IN: [pixelBuffer, selectionRegion]
         };
         entry.data = {
-          S: AppMessages2.m.Am,
+          S: AppMessages3.m.Am,
           activeSmartObjectRef: "add",
-          GJ: toolIdentifiers2.Tv,
+          GJ: toolIdentifiers3.Tv,
           VV: [presetEntry]
         };
         this.dispatchEvent(entry);
@@ -4228,9 +5524,9 @@ var AppController = class _AppController extends nameWindowConfig {
         brushSettings.Dmtr.v.val = Math.max(contentBounds.width, contentBounds.height);
         brushSettings.Spcn.v.val = 10;
         entry.data = {
-          S: AppMessages2.m.Am,
+          S: AppMessages3.m.Am,
           activeSmartObjectRef: "add",
-          GJ: toolIdentifiers2.jt,
+          GJ: toolIdentifiers3.jt,
           VV: {
             list: [{
               t: "Objc",
@@ -4242,8 +5538,8 @@ var AppController = class _AppController extends nameWindowConfig {
         };
         this.dispatchEvent(entry);
         entry.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.ME,
+          S: AppMessages3.m.Am,
+          GJ: toolIdentifiers3.ME,
           selectedPresetItem: brushObject
         };
         this.dispatchEvent(entry);
@@ -4263,29 +5559,28 @@ var AppController = class _AppController extends nameWindowConfig {
         presetCanvas.x = presetCanvas.y = 0;
         presetDescriptor.zA = presetCanvas.clone();
         entry.data = {
-          S: AppMessages2.m.Am,
+          S: AppMessages3.m.Am,
           activeSmartObjectRef: "add",
-          GJ: toolIdentifiers2.q9,
+          GJ: toolIdentifiers3.q9,
           VV: [presetDescriptor]
         };
         this.dispatchEvent(entry);
       }
     }
-    if (actionType == AppMessages2.m.kf) this.fileImportManager.routeFileUrlForImport(value.data.GJ);
-    if (actionType == AppMessages2.m.Ay) {
+    if (actionType == AppMessages3.m.kf) this.fileImportManager.routeFileUrlForImport(value.data.GJ);
+    if (actionType == AppMessages3.m.Ay) {
       const openFlag = value.data.anU;
       const saveFlag = value.data.p1;
-      if (openFlag != true && saveFlag != true && this.dispatchCustomIoEntry("open")) return;
       let toolIndex = this.documentTabsPanel.getActiveDocumentTabIndex();
       if (saveFlag) toolIndex = -1 - toolIndex;
       this.fileImportManager.openFileInputDialog(openFlag || saveFlag ? toolIndex : null, value.data.axa, value.data.undoSnapshotJson);
     }
-    if (actionType == AppMessages2.m.gb) {
-      formatEntry = toolIdentifiers2.Bl[value.data.aES];
+    if (actionType == AppMessages3.m.gb) {
+      formatEntry = toolIdentifiers3.Bl[value.data.aES];
       pixelBuffer = this.encodeDocumentPresetForExport(value.data.aES, value.data.cQ);
       FileIoController.downloadBuffer(pixelBuffer, formatEntry[1] + "." + formatEntry[0]);
     }
-    if (actionType == AppMessages2.m.es) {
+    if (actionType == AppMessages3.m.es) {
       storageState = this.appSettings.as;
       const loadOnceFlag = value.data.a2_;
       if (storageState.V5 && !storageState.alz && !loadOnceFlag) {
@@ -4294,15 +5589,15 @@ var AppController = class _AppController extends nameWindowConfig {
       }
       if ((storageState.a8t || loadOnceFlag) && storageState.V5) {
         storageState.CV[value.data.UD] = value.data.encodedOutputBytes;
-        entry = new AppEvent2(AppMessages2.E.b);
+        entry = new AppEvent3(AppMessages3.E.b);
         entry.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.kN
+          S: AppMessages3.m.Am,
+          GJ: toolIdentifiers3.kN
         };
         this.dispatchEvent(entry);
       }
     }
-    if (actionType == AppMessages2.m.avq) {
+    if (actionType == AppMessages3.m.avq) {
       item = this.Kf();
       let printHtml = "<!DOCTYPE HTML>";
       if (item == null) return;
@@ -4313,7 +5608,7 @@ var AppController = class _AppController extends nameWindowConfig {
       printHtml += "</html>";
       printWindow.document.write(printHtml);
     }
-    if (actionType == AppMessages2.m.Y0) {
+    if (actionType == AppMessages3.m.Y0) {
       item = this.Kf();
       let saveActionHandled = false;
       if (item == null) return;
@@ -4322,29 +5617,21 @@ var AppController = class _AppController extends nameWindowConfig {
       }
       const activeTool = this.getActiveToolInstance();
       if (activeTool.isToolActive()) activeTool.disable(item, this, this.appSettings, this.sp);
-      if (value.data.aJ0) {
-        if (!this.allowSketchOrXdPsdSaveForFreeUser(item, value.data.aJ0)) return;
-        pixelBuffer = exportFormatEncoder.encodeDocumentForOuterEnvironment(item, value.data.aJ0, this.appSettings);
-        this.dispatchStatusNotification(pixelBuffer);
-        saveActionHandled = true;
-      } else if (item.parsedDocFieldState) {
+      if (item.parsedDocFieldState) {
         if (this.K_.indexOf(item.parsedDocFieldState.BV) != -1) {
           pixelBuffer = new Uint8Array(encodeOptions2.getCodec("PSD").encode(item, null, null, [true, false]));
-          entry = new AppEvent2(AppMessages2.E.B, true);
+          entry = new AppEvent3(AppMessages3.E.B, true);
           entry.data = {
-            S: Layer2.m8,
+            S: Layer3.m8,
             currentDocument: item.parsedDocFieldState.BV,
             data: pixelBuffer,
             id: item.parsedDocFieldState.a8G,
             linkedResourcePath: item.name
           };
-          entry.U = TransformTool2.layersPanelId;
+          entry.U = TransformTool3.layersPanelId;
           this.dispatchEvent(entry);
           alert("Smart Object updated");
         }
-        saveActionHandled = true;
-      } else if (this.appSettings.ov.save) {
-        this.dispatchCustomIoEntry("save");
         saveActionHandled = true;
       } else if (item.oq) {
         if (item.oq[0] != 0 && !navigator.onLine) {
@@ -4361,34 +5648,33 @@ var AppController = class _AppController extends nameWindowConfig {
         if (!this.allowSketchOrXdPsdSaveForFreeUser(item, item.activeSmartObjectRef.uK.formats)) return;
         this.fileImportManager.scheduleSaveCallback(item, this.appSettings, exportFormatEncoder.postMultiFormatExportVersions);
         saveActionHandled = true;
-      } else if (item.nativeFileHandle && (productVariant2 == 0 && encodeOptions2.To.indexOf(item.sourceFileFormat) != -1 || productVariant2 == 1 && encodeOptions2.adn.indexOf(item.sourceFileFormat) != -1)) {
+      } else if (item.nativeFileHandle && (productVariant3 == 0 && encodeOptions2.To.indexOf(item.sourceFileFormat) != -1 || productVariant3 == 1 && encodeOptions2.adn.indexOf(item.sourceFileFormat) != -1)) {
         this.beginSaveToFileHandle();
         return;
       }
       if (saveActionHandled) {
         item.markDocumentSaved();
       } else {
-        entry = new AppEvent2(AppMessages2.E.b, true);
+        entry = new AppEvent3(AppMessages3.E.b, true);
         entry.data = {
-          S: AppMessages2.m.oL
+          S: AppMessages3.m.oL
         };
         this.dispatchEvent(entry);
       }
     }
-    if (actionType == AppMessages2.m.oL) {
+    if (actionType == AppMessages3.m.oL) {
       if (!this.appSettings.h6) {
         alert("function is disabled");
         return;
       }
-      if (this.dispatchCustomIoEntry("saveAsPSD")) return;
       item = this.Kf();
       if (item == null) return;
       if (!this.allowSketchOrXdPsdSaveForFreeUser(item)) return;
-      entry = new AppEvent2(AppMessages2.E.B, true);
+      entry = new AppEvent3(AppMessages3.E.B, true);
       entry.data = {
-        S: Layer2.eS
+        S: Layer3.eS
       };
-      entry.U = TransformTool2.layersPanelId;
+      entry.U = TransformTool3.layersPanelId;
       this.dispatchEvent(entry);
       const layerCount = item.layers.length;
       const kind = "Your document has " + item.layers.length + " layers.";
@@ -4405,7 +5691,31 @@ var AppController = class _AppController extends nameWindowConfig {
       if (mode.length > 11 && !confirm("One layer is nested " + (mode.length - 1) + " times. Adobe Photoshop crashes, when a layer in a PSD is nested more than 10 times. Do you want to proceed?\n\nLongest nesting: " + mode.join(" 🠚 ") + ".")) return;
       let localValue = item.name.split(".");
       localValue.pop();
-      localValue = localValue.join(".") + [".psd", ".ai"][productVariant2];
+      localValue = localValue.join(".") + [".psd", ".ai"][productVariant3];
+      const desktopBridge = window.osphotoDesktop;
+      if (!value.data.a2E && desktopBridge && typeof desktopBridge.saveFileDialog === "function" && typeof desktopBridge.writeApprovedFile === "function") {
+        const writeApprovedFile = desktopBridge.writeApprovedFile.bind(desktopBridge);
+        const targetFormat = ["PSD", "AI"][productVariant3];
+        const targetExt = ["psd", "ai"][productVariant3];
+        desktopBridge.saveFileDialog({
+          suggestedName: localValue,
+          format: targetFormat
+        }).then((res) => {
+          if (!res || res.canceled || !res.handleId) return;
+          const resolvedName = res.name || localValue;
+          item.nativeFileHandle = createDesktopFileHandle(
+            res.handleId,
+            resolvedName,
+            writeApprovedFile
+          );
+          item.name = resolvedName;
+          item.panelsRefreshNeeded = true;
+          item.sourceFileFormat = targetExt;
+          this.beginSaveToFileHandle();
+        }).catch(() => {
+        });
+        return;
+      }
       let showSaveFilePicker = window.showSaveFilePicker;
       if (window.parent != window) showSaveFilePicker = null;
       if (dom2.getShowOpenFilePickerIfSupported() == null) showSaveFilePicker = null;
@@ -4418,23 +5728,24 @@ var AppController = class _AppController extends nameWindowConfig {
         const rate = {
           suggestedName: localValue,
           types: [{
-            description: ["PSD", "AI"][productVariant2] + " Files",
-            accept: acceptTypes.APP
+            description: ["PSD", "AI"][productVariant3] + " Files",
+            accept: acceptTypes[productVariant3]
           }]
         };
         showSaveFilePicker(rate).then(function(entity) {
           item.nativeFileHandle = entity;
           item.name = entity.name;
           item.panelsRefreshNeeded = true;
-          item.sourceFileFormat = "psd";
+          item.sourceFileFormat = ["psd", "ai"][productVariant3];
           this.beginSaveToFileHandle();
-        }.bind(this));
+        }.bind(this)).catch(function() {
+        });
         return;
       }
       if (item.dirtyRenderBounds) {
         item.renderDirtyLayers();
       }
-      formatIdentifier = ["PSD", "AI"][productVariant2];
+      formatIdentifier = ["PSD", "AI"][productVariant3];
       const imageCodec = encodeOptions2.getCodec(formatIdentifier);
       if (value.data.a2E) {
         pixelBuffer = item.sourceFileFormat == "psd" ? imageCodec.encode(item) : exportFormatEncoder.encodeDocumentFromFormatSpecifier(item, item.sourceFileFormat, this.appSettings);
@@ -4445,8 +5756,8 @@ var AppController = class _AppController extends nameWindowConfig {
         item.markDocumentSaved(true);
       }
     }
-    if (actionType == AppMessages2.m.d3) window.open(value.data.link, "_blank");
-    if (actionType == AppMessages2.m.eN) {
+    if (actionType == AppMessages3.m.d3) window.open(value.data.link, "_blank");
+    if (actionType == AppMessages3.m.eN) {
       if (this.dialogWindowManager.isModalDialog()) {
         this.alertEscapeOrConfirmCurrentAction();
         return;
@@ -4469,43 +5780,43 @@ var AppController = class _AppController extends nameWindowConfig {
         }
       }, noteData.raw.buffer, this.fileImportManager);
     }
-    if (actionType == AppMessages2.m.aLE) {
+    if (actionType == AppMessages3.m.aLE) {
       item = this.Kf();
       activeLayer = item.layers[item.selectedLayerIndices[0]];
       noteData = item.buildLayerCopyPayload(activeLayer.layerExtraData.SoLd.Idnt.v);
       FileIoController.downloadBuffer(noteData.raw.buffer, noteData.linkedResourcePath);
     }
-    if (actionType == AppMessages2.m.a5k) {
+    if (actionType == AppMessages3.m.a5k) {
       console.log(value.data);
       FileIoController.Ol({
         name: value.data.oq[1].split("/").pop(),
         oq: value.data.oq
       }, value.data.sV, this.fileImportManager);
     }
-    if (actionType == AppMessages2.m.azl) {
+    if (actionType == AppMessages3.m.azl) {
       item = this.Kf();
       item.oq = value.data.oq;
       item.name = item.oq[1].split("/").pop();
-      entry = new AppEvent2(AppMessages2.E.b);
+      entry = new AppEvent3(AppMessages3.E.b);
       entry.data = {
-        S: AppMessages2.m.Y0
+        S: AppMessages3.m.Y0
       };
       this.dispatchEvent(entry);
     }
-    if (actionType == AppMessages2.m.ml) {
+    if (actionType == AppMessages3.m.ml) {
       this.handleCutCommand();
     }
-    if (actionType == AppMessages2.m.X9) {
+    if (actionType == AppMessages3.m.X9) {
       this.handleCopyCommand(value.data.Nl, value.data.LB, value.data.Eu);
     }
-    if (actionType == AppMessages2.m.H_) {
+    if (actionType == AppMessages3.m.H_) {
       this.handlePasteCommand(value.data.aJe, value.data.a3C, value.data.Eu);
     }
-    if (actionType == AppMessages2.m.a7s) {
+    if (actionType == AppMessages3.m.a7s) {
       const localResult = value.data.n;
-      if (this.appSettings.activeToolCode == TransformTool2.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
-        entry = new AppEvent2(AppMessages2.E.B, true);
-        entry.U = TransformTool2.typeCreateOrEditToolId;
+      if (this.appSettings.activeToolCode == TransformTool3.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
+        entry = new AppEvent3(AppMessages3.E.B, true);
+        entry.U = TransformTool3.typeCreateOrEditToolId;
         entry.data = {
           S: "insertText",
           n: localResult
@@ -4516,8 +5827,8 @@ var AppController = class _AppController extends nameWindowConfig {
       if (localResult.startsWith("vcb;")) {
         const pathData = JSON.parse(localResult.slice(4));
         pathData[0] = binaryResourceCodec.deserializePathRecordsFromJson(pathData[0]);
-        entry = new AppEvent2(AppMessages2.E.B, true);
-        entry.U = TransformTool2.pathComponentSelectToolId;
+        entry = new AppEvent3(AppMessages3.E.B, true);
+        entry.U = TransformTool3.pathComponentSelectToolId;
         entry.data = {
           S: "append",
           FS: "Paste Paths",
@@ -4547,14 +5858,14 @@ var AppController = class _AppController extends nameWindowConfig {
         const localContext = this.Kf();
         if (sourceDocument == null || localContext == null) return;
         const valueItem = clipboardSnapshot.snapshotDocument.L3(null, sourceDocument != localContext);
-        entry = new AppEvent2(AppMessages2.E.B, true);
+        entry = new AppEvent3(AppMessages3.E.B, true);
         entry.data = {
-          S: Layer2.hM,
+          S: Layer3.hM,
           Z: valueItem,
           BV: sourceDocument,
           Dl: localContext
         };
-        entry.U = TransformTool2.layersPanelId;
+        entry.U = TransformTool3.layersPanelId;
         this.dispatchEvent(entry);
       } else if (localResult.startsWith("<!--") || localResult.startsWith("<svg")) {
         const buffer = binaryReader.i1(localResult);
@@ -4564,10 +5875,10 @@ var AppController = class _AppController extends nameWindowConfig {
         if (this.K_.length != 0) {
           let valueEntry = documentBounds.layers;
           if (valueEntry.length == 3 && valueEntry[0].getName() == "</Layer group>" && valueEntry[2].isLayerGroup()) valueEntry = [valueEntry[1]];
-          entry = new AppEvent2(AppMessages2.E.B, true);
-          entry.U = TransformTool2.layersPanelId;
+          entry = new AppEvent3(AppMessages3.E.B, true);
+          entry.U = TransformTool3.layersPanelId;
           entry.data = {
-            S: Layer2.hM,
+            S: Layer3.hM,
             Z: valueEntry,
             BV: documentBounds,
             Dl: this.Kf()
@@ -4576,20 +5887,17 @@ var AppController = class _AppController extends nameWindowConfig {
         } else this.addOpenedDocumentToWorkspace(documentBounds);
       }
     }
-    if (actionType == AppMessages2.m.ut) {
-      scriptEvaluator.runScript(value.data.t4, this);
-    }
-    if (actionType == AppMessages2.m.Ju) {
+    if (actionType == AppMessages3.m.Ju) {
       if (window.parent != window) window.parent.postMessage(value.data.GJ, "*");
       this.rightSidebarDock.postPluginMessage(value.data.GJ);
     }
-    if (actionType == AppMessages2.m.Q3) {
+    if (actionType == AppMessages3.m.Q3) {
       const parsedValue = parseFloat(value.data.dm);
       if (this.appSettings.effectRowElements.indexOf(parsedValue) == -1) {
-        entry = new AppEvent2(AppMessages2.E.b, true);
+        entry = new AppEvent3(AppMessages3.E.b, true);
         entry.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.fR,
+          S: AppMessages3.m.Am,
+          GJ: toolIdentifiers3.fR,
           n: parsedValue,
           activeSmartObjectRef: "add"
         };
@@ -4597,28 +5905,23 @@ var AppController = class _AppController extends nameWindowConfig {
       }
       this.rightSidebarDock.showPluginMemberInDock(value.data.dm);
     }
-    if (actionType == AppMessages2.m.yr) {
+    if (actionType == AppMessages3.m.yr) {
       this.overlayNotificationManager.openCommandSearchPanel(this.Kf(), this.appSettings);
     }
-    if (actionType == AppMessages2.m._a) {
-      const actionNamePairs = "camera takePic newproject new eassets exportLayers".split(" ");
-      for (index = 0; index < actionNamePairs.length; index += 2)
-        if (value.data.dm == actionNamePairs[index] && this.dispatchCustomIoEntry(actionNamePairs[index + 1])) return;
+    if (actionType == AppMessages3.m._a) {
       if (!this.appSettings.h6 && value.data.window == "saveforweb") {
         alert("function is disabled");
         return;
       }
       this.dialogWindowManager.showPanelWindow(value.data.dm, this.Kf(), value.data, this, this.sp);
     }
-    if (actionType == AppMessages2.m.K9) {
-      const exportFormat = this.appSettings.ov.exportAs;
-      if (exportFormat) this.dispatchStatusNotification(value.data.data);
-      else FileIoController.downloadBuffer(value.data.data, value.data.name);
+    if (actionType == AppMessages3.m.K9) {
+      FileIoController.downloadBuffer(value.data.data, value.data.name);
     }
-    if (actionType == AppMessages2.m.cY) {
+    if (actionType == AppMessages3.m.cY) {
       if (!this.dialogWindowManager.isModalDialog() || value.bypassModalLock) this.addOpenedDocumentToWorkspace(value.data.currentDocument);
     }
-    if (actionType == AppMessages2.m.ZU) {
+    if (actionType == AppMessages3.m.ZU) {
       if (isQuickMaskAction && encodeOptions2.detectFileFormat(value.data.currentDocument) == "mp4") {
         item = this.Kf();
         loadBlobMedia(new Blob([value.data.currentDocument])).then(function(aC) {
@@ -4631,7 +5934,7 @@ var AppController = class _AppController extends nameWindowConfig {
         });
         return;
       }
-      if (productVariant2 != 0) {
+      if (productVariant3 != 0) {
         formatIdentifier = encodeOptions2.detectFileFormat(value.data.currentDocument);
         if ("jpg png tiff bmp psd tga".split(" ").indexOf(formatIdentifier) == -1) {
           alert("Only raster images can be inserted into vector documents.");
@@ -4639,30 +5942,30 @@ var AppController = class _AppController extends nameWindowConfig {
         }
       }
       this.documentTabsPanel.selectActivePanelTab(value.data.target);
-      entry = new AppEvent2(AppMessages2.E.B, true);
+      entry = new AppEvent3(AppMessages3.E.B, true);
       entry.data = {
-        S: Layer2.x7,
+        S: Layer3.x7,
         currentDocument: value.data.currentDocument,
         brushPresetCategories: value.data.brushPresetCategories,
         U$: value.data.U$
       };
-      entry.U = TransformTool2.layersPanelId;
+      entry.U = TransformTool3.layersPanelId;
       this.dispatchEvent(entry);
-      this.activateTool(TransformTool2.Rz);
+      this.activateTool(TransformTool3.Rz);
     }
-    if (actionType == AppMessages2.m.aOG) {
+    if (actionType == AppMessages3.m.aOG) {
       webglState2.CP = !webglState2.CP;
       if (this.K_.length > 0) this.Kf().invalidateRenderRegion();
     }
-    if (actionType == AppMessages2.m.a7A) {
+    if (actionType == AppMessages3.m.a7A) {
       const globals = localSettings.loadLocalState();
       if (globals != null && globals.globals != null) this.applyUserGlobalPreferences(globals.globals);
       this.showMainEditorChrome();
     }
-    if (actionType == AppMessages2.m.qD) {
+    if (actionType == AppMessages3.m.qD) {
       this.fileImportManager.enqueueDroppedFiles(value.data.data, null, value.data.accountTierState, value.data.IG, value.data.aM5);
     }
-    if (actionType == AppMessages2.m.hF) {
+    if (actionType == AppMessages3.m.hF) {
       const previousTool = this.getActiveToolInstance();
       if (!this.dialogWindowManager.getTopmostOverlayPanel() != null) this.activateTool(value.data.U, value.data.Cz);
       currentTool = this.getActiveToolInstance();
@@ -4671,22 +5974,22 @@ var AppController = class _AppController extends nameWindowConfig {
         if (beginGesture) beginGesture.call(currentTool, this.Kf(), this, this.appSettings, this.sp, this.currentPointerState);
       }
     }
-    if (actionType == AppMessages2.m.xd) {
+    if (actionType == AppMessages3.m.xd) {
       if (this.X.aa_) this.activateTool(this.X.aa_);
     }
-    if (actionType == AppMessages2.m.Yg) {
+    if (actionType == AppMessages3.m.Yg) {
       const toolConfiguration = this.X.map[value.data.U].U;
       item = this.Kf();
       toolConfiguration.applyToolConfiguration(value.data, this, item, this.sp, this.appSettings);
       if (item) item.layerTreeDirty = true;
       this.persistUserGlobalSettings();
     }
-    if (actionType == AppMessages2.m.U8) {
+    if (actionType == AppMessages3.m.U8) {
       track = this.X.map[value.data.U];
       this.ensureToolOptionsHudInitialized(track);
       track.hu.applyToolConfig(value.data);
     }
-    if (actionType == AppMessages2.m.Am) {
+    if (actionType == AppMessages3.m.Am) {
       item = this.Kf();
       let pendingColorUpdateAction;
       const selectionHasNoTextLayer = !(item && item.selectedLayerIndices.length != 0 && item.layers[item.selectedLayerIndices[0]].layerExtraData.TySh);
@@ -4694,13 +5997,13 @@ var AppController = class _AppController extends nameWindowConfig {
       let resourceItems = value.data.VV;
       settings = this.appSettings;
       if (value.data.activeSmartObjectRef == "set") {
-        currentTool = TransformTool2.Y1[resourceItems[1].classID];
+        currentTool = TransformTool3.Y1[resourceItems[1].classID];
         if (settings.activeToolCode != currentTool) this.activateTool(currentTool);
         this.X.map[currentTool].hu.applyToolPresetOptions(resourceItems, settings);
       }
       if (value.data.activeSmartObjectRef == "add") {
-        formatEntry = toolIdentifiers2.Bl[id];
-        if (id == toolIdentifiers2.fR) {
+        formatEntry = toolIdentifiers3.Bl[id];
+        if (id == toolIdentifiers3.fR) {
           settings.effectRowElements.push(value.data.n);
           settings.effectRowElements.sort(function(aC, at) {
             return aC - at;
@@ -4710,26 +6013,39 @@ var AppController = class _AppController extends nameWindowConfig {
           if (item) item.viewportRepaintNeeded = true;
         } else {
           list = this.getDocumentPresetFieldForToolId(id);
-          if (id == toolIdentifiers2.jt) {
+          if (id == toolIdentifiers3.jt) {
             list.brushPipelineSeed = list.brushPipelineSeed.concat(resourceItems.brushPipelineSeed);
             list.brushConfigSeed = list.brushConfigSeed.concat(resourceItems.brushConfigSeed);
             list = list.list;
             resourceItems = resourceItems.list;
           }
-          if (id == toolIdentifiers2.DG && item) {
+          if (id == toolIdentifiers3.DG && item) {
             for (index = 0; index < resourceItems.length; index++) {
               const layerEffects = resourceItems[index].bq.Lefx;
               if (layerEffects) layerEffectProcessor.appendMissingStylePatterns(layerEffects, item, settings.tt);
             }
           }
-          if (id == toolIdentifiers2.uI && resourceItems == null) {
+          if (id == toolIdentifiers3.uI && resourceItems == null) {
             documentBounds = this.X.map[settings.activeToolCode].hu.buildToolPresetDescriptor();
             if (documentBounds == null) return;
             resourceItems = [documentBounds];
           }
-          if (toolIdentifiers2.O_[id] && resourceItems[0][0] == "_all_") resourceItems = resourceItems[0][2];
-          for (index = 0; index < resourceItems.length; index++) list.push(resourceItems[index]);
-          if (id == toolIdentifiers2.q9) {
+          if (toolIdentifiers3.O_[id] && resourceItems[0][0] == "_all_") resourceItems = resourceItems[0][2];
+          if (id == toolIdentifiers3.uI && value.data.a8I == true && this.defaultToolPresets.length == 0) {
+            this.defaultToolPresets = util.deepClone(resourceItems);
+            const savedToolPresets = loadSavedToolPresets();
+            if (savedToolPresets.hasSaved) {
+              list.splice(0, list.length, ...savedToolPresets.presets);
+            } else {
+              for (index = 0; index < resourceItems.length; index++) list.push(resourceItems[index]);
+            }
+          } else {
+            for (index = 0; index < resourceItems.length; index++) list.push(resourceItems[index]);
+            if (id == toolIdentifiers3.uI && value.data.a8I != true) {
+              saveToolPresets(settings.jU);
+            }
+          }
+          if (id == toolIdentifiers3.q9) {
             const usedResourceNames = {};
             for (index = 0; index < list.length; index++) {
               let uniqueResourceName = list[index].bx;
@@ -4738,61 +6054,78 @@ var AppController = class _AppController extends nameWindowConfig {
             }
           }
           if (value.data.a8I != true) {
-            if (list.length != resourceItems.length || id == toolIdentifiers2.JC || id == toolIdentifiers2.DG || id == toolIdentifiers2.Ir || id == toolIdentifiers2.B) alert(localizationTable2.get(formatEntry[3]) + " " + localizationTable2.get([23, 1]) + ".");
+            if (list.length != resourceItems.length || id == toolIdentifiers3.JC || id == toolIdentifiers3.DG || id == toolIdentifiers3.Ir || id == toolIdentifiers3.B) alert(localizationTable3.get(formatEntry[3]) + " " + localizationTable3.get([23, 1]) + ".");
           }
         }
       }
       if (value.data.activeSmartObjectRef == "del") {
-        if (id == toolIdentifiers2.fR) {
+        if (id == toolIdentifiers3.fR) {
           settings.effectRowElements.splice(settings.effectRowElements.indexOf(value.data.n), 1);
         } else {
-          formatEntry = toolIdentifiers2.Bl[id];
+          formatEntry = toolIdentifiers3.Bl[id];
           const resourceRemovalIndices = value.data.cQ;
           list = this.getDocumentPresetFieldForToolId(id);
-          if (id == toolIdentifiers2.jt) list = list.list;
+          if (id == toolIdentifiers3.jt) list = list.list;
           for (index = 0; index < resourceRemovalIndices.length; index++) list[resourceRemovalIndices[index]] = null;
           for (index = 0; index < list.length; index++)
             if (list[index] == null) {
               list.splice(index, 1);
               index--;
             }
-          alert(localizationTable2.get(formatEntry[3]) + " deleted.");
+          if (id == toolIdentifiers3.uI) {
+            saveToolPresets(settings.jU);
+          }
+          alert(localizationTable3.get(formatEntry[3]) + " deleted.");
         }
       }
       if (value.data.activeSmartObjectRef == "rnm") {
-        formatEntry = toolIdentifiers2.Bl[id];
+        formatEntry = toolIdentifiers3.Bl[id];
         list = this.getDocumentPresetFieldForToolId(id);
-        if (id == toolIdentifiers2.jt) list = list.list;
+        if (id == toolIdentifiers3.jt) list = list.list;
         if (list[value.data.cQ[0]] == null) return;
         formatEntry[2].setItemName(list[value.data.cQ[0]], (value.data.aJ8 ? value.data.aJ8 : "") + value.data.n);
+        if (id == toolIdentifiers3.uI) {
+          saveToolPresets(settings.jU);
+        }
       }
-      if ((value.data.activeSmartObjectRef != null || value.data.activeSmartObjectRef == "mdf") && toolIdentifiers2.O_[id]) {
+      if (value.data.activeSmartObjectRef == "edit" && id == toolIdentifiers3.uI) {
+        const presetIndex = value.data.presetIndex;
+        if (typeof presetIndex == "number" && presetIndex >= 0 && presetIndex < settings.jU.length && typeof value.data.name == "string" && value.data.descriptor != null) {
+          settings.jU[presetIndex] = [value.data.name, util.deepClone(value.data.descriptor)];
+          saveToolPresets(settings.jU);
+        }
+      }
+      if (value.data.activeSmartObjectRef == "reset_defaults" && id == toolIdentifiers3.uI) {
+        clearSavedToolPresets();
+        settings.jU.splice(0, settings.jU.length, ...util.deepClone(this.defaultToolPresets));
+      }
+      if ((value.data.activeSmartObjectRef != null || value.data.activeSmartObjectRef == "mdf") && toolIdentifiers3.O_[id]) {
         storageState = this.appSettings.as;
-        formatEntry = toolIdentifiers2.Bl[id];
+        formatEntry = toolIdentifiers3.Bl[id];
         if (storageState.V5 && window.top == window.self) {
           const storedResource = this.getDocumentPresetFieldForToolId(id);
           const encodedResource = SwatchPaletteCodec.serializePresetHierarchy(storedResource, formatEntry[2]);
           storageState.CV["_all_." + formatEntry[0]] = encodedResource.buffer;
-          entry = new AppEvent2(AppMessages2.E.b);
+          entry = new AppEvent3(AppMessages3.E.b);
           entry.data = {
-            S: AppMessages2.m.Am,
-            GJ: toolIdentifiers2.kN
+            S: AppMessages3.m.Am,
+            GJ: toolIdentifiers3.kN
           };
           this.dispatchEvent(entry);
         }
       }
-      if (id == toolIdentifiers2.Rh) {
+      if (id == toolIdentifiers3.Rh) {
         resourceValue = value.data.n;
         settings.wo = resourceValue;
         settings.avw[resourceValue.linkedResourceType] = resourceValue.k8;
       }
-      if (id == toolIdentifiers2.aG) {
+      if (id == toolIdentifiers3.aG) {
         resourceValue = value.data.n;
         settings.zL = util.deepClone(resourceValue);
         const normalizedResource = sourceData.readStrokeStyle(resourceValue);
         settings.an7[normalizedResource.linkedResourceType] = normalizedResource.k8;
       }
-      if (id == toolIdentifiers2.aY) {
+      if (id == toolIdentifiers3.aY) {
         settings.gd = value.data.n;
         const colorSettings = sourceData.gd.createDefaultConfig();
         let hasCompleteSettings2 = true;
@@ -4800,13 +6133,13 @@ var AppController = class _AppController extends nameWindowConfig {
           if (settings.gd[documentBounds] == null) hasCompleteSettings2 = false;
         if (hasCompleteSettings2) settings.abf = util.deepClone(settings.gd);
       }
-      if (id == toolIdentifiers2.We) {
+      if (id == toolIdentifiers3.We) {
         settings.jO = value.data.n;
       }
-      if (id == toolIdentifiers2.T8) {
+      if (id == toolIdentifiers3.T8) {
         settings.RN = value.data.n;
       }
-      if (id == toolIdentifiers2.kV) {
+      if (id == toolIdentifiers3.kV) {
         settings.textEditorStyleSpec = value.data.textEditorStyleSpec;
         const fillColor = settings.textEditorStyleSpec.textCharStyleData.FillColor;
         if (selectionHasNoTextLayer && fillColor) {
@@ -4819,11 +6152,11 @@ var AppController = class _AppController extends nameWindowConfig {
           const fillColorDescriptor = util.packRgbObjectToInt24(brushTexturePreset);
           if (settings.strokeStepSpacing != fillColorDescriptor) {
             settings.strokeStepSpacing = fillColorDescriptor;
-            pendingColorUpdateAction = toolIdentifiers2.jZ;
+            pendingColorUpdateAction = toolIdentifiers3.jZ;
           }
         }
       }
-      if (id == toolIdentifiers2.ME) {
+      if (id == toolIdentifiers3.ME) {
         layerBuffer = util.deepClone(value.data.selectedPresetItem);
         const useBrushSize = layerBuffer.useBrushSize;
         const textureSetting = layerBuffer.useTexture;
@@ -4863,10 +6196,10 @@ var AppController = class _AppController extends nameWindowConfig {
         track.toolState = track.v8 = this;
         track.track(ratio);
       }
-      if (id == toolIdentifiers2.Eh) {
+      if (id == toolIdentifiers3.Eh) {
         settings.Ae = value.data.nR;
       }
-      if (id == toolIdentifiers2.o7) {
+      if (id == toolIdentifiers3.o7) {
         let resourceIds = value.data.nR;
         let wasAdded = true;
         let type = null;
@@ -4890,7 +6223,7 @@ var AppController = class _AppController extends nameWindowConfig {
         }
         settings.VV = resourceIds;
       }
-      if (id == toolIdentifiers2.jZ) {
+      if (id == toolIdentifiers3.jZ) {
         let valueState = "Clrs";
         if (value.data.yR < 2) {
           const colorValue = value.data.n;
@@ -4955,59 +6288,59 @@ var AppController = class _AppController extends nameWindowConfig {
           track.track(ratio);
         }
       }
-      if (id == toolIdentifiers2.vP) {
+      if (id == toolIdentifiers3.vP) {
         settings.kz = !settings.kz;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.m1) {
+      if (id == toolIdentifiers3.m1) {
         settings.j2 = !settings.j2;
         this.updateViewportLayout();
       }
       const localItem = settings.ra;
-      if (id == toolIdentifiers2.KN) {
+      if (id == toolIdentifiers3.KN) {
         localItem.showSelectionEdges = !localItem.showSelectionEdges;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.lM) {
+      if (id == toolIdentifiers3.lM) {
         localItem.vectorPaths = !localItem.vectorPaths;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.k0) {
+      if (id == toolIdentifiers3.k0) {
         localItem.documentGuidesList = !localItem.documentGuidesList;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.hz) {
+      if (id == toolIdentifiers3.hz) {
         localItem.showGrid = !localItem.showGrid;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.b0) {
+      if (id == toolIdentifiers3.b0) {
         localItem.showPixelGrid = !localItem.showPixelGrid;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.P7) {
+      if (id == toolIdentifiers3.P7) {
         localItem.documentSlices = !localItem.documentSlices;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.Jv) {
+      if (id == toolIdentifiers3.Jv) {
         settings.ra = value.data.nR;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.av_) {
+      if (id == toolIdentifiers3.av_) {
         settings._w = !settings._w;
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.DS) {
+      if (id == toolIdentifiers3.DS) {
         settings.VB[value.data.YY] = !settings.VB[value.data.YY];
         this.updateViewportLayout();
       }
-      if (id == toolIdentifiers2.a4) {
-        localizationTable2.setLanguage(value.data.lang, this.boundLocaleReadyCallback);
+      if (id == toolIdentifiers3.a4) {
+        localizationTable3.setLanguage(value.data.lang, this.boundLocaleReadyCallback);
       }
-      if (id == toolIdentifiers2.N$) {
+      if (id == toolIdentifiers3.N$) {
         settings.ff = value.data.ff;
         this.updateLabels();
       }
-      if (id == toolIdentifiers2.kN && settings.as.V5) {
+      if (id == toolIdentifiers3.kN && settings.as.V5) {
         const resourceStore = settings.as.V5.transaction(["rsrc"], "readwrite").objectStore("rsrc");
         let resourceStoreRecord = {
           k: "fs0",
@@ -5032,16 +6365,16 @@ var AppController = class _AppController extends nameWindowConfig {
     console.log(akq.isSavingToFileHandle);
     if (akq.isSavingToFileHandle) return;
     akq.isSavingToFileHandle = true;
-    const data = new AppEvent2(AppMessages2.E.b, true);
+    const data = new AppEvent3(AppMessages3.E.b, true);
     data.data = {
-      S: AppMessages2.m.zs,
+      S: AppMessages3.m.zs,
       cS: "Saving ..."
     };
     this.dispatchEvent(data);
     setTimeout(function() {
-      const source = new AppEvent2(AppMessages2.E.b, true);
+      const source = new AppEvent3(AppMessages3.E.b, true);
       source.data = {
-        S: AppMessages2.m.oL,
+        S: AppMessages3.m.oL,
         a2E: true
       };
       this.dispatchEvent(source);
@@ -5056,17 +6389,17 @@ var AppController = class _AppController extends nameWindowConfig {
     }).then(function(dialogBinding) {
       createWritable.markDocumentSaved(createWritable.sourceFileFormat == "psd");
       createWritable.isSavingToFileHandle = false;
-      const savingDialog = new AppEvent2(AppMessages2.E.b, true);
+      const savingDialog = new AppEvent3(AppMessages3.E.b, true);
       savingDialog.data = {
-        S: AppMessages2.m.Yu,
+        S: AppMessages3.m.Yu,
         cS: "Saving ..."
       };
       this.dispatchEvent(savingDialog);
     }.bind(this)).catch(function(context) {
       createWritable.isSavingToFileHandle = false;
-      const request = new AppEvent2(AppMessages2.E.b, true);
+      const request = new AppEvent3(AppMessages3.E.b, true);
       request.data = {
-        S: AppMessages2.m.Yu,
+        S: AppMessages3.m.Yu,
         cS: "Saving ..."
       };
       this.dispatchEvent(request);
@@ -5084,27 +6417,16 @@ var AppController = class _AppController extends nameWindowConfig {
     }
   }
   refreshChromeAfterLocaleTableReady() {
+    refreshKeybindingCatalogLabels();
     this.updateLabels();
     this.updateViewportLayout();
-  }
-  dispatchCustomIoEntry(entryKey) {
-    const entry = this.appSettings.ov[entryKey];
-    if (entry) {
-      const message = new AppEvent2(AppMessages2.E.b, true);
-      message.data = {
-        S: AppMessages2.m.ut,
-        t4: entry
-      };
-      this.dispatchEvent(message);
-    }
-    return entry != null;
   }
   allowSketchOrXdPsdSaveForFreeUser(formatCode, entries) {
     return true;
   }
   getDocumentPresetFieldForToolId(lookupKey) {
     const fieldSource = this.appSettings;
-    const lookupKeys = [toolIdentifiers2.jt, toolIdentifiers2.s7, toolIdentifiers2.iT, toolIdentifiers2.Ir, toolIdentifiers2.Tv, toolIdentifiers2.q9, toolIdentifiers2.DG, toolIdentifiers2.JC, toolIdentifiers2.B, toolIdentifiers2.uI, toolIdentifiers2.PM, toolIdentifiers2.mf];
+    const lookupKeys = [toolIdentifiers3.jt, toolIdentifiers3.s7, toolIdentifiers3.iT, toolIdentifiers3.Ir, toolIdentifiers3.Tv, toolIdentifiers3.q9, toolIdentifiers3.DG, toolIdentifiers3.JC, toolIdentifiers3.B, toolIdentifiers3.uI, toolIdentifiers3.PM, toolIdentifiers3.mf];
     const entries = [fieldSource.w7, fieldSource.X4, fieldSource.nr, fieldSource.xA, fieldSource.tt, fieldSource.sq, fieldSource.layerCountMeta, fieldSource.a2f, fieldSource.x$, fieldSource.jU, fieldSource.tB, fieldSource.aw1];
     return entries[lookupKeys.indexOf(lookupKey)];
   }
@@ -5113,7 +6435,7 @@ var AppController = class _AppController extends nameWindowConfig {
     let resolvedCollection = this.getDocumentPresetFieldForToolId(presetToolId);
     console.log(resolvedCollection);
     if (entries) {
-      const blend = presetToolId == toolIdentifiers2.jt;
+      const blend = presetToolId == toolIdentifiers3.jt;
       const selectedItems = [];
       for (item = 0; item < entries.length; item++) selectedItems.push((blend ? resolvedCollection.list : resolvedCollection)[entries[item]]);
       resolvedCollection = blend ? {
@@ -5122,7 +6444,7 @@ var AppController = class _AppController extends nameWindowConfig {
         list: selectedItems
       } : selectedItems;
     }
-    if (presetToolId == toolIdentifiers2.DG) {
+    if (presetToolId == toolIdentifiers3.DG) {
       const patt = new EditorDocument2();
       for (item = 0; item < resolvedCollection.length; item++) {
         const lefxValue = resolvedCollection[item].bq.Lefx;
@@ -5133,7 +6455,7 @@ var AppController = class _AppController extends nameWindowConfig {
         jA: resolvedCollection
       };
     }
-    if (presetToolId == toolIdentifiers2.uI) {
+    if (presetToolId == toolIdentifiers3.uI) {
       const ignoredValue = this.appSettings.w7;
       resolvedCollection = {
         brushPipelineSeed: [],
@@ -5143,7 +6465,7 @@ var AppController = class _AppController extends nameWindowConfig {
       console.log(resolvedCollection);
     }
     console.log(resolvedCollection);
-    const record = toolIdentifiers2.Bl[presetToolId];
+    const record = toolIdentifiers3.Bl[presetToolId];
     return record[2].encodeFormatData(resolvedCollection);
   }
   handleCutCommand() {
@@ -5151,15 +6473,15 @@ var AppController = class _AppController extends nameWindowConfig {
     const akl = this.Kf();
     if (akl == null || akl.selectedLayerIndices.length == 0) return;
     const ignoredValue = akl.layers[akl.selectedLayerIndices[0]];
-    let data = new AppEvent2(AppMessages2.E.B);
+    let data = new AppEvent3(AppMessages3.E.B);
     if (toolState == 1) {
-      data.U = TransformTool2.pathComponentSelectToolId;
+      data.U = TransformTool3.pathComponentSelectToolId;
       data.data = {
         S: "remove",
         FS: "Cut Paths"
       };
     } else {
-      data = new AppEvent2(AppMessages2.E.FB);
+      data = new AppEvent3(AppMessages3.E.FB);
       data.data = {
         v3: "delete"
       };
@@ -5174,9 +6496,9 @@ var AppController = class _AppController extends nameWindowConfig {
     const a0u = this.appSettings;
     console.log("doCopy", copyMerged, layerIndex);
     const depth = this.Kf();
-    if (a0u.activeToolCode == TransformTool2.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
-      data = new AppEvent2(AppMessages2.E.B, true);
-      data.U = TransformTool2.typeCreateOrEditToolId;
+    if (a0u.activeToolCode == TransformTool3.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
+      data = new AppEvent3(AppMessages3.E.B, true);
+      data.U = TransformTool3.typeCreateOrEditToolId;
       data.data = {
         S: "copyText"
       };
@@ -5189,8 +6511,8 @@ var AppController = class _AppController extends nameWindowConfig {
     const entriesHead = entries[0];
     const pixel = entries[1];
     const vogk = entriesHead[pixel[0]];
-    if (!copyMerged && vogk != null && vogk.add.vmsk.j.length != 0 && productVariant2 == 0) {
-      const alpha = TransformTool2.PathToolBase.extractPathSelection(vogk.add.vmsk, vogk.add.vogk);
+    if (!copyMerged && vogk != null && vogk.add.vmsk.j.length != 0 && productVariant3 == 0) {
+      const alpha = TransformTool3.PathToolBase.extractPathSelection(vogk.add.vmsk, vogk.add.vogk);
       if (dom2.isAsyncClipboardSupported()) {
         alpha[0] = binaryResourceCodec.serializePathRecordsToJson(alpha[0]);
         alphaText = "vcb;" + JSON.stringify(alpha);
@@ -5262,7 +6584,7 @@ var AppController = class _AppController extends nameWindowConfig {
       };
       a0u.atP = blendMatrix.clone();
       a0u.XY = null;
-      data = new AppEvent2(AppMessages2.E.FB);
+      data = new AppEvent3(AppMessages3.E.FB);
       data.data = {
         v3: "copyEvent",
         n2: true
@@ -5289,9 +6611,9 @@ var AppController = class _AppController extends nameWindowConfig {
           data: buffer.buffer.buffer,
           framePixelBounds: buffer.V
         }]);
-        engine = new AppEvent2(AppMessages2.E.b);
+        engine = new AppEvent3(AppMessages3.E.b);
         engine.data = {
-          S: AppMessages2.m.cY,
+          S: AppMessages3.m.cY,
           currentDocument: imageSource
         };
         this.dispatchEvent(engine);
@@ -5299,7 +6621,7 @@ var AppController = class _AppController extends nameWindowConfig {
       return;
     }
     imageSource = this.Kf();
-    if (alpha.activeToolCode == TransformTool2.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
+    if (alpha.activeToolCode == TransformTool3.typeCreateOrEditToolId && this.getActiveToolInstance().isToolActive()) {
       FileIoController.readClipboardItems(this, null);
       return;
     }
@@ -5310,9 +6632,9 @@ var AppController = class _AppController extends nameWindowConfig {
       const entries = selectedLayerIndex[1];
       selectedOffsetItem = firstEntry[entries[0]];
     }
-    engine = new AppEvent2(AppMessages2.E.B, true);
+    engine = new AppEvent3(AppMessages3.E.B, true);
     if (alpha.XY != null && selectedOffsetItem != null) {
-      engine.U = TransformTool2.pathComponentSelectToolId;
+      engine.U = TransformTool3.pathComponentSelectToolId;
       engine.data = {
         S: "append",
         FS: "Paste Paths",
@@ -5325,16 +6647,16 @@ var AppController = class _AppController extends nameWindowConfig {
     } else {
       if (buffer == null) return;
       if (imageSource.requireSingleEditableLayer(false) && (imageSource.A.activeChannelMask.join("") != "111" || imageSource.selectedExtraChannelIndices.length != 0 || record.layerEditTargetMode > 0 || record.boundsRect.isEmpty())) {
-        engine.U = TransformTool2.paintbrushToolId;
+        engine.U = TransformTool3.paintbrushToolId;
         engine.data = {
           S: "draw",
           aLV: true,
           FS: [5, 2]
         };
       } else {
-        engine.U = TransformTool2.layersPanelId;
+        engine.U = TransformTool3.layersPanelId;
         engine.data = {
-          S: Layer2.kp,
+          S: Layer3.kp,
           agK: this.pendingPasteIntoSelection
         };
         this.pendingPasteIntoSelection = false;
@@ -5364,7 +6686,7 @@ var AppController = class _AppController extends nameWindowConfig {
       }
     }
     this.dispatchEvent(engine);
-    engine = new AppEvent2(AppMessages2.E.FB);
+    engine = new AppEvent3(AppMessages3.E.FB);
     engine.data = {
       v3: "paste",
       n2: true
@@ -5382,14 +6704,13 @@ var AppController = class _AppController extends nameWindowConfig {
       if (linkedItems)
         for (let item = 0; item < linkedItems.length; item++) {
           const aai = linkedItems[item];
-          if (aai.needsTextRasterization) TransformTool2.LayersPanel.refreshLinkedSmartObjectLayers(record, aai.mediaChunkFourCc, aai, aai, layerContext);
+          if (aai.needsTextRasterization) TransformTool3.LayersPanel.refreshLinkedSmartObjectLayers(record, aai.mediaChunkFourCc, aai, aai, layerContext);
         }
       if (record.postOpenInitialized) continue;
       record.postOpenInitialized = true;
-      if (record.activeSmartObjectRef && record.activeSmartObjectRef.akB) scriptEvaluator.runScript(record.activeSmartObjectRef.akB, this);
       this.dispatchStatusNotification();
-      const data = new AppEvent2(AppMessages2.E.B);
-      data.U = TransformTool2.qg;
+      const data = new AppEvent3(AppMessages3.E.B);
+      data.U = TransformTool3.qg;
       data.data = {
         S: "start",
         activeFilterCode: "blurbTransform"
@@ -5402,13 +6723,13 @@ var AppController = class _AppController extends nameWindowConfig {
         S: "start",
         activeFilterCode: "perspectiveWarpTransform"
       };
-      const saveForWebRequest = new AppEvent2(AppMessages2.E.b);
+      const saveForWebRequest = new AppEvent3(AppMessages3.E.b);
       saveForWebRequest.data = {
-        S: AppMessages2.m.Q3,
+        S: AppMessages3.m.Q3,
         dm: DockedPanelBase.J_.aO4
       };
       saveForWebRequest.data = {
-        S: AppMessages2.m._a,
+        S: AppMessages3.m._a,
         dm: "saveforweb",
         yR: 2,
         layerHighlightColor: 16711935,
@@ -5422,40 +6743,40 @@ var AppController = class _AppController extends nameWindowConfig {
     const font = this.appSettings;
     const activeToolId = font.activeToolCode;
     let fontChanged = false;
-    if (nextToolId == toolIdentifiers2.ME) {
+    if (nextToolId == toolIdentifiers3.ME) {
       if (this.X.map[activeToolId].hu) this.X.map[activeToolId].hu.handleStateUpdate(font, nextToolId);
     } else
       for (const toolId2 in this.X.map)
         if (this.X.map[toolId2].hu) this.X.map[toolId2].hu.handleStateUpdate(font, nextToolId);
-    if (nextToolId == toolIdentifiers2.MK) {
-      if (activeToolId != TransformTool2.typeCreateOrEditToolId) this.X.map[TransformTool2.typeCreateOrEditToolId].U.updateToolMode(font, nextToolId);
+    if (nextToolId == toolIdentifiers3.MK) {
+      if (activeToolId != TransformTool3.typeCreateOrEditToolId) this.X.map[TransformTool3.typeCreateOrEditToolId].U.updateToolMode(font, nextToolId);
       this.processOpenDocuments();
     }
     this.documentTabsPanel.handleStateUpdate(font, nextToolId);
     this.toolStripWidget.handleStateUpdate(font, nextToolId);
     this.dialogWindowManager.handleStateUpdate(font, nextToolId);
-    if (productVariant2 == 1 && nextToolId == toolIdentifiers2.aY) {
-      const data = new AppEvent2(AppMessages2.E.B, true);
-      data.U = TransformTool2.layersPanelId;
+    if (productVariant3 == 1 && nextToolId == toolIdentifiers3.aY) {
+      const data = new AppEvent3(AppMessages3.E.B, true);
+      data.U = TransformTool3.layersPanelId;
       data.data = {
-        S: Layer2.Jl
+        S: Layer3.Jl
       };
       this.dispatchEvent(data);
     } else this.getActiveToolInstance().updateToolMode(font, nextToolId);
     this.rightSidebarDock.handleStateUpdate(font, nextToolId);
     this.topMenuBar.handleStateUpdate(font, nextToolId);
-    if (productVariant2 == 1) this.toolControllerFieldState.handleStateUpdate(font, nextToolId);
-    if (nextToolId == toolIdentifiers2.N$ || nextToolId == toolIdentifiers2.uW) {
+    if (productVariant3 == 1) this.toolControllerFieldState.handleStateUpdate(font, nextToolId);
+    if (nextToolId == toolIdentifiers3.N$ || nextToolId == toolIdentifiers3.uW) {
       themeVars2.applyThemeCssVariables(font.ff);
       this.update(true);
     }
     const flag = font.textEditorStyleSpec;
     const fontValueValue = flag.textCharStyleData.Font;
-    if (nextToolId == toolIdentifiers2.kV && fontValueValue != null && flag.eb[fontValueValue].Name != font.font) {
+    if (nextToolId == toolIdentifiers3.kV && fontValueValue != null && flag.eb[fontValueValue].Name != font.font) {
       font.font = flag.eb[fontValueValue].Name;
       fontChanged = true;
     }
-    if ([toolIdentifiers2.fR, toolIdentifiers2.Eh, toolIdentifiers2.o7, toolIdentifiers2.jZ, toolIdentifiers2.vP, toolIdentifiers2.m1, toolIdentifiers2.Jv, toolIdentifiers2.k0, toolIdentifiers2.hz, toolIdentifiers2.KN, toolIdentifiers2.lM, toolIdentifiers2.b0, toolIdentifiers2.P7, toolIdentifiers2.a4, toolIdentifiers2.N$].indexOf(nextToolId) != -1 || fontChanged) this.persistUserGlobalSettings();
+    if ([toolIdentifiers3.fR, toolIdentifiers3.Eh, toolIdentifiers3.o7, toolIdentifiers3.jZ, toolIdentifiers3.vP, toolIdentifiers3.m1, toolIdentifiers3.Jv, toolIdentifiers3.k0, toolIdentifiers3.hz, toolIdentifiers3.KN, toolIdentifiers3.lM, toolIdentifiers3.b0, toolIdentifiers3.P7, toolIdentifiers3.a4, toolIdentifiers3.N$].indexOf(nextToolId) != -1 || fontChanged) this.persistUserGlobalSettings();
   }
   persistUserGlobalSettings() {
     if (!this.oG) return;
@@ -5496,7 +6817,7 @@ var AppController = class _AppController extends nameWindowConfig {
     const ahiValue = DockedPanelBase.computePanelDockPersistenceDiff(font.effectRowElements);
     if (ahiValue.length != 0) fontSettings.pd = ahiValue;
     if (entries.length != 0) fontSettings.to = entries;
-    if (localizationTable2.getCurrentLanguageCode() != "en") fontSettings.lang = localizationTable2.getCurrentLanguageCode();
+    if (localizationTable3.getCurrentLanguageCode() != "en") fontSettings.lang = localizationTable3.getCurrentLanguageCode();
     if (Object.keys(options).length != 0) fontSettings.ep = options;
     let globalConfig = localSettings.loadLocalState();
     if (globalConfig == null) globalConfig = {};
@@ -5524,7 +6845,7 @@ var AppController = class _AppController extends nameWindowConfig {
         break;
       }
     }
-    if ((!toolModel.n7 || alpha == TransformTool2.lassoToolId || toolId2) && this.X.pn != bits && (bits != alpha || !shouldEnableTool)) {
+    if ((!toolModel.n7 || alpha == TransformTool3.lassoToolId || toolId2) && this.X.pn != bits && (bits != alpha || !shouldEnableTool)) {
       const toolInstance2 = this.Kf();
       if (this.X.pn != null && bits == null) this.getActiveToolInstance().disable(toolInstance2, this, this.appSettings, viewState, true);
       this.X.pn = bits;
@@ -5542,24 +6863,25 @@ var AppController = class _AppController extends nameWindowConfig {
     if (sourceObject.hu == null) {
       sourceObject.hu = new sourceObject.xg(sourceObject.U.id);
       sourceObject.hu.initializeToolOptionBar(sourceObject.U.id, sourceObject.U.toolIconPath);
-      sourceObject.hu.handleStateUpdate(this.appSettings, toolIdentifiers2.uW);
+      sourceObject.hu.handleStateUpdate(this.appSettings, toolIdentifiers3.uW);
       sourceObject.hu.updateLabels();
     }
   }
   activateTool(targetToolId, event) {
     for (let item = 0; item < this.K_.length; item++) this.K_[item].syncExpandedEditableLayer(true);
-    if (targetToolId == TransformTool2.Rz && this.dialogWindowManager.getTopmostOverlayPanel()) return;
+    if (targetToolId == TransformTool3.Rz && this.dialogWindowManager.getTopmostOverlayPanel()) return;
     const toolState = this.Kf();
     const blend = this.appSettings;
+    if (targetToolId == TransformTool3.Rz && blend.activeToolCode == TransformTool3.Rz && event == null) return;
     if (this.X.map[targetToolId].U.canActivateTool(toolState, blend, event)) {
       this.disableActiveTool();
-      if (targetToolId != blend.activeToolCode) this.X.aa_ = blend.activeToolCode ? blend.activeToolCode : TransformTool2.moveToolId;
+      if (targetToolId != blend.activeToolCode) this.X.aa_ = blend.activeToolCode ? blend.activeToolCode : TransformTool3.moveToolId;
       blend.activeToolCode = targetToolId;
       this.toolStripWidget.selectAndPromoteToolbarTool(blend.activeToolCode);
       const record = this.X.map[targetToolId];
       this.X.$a[record.toolGroupIndex] = record.a5A;
       this.ensureToolOptionsHudInitialized(record);
-      this.toolOptionsBar.mountToolOptionsInConfbar(productVariant2 == 0 ? record.hu : this.toolControllerFieldState);
+      this.toolOptionsBar.mountToolOptionsInConfbar(productVariant3 == 0 ? record.hu : this.toolControllerFieldState);
       const enable = record.U;
       enable.enable(toolState, this, this.appSettings, this.sp, false, event);
       if (toolState) toolState.layerTreeDirty = true;
@@ -5596,7 +6918,7 @@ var AppController = class _AppController extends nameWindowConfig {
       this.nextLocalDocumentId++;
     }
     value.lastSavedTimestampMs = Date.now();
-    if (productVariant2 == 1 && value.docExtraData.arts == null) value.convertDocumentToVectorMode();
+    if (productVariant3 == 1 && value.docExtraData.arts == null) value.convertDocumentToVectorMode();
     const push = [];
     for (item = 0; item < value.layers.length; item++) {
       record = value.layers[item];
@@ -5642,8 +6964,8 @@ var AppController = class _AppController extends nameWindowConfig {
     value.viewportRepaintNeeded = true;
     this.processOpenDocuments();
     if (this.useMinimalWorkspaceOnOpen) this.setWorkspacePanelLayout(1);
-    const data = new AppEvent2(AppMessages2.E.B);
-    data.U = TransformTool2.yc;
+    const data = new AppEvent3(AppMessages3.E.B);
+    data.U = TransformTool3.yc;
     data.data = {
       S: "auto",
       aE2: 2
@@ -5662,7 +6984,7 @@ var AppController = class _AppController extends nameWindowConfig {
     this.a7u = this.documentTabsPanel.getActiveDocumentTabIndex();
     const cyan = this.Kf();
     this.topMenuBar.syncTopbarDocumentContext(cyan, this.appSettings);
-    if (productVariant2 == 1) this.toolControllerFieldState.syncToolConfigDisplay(cyan, this.appSettings);
+    if (productVariant3 == 1) this.toolControllerFieldState.syncToolConfigDisplay(cyan, this.appSettings);
     this.rightSidebarDock.updateView(cyan, this, this.appSettings);
     this.updateViewportLayout();
     if (cyan) cyan.layerTreeDirty = true;
@@ -5692,10 +7014,10 @@ var AppController = class _AppController extends nameWindowConfig {
       }
     }
     if (removedAny) {
-      const notification = new AppEvent2(AppMessages2.E.b);
+      const notification = new AppEvent3(AppMessages3.E.b);
       notification.data = {
-        S: AppMessages2.m.Am,
-        GJ: toolIdentifiers2.kN,
+        S: AppMessages3.m.Am,
+        GJ: toolIdentifiers3.kN,
         aDU: true
       };
       this.dispatchEvent(notification);
@@ -5723,11 +7045,11 @@ var AppController = class _AppController extends nameWindowConfig {
     const anchorLayer = this.Kf();
     const layerSpec = this.K_[sourceNode];
     let bufferLayer;
-    const panelState = new AppEvent2(AppMessages2.E.B, true);
-    panelState.U = TransformTool2.layersPanelId;
+    const panelState = new AppEvent3(AppMessages3.E.B, true);
+    panelState.U = TransformTool3.layersPanelId;
     if (anchorLayer.activeSelection == null) {
       panelState.data = {
-        S: Layer2.hM,
+        S: Layer3.hM,
         Z: anchorLayer.L3(null, true),
         BV: anchorLayer,
         Dl: layerSpec,
@@ -5743,7 +7065,7 @@ var AppController = class _AppController extends nameWindowConfig {
     targetLayer.selectActivePanelTab(sourceNode);
     if (anchorLayer.activeSelection) {
       panelState.data = {
-        S: Layer2.kp,
+        S: Layer3.kp,
         pB: {
           buffer: bufferLayer.sV,
           V: bufferLayer.V
@@ -5771,26 +7093,26 @@ var AppController = class _AppController extends nameWindowConfig {
       this.lastMultiTouchDownTime = Date.now();
     }
     if (action.action == "up" && Date.now() - this.lastMultiTouchDownTime < 100) {
-      data = new AppEvent2(AppMessages2.E.B);
-      data.U = TransformTool2.historyPanelId;
+      data = new AppEvent3(AppMessages3.E.B);
+      data.U = TransformTool3.historyPanelId;
       data.data = {
         S: this.layerControlsDivEl == 2 ? "h_stepbck" : "h_stepfwd"
       };
       this.dispatchEvent(data);
     }
     if (action.action.startsWith("multi")) {
-      messagePayload = new AppEvent2(AppMessages2.E.B, true);
+      messagePayload = new AppEvent3(AppMessages3.E.B, true);
       messagePayload.data = {
         S: action.action,
         Rs: action.Rs
       };
-      messagePayload.U = TransformTool2.zoomToolId;
+      messagePayload.U = TransformTool3.zoomToolId;
       this.dispatchEvent(messagePayload);
       return;
     }
-    const toolIndex = this.X.map[TransformTool2.moveToolId].U;
-    if ((action.action == "down" || action.action == "rdown") && flag.activeToolCode != TransformTool2.moveToolId && this.X.pn != TransformTool2.moveToolId && toolIndex.canAutoActivateMoveTool(history, this, flag, activeTool, actionEvent)) {
-      this.X.Sq = TransformTool2.moveToolId;
+    const toolIndex = this.X.map[TransformTool3.moveToolId].U;
+    if ((action.action == "down" || action.action == "rdown") && flag.activeToolCode != TransformTool3.moveToolId && this.X.pn != TransformTool3.moveToolId && toolIndex.canAutoActivateMoveTool(history, this, flag, activeTool, actionEvent)) {
+      this.X.Sq = TransformTool3.moveToolId;
       toolIndex.enable(history, this, flag, activeTool, true);
     }
     if (action.action == "idown") {
@@ -5801,26 +7123,26 @@ var AppController = class _AppController extends nameWindowConfig {
     const mask = this.dialogWindowManager.getTopmostOverlayPanel();
     const gestureTarget = mask != null && mask.supportsCanvasInput() && this.X.pn == null ? mask : this.getActiveToolInstance();
     if (action.action == "scroll") {
-      const localValueAlt = !activeTool.q(KeyboardState2.CTRL) && action.xW;
-      let scrollEnabled = activeTool.q(KeyboardState2.ALT);
+      const localValueAlt = !activeTool.q(KeyboardState3.CTRL) && action.xW;
+      let scrollEnabled = activeTool.q(KeyboardState3.ALT);
       if (window.appLocalStorage.getItem("__zwh") == "1") scrollEnabled = !scrollEnabled;
-      messagePayload = new AppEvent2(AppMessages2.E.B, true);
+      messagePayload = new AppEvent3(AppMessages3.E.B, true);
       messagePayload.data = {
         S: "scroll",
         GC: action.GC.Y(),
         HI: actionEvent,
         anE: localValueAlt
       };
-      messagePayload.U = scrollEnabled || localValueAlt ? TransformTool2.zoomToolId : TransformTool2.handToolId;
+      messagePayload.U = scrollEnabled || localValueAlt ? TransformTool3.zoomToolId : TransformTool3.handToolId;
       this.dispatchEvent(messagePayload);
     }
-    if (mask != null && gestureTarget != mask && this.dialogWindowManager.isModalDialog() && gestureTarget.id != TransformTool2.handToolId && gestureTarget.id != TransformTool2.zoomToolId) return;
+    if (mask != null && gestureTarget != mask && this.dialogWindowManager.isModalDialog() && gestureTarget.id != TransformTool3.handToolId && gestureTarget.id != TransformTool3.zoomToolId) return;
     if (action.action == "down") {
       const gestureState = gestureTarget.beginToolGesture || gestureTarget.onGestureStart;
       gestureState.call(gestureTarget, history, this, flag, activeTool, actionEvent);
     }
     if (action.action == "rdown") {
-      if (productVariant2 == 1) {
+      if (productVariant3 == 1) {
       } else {
         const secondaryGestureHandler = gestureTarget.applySelectionMode || gestureTarget.handleSecondaryGesture || gestureTarget.onSecondaryGestureStart;
         if (secondaryGestureHandler) secondaryGestureHandler.call(gestureTarget, history, this, flag, activeTool, actionEvent);
@@ -5835,7 +7157,7 @@ var AppController = class _AppController extends nameWindowConfig {
       finishGestureHandler.call(gestureTarget, history, this, flag, activeTool, actionEvent, action.action == "cancellast");
     }
     if (action.action == "rup") {
-      if (productVariant2 == 1) {
+      if (productVariant3 == 1) {
         if (this.vectorCanvasContextMenu == null) {
           const entries = toolContext.buildClipboardEditMenuEntries();
           const ignoredValue = function(source) {
@@ -5843,7 +7165,7 @@ var AppController = class _AppController extends nameWindowConfig {
               d: source != null
             };
           };
-          activeTool = KeyboardState2;
+          activeTool = KeyboardState3;
           const toolParameters = activeTool.CTRL;
           entries[0][2]._b = true;
           this.vectorCanvasContextMenu = new ContextMenu2([entries[0][0], entries[0][1], entries[0][2], {
@@ -5872,28 +7194,28 @@ var AppController = class _AppController extends nameWindowConfig {
             },
             XS: [toolParameters, activeTool.$b]
           }], [entries[1][0], entries[1][1], entries[1][2], {
-            s: AppMessages2.E.B,
-            U: TransformTool2.zoomToolId,
+            s: AppMessages3.E.B,
+            U: TransformTool3.zoomToolId,
             M: {
               S: "zoom",
               lz: true
             }
           }, {
-            s: AppMessages2.E.B,
-            U: TransformTool2.zoomToolId,
+            s: AppMessages3.E.B,
+            U: TransformTool3.zoomToolId,
             M: {
               S: "zoom",
               lz: false
             }
           }, {
-            s: AppMessages2.E.b,
+            s: AppMessages3.E.b,
             M: {
-              S: AppMessages2.m.Am,
-              GJ: toolIdentifiers2.vP
+              S: AppMessages3.m.Am,
+              GJ: toolIdentifiers3.vP
             }
           }, {
-            s: AppMessages2.E.B,
-            U: TransformTool2.zoomToolId,
+            s: AppMessages3.E.B,
+            U: TransformTool3.zoomToolId,
             M: {
               S: "prvw"
             }
@@ -5903,16 +7225,16 @@ var AppController = class _AppController extends nameWindowConfig {
         viewModel2.parent = this;
         viewModel2.updateLabels();
         viewModel2.update(history, flag);
-        messagePayload = new AppEvent2(AppMessages2.E.b, true);
+        messagePayload = new AppEvent3(AppMessages3.E.b, true);
         messagePayload.data = {
-          S: AppMessages2.m.ag,
+          S: AppMessages3.m.ag,
           NX: viewModel2,
           x: actionEvent.Vt + 2,
           y: actionEvent.QM + 1
         };
         this.dispatchEvent(messagePayload);
       } else {
-        const polygonalLassoTool = gestureTarget.id == TransformTool2.marqueeRectToolId || gestureTarget.id == TransformTool2.marqueeEllipToolId || gestureTarget.id == TransformTool2.objectSelectToolId || gestureTarget.id == TransformTool2.lassoToolId || gestureTarget.id == TransformTool2.polygonalLassoToolId || gestureTarget.id == TransformTool2.magneticLassoToolId || gestureTarget.id == TransformTool2.quickSelectToolId || gestureTarget.id == TransformTool2.magicWandToolId ? "restoreSelectionState" : gestureTarget.id == TransformTool2.penToolId || gestureTarget.id == TransformTool2.curvaturePenToolId || gestureTarget.id == TransformTool2.freeformPenToolId || gestureTarget.id == TransformTool2.pathComponentSelectToolId || gestureTarget.id == TransformTool2.directSelectToolId ? "selectPathPoint" : "handleToolContextAction";
+        const polygonalLassoTool = gestureTarget.id == TransformTool3.marqueeRectToolId || gestureTarget.id == TransformTool3.marqueeEllipToolId || gestureTarget.id == TransformTool3.objectSelectToolId || gestureTarget.id == TransformTool3.lassoToolId || gestureTarget.id == TransformTool3.polygonalLassoToolId || gestureTarget.id == TransformTool3.magneticLassoToolId || gestureTarget.id == TransformTool3.quickSelectToolId || gestureTarget.id == TransformTool3.magicWandToolId ? "restoreSelectionState" : gestureTarget.id == TransformTool3.penToolId || gestureTarget.id == TransformTool3.curvaturePenToolId || gestureTarget.id == TransformTool3.freeformPenToolId || gestureTarget.id == TransformTool3.pathComponentSelectToolId || gestureTarget.id == TransformTool3.directSelectToolId ? "selectPathPoint" : "handleToolContextAction";
         const record = gestureTarget[polygonalLassoTool] || gestureTarget.onContextGestureAction;
         if (record) record.call(gestureTarget, history, this, flag, activeTool, actionEvent);
       }
@@ -5923,8 +7245,8 @@ var AppController = class _AppController extends nameWindowConfig {
     }
     if (action.action == "cancellast") {
       if (history && history.history.length != 0 && Date.now() - history.history[history.history.length - 1].recordTimestampMs < 200) {
-        data = new AppEvent2(AppMessages2.E.B);
-        data.U = TransformTool2.historyPanelId;
+        data = new AppEvent3(AppMessages3.E.B);
+        data.U = TransformTool3.historyPanelId;
         data.data = {
           S: "h_stepbck"
         };
@@ -5961,7 +7283,7 @@ var AppController = class _AppController extends nameWindowConfig {
       if (pointerPositionValue.x > viewportWidth - blend) alpha = pointerPositionValue.x - (viewportWidth - blend);
       if (pointerPositionValue.y < blend) verticalPanDelta = blend - pointerPositionValue.y;
       if (pointerPositionValue.y > viewportHeight - blend) verticalPanDelta = pointerPositionValue.y - (viewportHeight - blend);
-      const panSpeedMultiplier = this.sp.q(KeyboardState2.SHIFT) ? 8 : 1;
+      const panSpeedMultiplier = this.sp.q(KeyboardState3.SHIFT) ? 8 : 1;
       if ((alpha != 0 || verticalPanDelta != 0) && (appState.docWidth * timeScale.viewportZoomScale > viewportWidth || appState.docHeight * timeScale.viewportZoomScale > viewportHeight)) {
         alpha = Math.min(5, alpha * 0.5) * panSpeedMultiplier;
         verticalPanDelta = Math.min(5, verticalPanDelta * 0.5) * panSpeedMultiplier;
@@ -5981,14 +7303,14 @@ var AppController = class _AppController extends nameWindowConfig {
   update(forceRepaint) {
     const activeDocument = this.Kf();
     if (activeDocument == null) return;
-    if (productVariant2 != 0) {
+    if (productVariant3 != 0) {
       if (activeDocument.buffer) throw "e";
     }
     if (activeDocument.Hq) {
       setTime.setTime(activeDocument.ym, "time", audioOutputService.getTime());
       activeDocument.invalidateRenderRegion();
     }
-    if (productVariant2 == 0 && activeDocument.ym && isQuickMaskAction) {
+    if (productVariant3 == 0 && activeDocument.ym && isQuickMaskAction) {
       activeDocument.updateVideoLayerFrames();
     }
     if (activeDocument.layerTreeDirty) {
@@ -5996,14 +7318,14 @@ var AppController = class _AppController extends nameWindowConfig {
       for (const contextData in toolMap) {
         if (toolMap[contextData].U.refreshToolState) toolMap[contextData].U.refreshToolState(activeDocument, this, this.appSettings, this.sp);
       }
-      if (productVariant2 == 1) {
-        toolMap[TransformTool2.penToolId].U.refreshToolState(activeDocument, this, this.appSettings, this.sp, true);
+      if (productVariant3 == 1) {
+        toolMap[TransformTool3.penToolId].U.refreshToolState(activeDocument, this, this.appSettings, this.sp, true);
       }
     }
-    if (activeDocument.dirtyRenderBounds && productVariant2 == 0) {
+    if (activeDocument.dirtyRenderBounds && productVariant3 == 0) {
       if (webglState2.CP) webglState2.validateWebGlTextureLimits(Math.max(activeDocument.docWidth, activeDocument.docHeight));
     }
-    if (activeDocument.dirtyRenderBounds && productVariant2 == 0) {
+    if (activeDocument.dirtyRenderBounds && productVariant3 == 0) {
       activeDocument.renderDirtyLayers();
     }
     const bits = activeDocument.A;
@@ -6012,7 +7334,7 @@ var AppController = class _AppController extends nameWindowConfig {
     if (activeDocument.dirtyRenderBounds || activeDocument.selectionOverlayDirty || activeDocument.viewportRepaintNeeded || activeDocument.panelsRefreshNeeded || forceRepaint || bits.animatedZoomScale != bits.viewportZoomScale || !bits.animatedPanOffset.equals(bits.e)) {
       const alpha = bits.animatedZoomScale;
       if (bits.animatedZoomScale != bits.viewportZoomScale) {
-        const zoomStep = TransformTool2.ZoomTool.stepZoomLevel(bits.viewportZoomScale, bits.animatedZoomScale > bits.viewportZoomScale);
+        const zoomStep = TransformTool3.ZoomTool.stepZoomLevel(bits.viewportZoomScale, bits.animatedZoomScale > bits.viewportZoomScale);
         const zoomRate = 0.12;
         if (bits.animatedZoomScale < bits.viewportZoomScale && bits.animatedZoomScale < zoomStep) bits.animatedZoomScale = zoomStep;
         if (bits.animatedZoomScale > bits.viewportZoomScale && bits.animatedZoomScale > zoomStep) bits.animatedZoomScale = zoomStep;
@@ -6029,7 +7351,7 @@ var AppController = class _AppController extends nameWindowConfig {
       if (activeDocument.layerTreeDirty) activeDocument.rebuildAllLayerRenderNodes();
       this.rightSidebarDock.updateView(activeDocument, this, this.appSettings);
       this.toolStripWidget.syncToolbarMaskModeIndicators(activeDocument, this.sp);
-      if (productVariant2 == 1) this.toolControllerFieldState.updateView(activeDocument);
+      if (productVariant3 == 1) this.toolControllerFieldState.updateView(activeDocument);
       activeDocument.hasUnsavedChanges = false;
     }
     activeDocument.forcePanelUpdateDuringDrag = false;
@@ -6038,10 +7360,10 @@ var AppController = class _AppController extends nameWindowConfig {
     activeDocument.selectionOverlayDirty = activeDocument.viewportRepaintNeeded = activeDocument.panelsRefreshNeeded = false;
   }
   handleDocumentBodyKeyDown(keyEvent) {
-    const bits = keyEvent.target.tagName.toLowerCase();
-    const ignoredInput = keyEvent.target.getAttribute("type");
-    const abyValue = KeyboardState2;
-    const ignoredValue = abyValue.matchesCode(keyEvent.code, abyValue.ENTER);
+    if (keybindingManager2.isRecordingActive()) return;
+    if (isEditableTarget(keyEvent.target)) return;
+    const bits = keyEvent.target && keyEvent.target.tagName ? keyEvent.target.tagName.toLowerCase() : "";
+    const abyValue = KeyboardState3;
     if (!((bits == "input" || bits == "select" || bits == "button") && abyValue.matchesCode(keyEvent.code, abyValue.TAB))) {
       if (abyValue.isEditableShortcutEvent(keyEvent) && bits != "select") {
         keyEvent.preventDefault();
@@ -6053,11 +7375,12 @@ var AppController = class _AppController extends nameWindowConfig {
   handleGlobalKeyUp(keyEvent) {
     const modifierState = this.sp;
     if (keyEvent.key == " ") modifierState.cK();
-    if (KeyboardState2.matchesCode(keyEvent.code, KeyboardState2.META)) modifierState.reset();
-    modifierState.RT(KeyboardState2.normalizeEventCode(keyEvent));
+    if (KeyboardState3.matchesCode(keyEvent.code, KeyboardState3.META)) modifierState.reset();
+    modifierState.RT(KeyboardState3.normalizeEventCode(keyEvent));
     modifierState.ae3(keyEvent.getModifierState("CapsLock"));
-    const targetTagName = keyEvent.target.tagName.toLowerCase();
-    if (KeyboardState2.isEditableShortcutEvent(keyEvent) && targetTagName != "select") {
+    if (keybindingManager2.isRecordingActive() || isEditableTarget(keyEvent.target)) return;
+    const targetTagName = keyEvent.target && keyEvent.target.tagName ? keyEvent.target.tagName.toLowerCase() : "";
+    if (KeyboardState3.isEditableShortcutEvent(keyEvent) && targetTagName != "select") {
       keyEvent.preventDefault();
     }
     this.handleOverlayKeyInput("up");
@@ -6066,571 +7389,110 @@ var AppController = class _AppController extends nameWindowConfig {
     const reset = this.sp;
     const layerIndex = this.Kf();
     const bits = layerIndex != null && layerIndex.selectedLayerIndices.length != 0;
-    let toolAction;
-    let data;
-    let secondaryToolAction;
-    let item;
-    let blend;
-    let updateToolInputState;
-    let pixel;
     if (this.overlayNotificationManager.getTopmostOverlayPanel() != null) {
-      if (reset.q(KeyboardState2.ESCAPE) || reset.q(KeyboardState2.ENTER)) {
+      if (reset.q(KeyboardState3.ESCAPE) || reset.q(KeyboardState3.ENTER)) {
         this.overlayNotificationManager.hideTopmostNotificationPanel();
       }
       return;
     }
     this.syncModifierOverlayTool();
-    const flag = this.isGlobalShortcutAvailable(KeyboardState2.CTRL);
-    const selectionState = reset.q(KeyboardState2.ALT);
-    const includeSubLayers = reset.q(KeyboardState2.SHIFT);
-    if (flag && reset.q(KeyboardState2.zZ) && timeScaleDirection == "down") {
-      toolAction = new AppEvent2(AppMessages2.E.B);
-      data = new AppEvent2(AppMessages2.E.b);
-      toolAction.U = TransformTool2.historyPanelId;
-      if (includeSubLayers) {
-        toolAction.data = {
-          S: "h_stepfwd"
-        };
-      } else {
-        toolAction.data = {
-          S: "h_stepbck"
-        };
-      }
-      if (this.dialogWindowManager.getTopmostOverlayPanel() != null && this.dialogWindowManager.getTopmostOverlayPanel().isModalDialog()) {
-      } else this.dispatchEvent(toolAction);
-    }
-    if (flag) {
-      toolAction = new AppEvent2(AppMessages2.E.B);
-      secondaryToolAction = new AppEvent2(AppMessages2.E.FB);
-      data = new AppEvent2(AppMessages2.E.b);
-      if (reset.q(KeyboardState2.xs) && reset.q(KeyboardState2.U7)) {
-        data.data = {
-          S: AppMessages2.m._a,
-          dm: "storwindow"
-        };
-        this.dispatchEvent(data);
-      }
-      if (!selectionState && timeScaleDirection == "down")
-        for (const indexInKeys in adjustmentTypeDefinitions2.keys) {
-          const valueFlag = adjustmentTypeDefinitions2.keys[indexInKeys];
-          let allLayersHaveAccess = true;
-          for (item = 0; item < valueFlag.length; item++)
-            if (!reset.q(valueFlag[item])) allLayersHaveAccess = false;
-          if (allLayersHaveAccess) {
-            toolAction.U = TransformTool2.yc;
-            if (indexInKeys == "hue2" && includeSubLayers && layerIndex.layers[layerIndex.selectedLayerIndices[0]].layerExtraData.SoLd == null) toolAction.data = {
-              S: "auto",
-              aE2: 3
-            };
-            else toolAction.data = {
-              S: "start",
-              Ma: indexInKeys
-            };
-          }
-        }
-      if (reset.q(KeyboardState2.m)) {
-        if (selectionState) {
-          secondaryToolAction.data = {
-            v3: "selectAllLayers",
-            Kg: {
-              classID: "null",
-              null: actionDescriptorFactory2.createObjectReference("Lyr", true)
+    const ctrlDown = reset.q(KeyboardState3.CTRL);
+    const altDown = reset.q(KeyboardState3.ALT);
+    const shiftDown = reset.q(KeyboardState3.SHIFT);
+    const topDialog = this.dialogWindowManager.getTopmostOverlayPanel();
+    const isModalDialogOpen = topDialog != null && topDialog.isModalDialog();
+    if (timeScaleDirection == "down" && !keybindingManager2.isRecordingActive()) {
+      if (layerIndex && layerIndex.selectedLayerIndices.length != 0) {
+        const layerRecord = layerIndex.layers[layerIndex.selectedLayerIndices[0]];
+        const alpha = layerRecord.layerEditTargetMode;
+        if (reset.q(KeyboardState3.ESCAPE) && (alpha == 1 || alpha == 3 || ctrlDown)) {
+          const activeMask = alpha == 3 ? layerRecord.getSmartFilterEffectBuffer(layerIndex).userMask : layerRecord.getActiveMask();
+          if (activeMask) {
+            const maskView = activeMask.isChannelVisible ? layerIndex.A.activeChannelMask.join("") == "111" ? 1 : 2 : 0;
+            if (maskView != 0) {
+              const maskEvt = new AppEvent3(AppMessages3.E.B);
+              maskEvt.U = TransformTool3.zoomToolId;
+              maskEvt.data = { S: "mskView", n: 0 };
+              this.dispatchEvent(maskEvt);
             }
-          };
-        } else if (includeSubLayers) {
-        } else secondaryToolAction.data = TransformTool2.SelectionToolBase.buildSelectAllAction(true);
-      }
-      if (reset.q(KeyboardState2.ia)) {
-        if (selectionState) data.data = {
-          S: AppMessages2.m._a,
-          dm: "csize"
-        };
-        else if (layerIndex) data.data = {
-          S: AppMessages2.m.X9,
-          Nl: includeSubLayers
-        };
-      }
-      if (reset.q(KeyboardState2.HN) && layerIndex.activeSelection) {
-        secondaryToolAction.data = TransformTool2.SelectionToolBase.buildSelectAllAction();
-      }
-      if (reset.q(KeyboardState2.E) && timeScaleDirection == "down") {
-        if (includeSubLayers) secondaryToolAction.data = {
-          v3: "mergeVisible"
-        };
-        else if (
-          /** @type {{d: boolean}} */
-          selectionData2.getMergeLayersMenuState(layerIndex).d
-        ) secondaryToolAction.data = {
-          v3: "mergeLayersNew",
-          Kg: {
-            __name: "Merge Layers",
-            classID: "Mrg2"
           }
-        };
-      }
-      if (reset.q(KeyboardState2.dx)) {
-        if (includeSubLayers && this.appSettings.activeToolCode != TransformTool2.Rz) data.data = {
-          S: AppMessages2.m._a,
-          dm: "afw_fade"
-        };
-        else if (selectionState) {
-          toolAction.U = TransformTool2.qg;
-          toolAction.data = {
-            S: "applylast"
-          };
-        } else data.data = {
-          S: AppMessages2.m.yr
-        };
-      }
-      if (reset.q(KeyboardState2.ib)) {
-        if (selectionState) {
-          if (layerIndex && layerIndex.isLayerDescendantVisible(layerIndex.selectedLayerIndices[0])) {
-            toolAction.U = TransformTool2.layersPanelId;
-            toolAction.data = {
-              S: Layer2.Ko
-            };
-          }
-        } else {
-          toolAction.U = TransformTool2.layersPanelId;
-          toolAction.data = {
-            S: Layer2.groupLayersAction,
-            qh: includeSubLayers
-          };
         }
       }
-      if (productVariant2 == 1 && reset.q(KeyboardState2.Z1)) {
-        toolAction.U = TransformTool2.layersPanelId;
-        toolAction.data = {
-          S: Layer2.groupLayersAction,
+      if (!ctrlDown && !altDown && topDialog == null && reset.q(KeyboardState3.ESCAPE) && this.appSettings.YV == 2) {
+        const fsEvt = new AppEvent3(AppMessages3.E.b);
+        fsEvt.data = {
+          S: AppMessages3.m.MH,
+          n: 0,
+          L_: document.fullscreenElement != null
+        };
+        this.dispatchEvent(fsEvt);
+      }
+      if (productVariant3 == 1 && ctrlDown && !isModalDialogOpen && KeyboardState3.matchesCode(reset.lastKeyDownCode, KeyboardState3.Z1)) {
+        const clipPathEvt = new AppEvent3(AppMessages3.E.B);
+        clipPathEvt.U = TransformTool3.layersPanelId;
+        clipPathEvt.data = {
+          S: Layer3.groupLayersAction,
           isClippingPathMask: true,
-          qh: selectionState
+          qh: altDown
         };
+        this.dispatchEvent(clipPathEvt);
       }
-      if (reset.q(KeyboardState2.Kb)) {
-        data.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.m1
-        };
-      }
-      if (reset.q(KeyboardState2.xs)) {
-        if (includeSubLayers) {
-          toolAction.data = null;
-          if (selectionState) data.data = {
-            S: AppMessages2.m._a,
-            dm: "finfo"
-          };
-          else secondaryToolAction.data = {
-            v3: "inverse"
-          };
-        } else if (selectionState) data.data = {
-          S: AppMessages2.m._a,
-          dm: "isize"
-        };
-      }
-      if (reset.q(KeyboardState2.Rd)) {
-        if (productVariant2 == 1) {
-          toolAction.U = TransformTool2.directSelectToolId;
-          toolAction.data = {
-            S: selectionState ? "average" : "join"
-          };
-        } else secondaryToolAction.data = {
-          v3: (includeSubLayers ? "cut" : "copy") + "ToLayer"
-        };
-      }
-      if (reset.q(KeyboardState2.oT)) {
-        data.data = {
-          S: AppMessages2.m._a,
-          dm: "preferences"
-        };
-      }
-      if (reset.q(KeyboardState2._u)) {
-        if (includeSubLayers) {
-          toolAction.U = TransformTool2.layersPanelId;
-          toolAction.data = {
-            S: Layer2.makeLayer
-          };
-        } else if (timeScaleDirection == "down") data.data = {
-          S: AppMessages2.m._a,
-          dm: "newproject"
-        };
-      }
-      if (reset.q(KeyboardState2.Sz)) {
-        if (selectionState) data.data = {
-          S: AppMessages2.m._a,
-          dm: "storwindow",
-          symmetryAngleCount: 0
-        };
-        else {
-          data.data = {
-            S: AppMessages2.m.Ay
-          };
-          reset.reset();
-        }
-      }
-      if (reset.q(KeyboardState2.Jx)) {
-        data.data = {
-          S: AppMessages2.m._a,
-          dm: "saveforweb",
-          cr: 3,
-          aj4: true
-        };
-      }
-      if (reset.q(KeyboardState2.J_)) {
-        data.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.vP
-        };
-      }
-      if (reset.q(KeyboardState2.ub) && timeScaleDirection == "down") {
-        if (includeSubLayers) {
-          if (selectionState) data.data = {
-            S: AppMessages2.m._a,
-            dm: "saveforweb"
-          };
-          else data.data = {
-            S: AppMessages2.m.oL
-          };
-        } else data.data = {
-          S: AppMessages2.m.Y0
-        };
-      }
-      if (reset.q(KeyboardState2.e1)) {
-        if (includeSubLayers) {
-          toolAction.U = TransformTool2.layersPanelId;
-          toolAction.data = {
-            S: Layer2.kL
-          };
-          this.dispatchEvent(toolAction);
-          toolAction.U = TransformTool2.Rz;
-          toolAction.data = {
-            S: "again"
-          };
-        } else data.data = {
-          S: AppMessages2.m.hF,
-          U: TransformTool2.Rz
-        };
-      }
-      const isModalDialogOpen = this.dialogWindowManager.getTopmostOverlayPanel() != null && this.dialogWindowManager.getTopmostOverlayPanel().isModalDialog();
-      if (!isModalDialogOpen && reset.q(KeyboardState2.Qf) && timeScaleDirection == "down" && KeyboardState2.matchesCode(reset.lastKeyDownCode, KeyboardState2.Qf)) {
-        if (!reset.lastKeyDownRepeat) {
-          data.data = {
-            S: AppMessages2.m.H_
-          };
-        }
-        reset.RT(reset.lastKeyDownCode);
-      }
-      if (reset.q(KeyboardState2.a45)) {
-        this.documentTabsPanel.requestCloseActivePanelItem();
-      }
-      if (reset.q(KeyboardState2.wH) && layerIndex && layerIndex.hasActiveDeselectableSelection()) {
-        data.data = {
-          S: AppMessages2.m.ml
-        };
-      }
-      if (reset.q(KeyboardState2.$b) && layerIndex && productVariant2 == 1) {
-        toolAction.U = TransformTool2.zoomToolId;
-        toolAction.data = {
-          S: "prvw"
-        };
-      }
-      if (reset.q(KeyboardState2.$S) || reset.q(KeyboardState2.Xl)) {
-        toolAction.U = TransformTool2.layersPanelId;
-        toolAction.data = {
-          S: Layer2.Ku,
-          yR: 0
-        };
-        if (reset.q(KeyboardState2.$S)) toolAction.data.yR = includeSubLayers ? 3 : 2;
-        else toolAction.data.yR = includeSubLayers ? 0 : 1;
-      }
-      if (reset.q(KeyboardState2.y1) && layerIndex && layerIndex.selectedLayerIndices.length != 0) {
-        const record = layerIndex.layers[layerIndex.selectedLayerIndices[0]].isLayerVisible();
-        secondaryToolAction.data = {
-          v3: record ? "hide" : "show",
-          Kg: {
-            classID: "null",
-            null: {
-              t: "VlLs",
-              v: [actionDescriptorFactory2.createObjectReference("Lyr", true)]
+      const activeToolHandler = this.X.map[this.appSettings.activeToolCode].U;
+      const lastDesc = findKeyDescriptorForCode(reset.lastKeyDownCode);
+      const blockedByCtrl = ctrlDown && (activeToolHandler.handlesToolKey(KeyboardState3.CTRL, layerIndex) || topDialog != null && topDialog.interceptsDialogKey(KeyboardState3.CTRL, layerIndex));
+      const blockedByKey = lastDesc != null && (activeToolHandler.handlesToolKey(lastDesc, layerIndex) || topDialog != null && topDialog.interceptsDialogKey(lastDesc, layerIndex));
+      let handledByKeybinding = false;
+      if (!blockedByCtrl && !blockedByKey) {
+        const match = keybindingManager2.matchActionsForKeyEvent(reset.lastKeyDownCode, ctrlDown, altDown, shiftDown);
+        if (match.exact.length > 0) {
+          const toolActions = match.exact.filter((item) => item.category === "tools" && item.toolId != null);
+          const nonToolActions = match.exact.filter((item) => !(item.category === "tools" && item.toolId != null));
+          if (nonToolActions.length > 0) {
+            for (let i = 0; i < nonToolActions.length; i++) {
+              const actionDef = nonToolActions[i];
+              if (isModalDialogOpen && !actionDef.allowInModalDialog) continue;
+              if (reset.lastKeyDownRepeat && !actionDef.repeatable) {
+                handledByKeybinding = true;
+                break;
+              }
+              if (dispatchKeybindingAction(this, actionDef, layerIndex, reset)) {
+                handledByKeybinding = true;
+                break;
+              }
             }
+          } else if (toolActions.length > 0 && !isModalDialogOpen && !reset.lastKeyDownRepeat) {
+            handledByKeybinding = dispatchMatchedToolActions(this, toolActions, false);
           }
-        };
-      }
-      if (reset.q(KeyboardState2.ENTER) && layerIndex) {
-        let xPosition = 0;
-        if (includeSubLayers) xPosition++;
-        if (selectionState) xPosition += 2;
-        toolAction.U = TransformTool2.marqueeRectToolId;
-        toolAction.data = {
-          S: "frompath",
-          brushDimensionSpec: [null, 0, xPosition]
-        };
-      }
-      if (reset.q(KeyboardState2.kT)) {
-        secondaryToolAction.data = TransformTool2.CropTransformToolBase.buildTrimAction(0);
-      }
-      if (reset.q(KeyboardState2.TAB)) {
-        const mergeStepIndex = this.K_.length;
-        const rotateDirection = reset.q(KeyboardState2.SHIFT) ? -1 : 1;
-        if (mergeStepIndex > 1) this.documentTabsPanel.selectActivePanelTab((this.documentTabsPanel.getActiveDocumentTabIndex() + mergeStepIndex + rotateDirection) % mergeStepIndex);
-      }
-      if (reset.q(KeyboardState2.XB)) {
-        data.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.k0
-        };
-      }
-      if (reset.q(KeyboardState2.o$)) {
-        data.data = {
-          S: AppMessages2.m.Am,
-          GJ: toolIdentifiers2.hz
-        };
-      }
-      TransformTool2.ZoomTool.populateZoomAction(reset, toolAction);
-      if (this.dialogWindowManager.getTopmostOverlayPanel() != null && this.dialogWindowManager.getTopmostOverlayPanel().isModalDialog()) {
-      } else {
-        if (toolAction.data) this.dispatchEvent(toolAction);
-        if (secondaryToolAction.data) this.dispatchEvent(secondaryToolAction);
-        if (data.data) this.dispatchEvent(data);
-      }
-    }
-    if (!flag && selectionState) {
-      let stepSelectMode;
-      if (reset.q(KeyboardState2.$S)) stepSelectMode = "Bckw";
-      if (reset.q(KeyboardState2.Xl)) stepSelectMode = "Frwr";
-      if (reset.q(KeyboardState2.y1)) stepSelectMode = "Back";
-      if (reset.q(KeyboardState2.kT)) stepSelectMode = "Frnt";
-      if (stepSelectMode) {
-        secondaryToolAction = new AppEvent2(AppMessages2.E.FB);
-        secondaryToolAction.data = {
-          v3: "select",
-          Kg: {
-            __name: "Select",
-            classID: "slct",
-            null: {
-              t: "obj ",
-              v: [{
-                t: "Enmr",
-                v: {
-                  classID: "Lyr",
-                  typeID: "Ordn",
-                  enum: stepSelectMode
-                }
-              }]
-            },
-            MkVs: {
-              t: "bool",
-              v: false
-            }
-          }
-        };
-        this.dispatchEvent(secondaryToolAction);
-      }
-    }
-    if (layerIndex && layerIndex.selectedLayerIndices.length != 0) {
-      const layerRecord = layerIndex.layers[layerIndex.selectedLayerIndices[0]];
-      const alpha = layerRecord.layerEditTargetMode;
-      if (alpha == 1 || alpha == 3 || flag) {
-        toolAction = new AppEvent2(AppMessages2.E.B);
-        const alphaThresholdMode = alpha == 3 ? layerRecord.getSmartFilterEffectBuffer(layerIndex).userMask : layerRecord.getActiveMask();
-        if (alphaThresholdMode) {
-          const mask = alphaThresholdMode.isChannelVisible ? layerIndex.A.activeChannelMask.join("") == "111" ? 1 : 2 : 0;
-          toolAction.U = TransformTool2.zoomToolId;
-          if (alphaThresholdMode && reset.q(KeyboardState2.ESCAPE) && mask != 0) {
-            toolAction.data = {
-              S: "mskView",
-              n: 0
-            };
-          }
-          if (alphaThresholdMode && reset.q(KeyboardState2.ash)) {
-            toolAction.data = {
-              S: "mskView",
-              n: mask == 1 ? 0 : 1
-            };
-          }
-          if (alphaThresholdMode && reset.q(KeyboardState2.aEQ)) {
-            toolAction.data = {
-              S: "mskView",
-              n: mask == 2 ? 0 : 2
-            };
-          }
-          if (toolAction.data) this.dispatchEvent(toolAction);
+        } else if (match.shiftCycleTools.length > 0 && !isModalDialogOpen && !reset.lastKeyDownRepeat) {
+          handledByKeybinding = dispatchMatchedToolActions(this, match.shiftCycleTools, true);
         }
       }
-    }
-    blend = reset.zw();
-    if (layerIndex && flag && 2 <= blend && blend <= 5) {
-      let colorTable = [1, 1, 1];
-      if (blend > 2) {
-        colorTable = [0, 0, 0];
-        colorTable[blend - 3] = 1;
-      }
-      const toolPayload = new AppEvent2(AppMessages2.E.B, true);
-      toolPayload.U = TransformTool2.handToolId;
-      toolPayload.data = {
-        S: "setcls",
-        activeChannelMask: colorTable
-      };
-      this.dispatchEvent(toolPayload);
-    }
-    if (!reset.q(KeyboardState2.CTRL) && !selectionState && timeScaleDirection == "down") {
-      toolAction = new AppEvent2(AppMessages2.E.B);
-      data = new AppEvent2(AppMessages2.E.b);
-      updateToolInputState = this.X.map[this.appSettings.activeToolCode];
-      let selectionOffset = -1;
-      for (item = 0; item < this.X.keys.length; item++)
-        if (this.X.keys[item] && this.isGlobalShortcutAvailable(this.X.keys[item])) selectionOffset = item;
-      if (selectionOffset != -1) {
-        let nextSelectionIndex = null;
-        if (updateToolInputState.toolGroupIndex != selectionOffset) nextSelectionIndex = this.X.$a[selectionOffset];
-        if (updateToolInputState.toolGroupIndex == selectionOffset && includeSubLayers) nextSelectionIndex = (updateToolInputState.a5A + 1) % this.X.n6[selectionOffset].length;
-        if (nextSelectionIndex != null) {
-          const toolCallback = this.X.n6[selectionOffset][nextSelectionIndex].U.id;
-          const index = this.appSettings.visibleToolIds;
-          if ((index == null || index.indexOf(parseInt(toolCallback)) != -1) && !this.currentPointerState.n7) data.data = {
-            S: AppMessages2.m.hF,
-            U: toolCallback
+      if (!handledByKeybinding && !ctrlDown && !altDown && !isModalDialogOpen && bits) {
+        const digitIdx = reset.zw();
+        if (digitIdx != -1 && this.isGlobalShortcutAvailable(KeyboardState3.DIGITS[digitIdx])) {
+          const selectedIdx = layerIndex.selectedLayerIndices[0];
+          const layerRecord = layerIndex.layers[selectedIdx];
+          const nextOpacity = KeyboardState3.aia(Math.round(100 * layerRecord.layerOpacity / 255), digitIdx);
+          const opacityEvt = new AppEvent3(AppMessages3.E.B);
+          opacityEvt.U = TransformTool3.layersPanelId;
+          opacityEvt.data = {
+            S: Layer3.t_,
+            nR: Math.round(255 * nextOpacity / 100)
           };
+          this.dispatchEvent(opacityEvt);
         }
       }
-      if (reset.q(KeyboardState2.Kb)) data.data = {
-        S: AppMessages2.m.hF,
-        U: TransformTool2.handToolId
-      };
-      if (reset.q(KeyboardState2.J_)) data.data = {
-        S: AppMessages2.m.hF,
-        U: TransformTool2.rotateViewToolId
-      };
-      if (reset.q(KeyboardState2.wH)) data.data = {
-        S: AppMessages2.m.Am,
-        GJ: toolIdentifiers2.jZ,
-        yR: 2
-      };
-      if (reset.q(KeyboardState2.HN)) data.data = {
-        S: AppMessages2.m.Am,
-        GJ: toolIdentifiers2.jZ,
-        yR: 3
-      };
-      if (data.data) this.dispatchEvent(data);
-      if (reset.q(KeyboardState2.abF) && layerIndex && layerIndex.selectedLayerIndices.length == 1) {
-        const layerRecord = layerIndex.layers[layerIndex.selectedLayerIndices[0]];
-        toolAction.U = TransformTool2.layersPanelId;
-        const toolbarTargetIndex = layerRecord.hasLayerStateFlag(0) || layerRecord.hasLayerStateFlag(1) || layerRecord.hasLayerStateFlag(2) || layerRecord.hasLayerStateFlag(31);
-        toolAction.data = {
-          S: Layer2.AE,
-          nR: toolbarTargetIndex ? [
-            [false, false, false, false],
-            [0, 1, 2, 31]
-          ] : [
-            [true],
-            [0]
-          ]
-        };
-        this.dispatchEvent(toolAction);
-      }
-      blend = reset.zw();
-      if (bits && blend != -1 && this.isGlobalShortcutAvailable(KeyboardState2.DIGITS[blend])) {
-        pixel = layerIndex.selectedLayerIndices[0];
-        const layerRecord = layerIndex.layers[pixel];
-        const aiaValue = KeyboardState2.aia(Math.round(100 * layerRecord.layerOpacity / 255), blend);
-        toolAction.U = TransformTool2.layersPanelId;
-        toolAction.data = {
-          S: Layer2.t_,
-          nR: Math.round(255 * aiaValue / 100)
-        };
-        this.dispatchEvent(toolAction);
-      }
-      const valueMode = this.appSettings.YV;
-      if (reset.q(KeyboardState2.TAB)) {
-        data.data = {
-          S: AppMessages2.m.MH,
-          n: valueMode == 0 ? 1 : 0
-        };
-        this.dispatchEvent(data);
-      }
-      if (reset.q(KeyboardState2.dx) || reset.q(KeyboardState2.ESCAPE) && valueMode == 2) {
-        const activationCoordinate = document.fullscreenElement != null == (valueMode == 2);
-        data.data = {
-          S: AppMessages2.m.MH,
-          n: valueMode == 0 ? 2 : 0,
-          L_: activationCoordinate
-        };
-        this.dispatchEvent(data);
-      }
-      if (reset.q(KeyboardState2.qL) && !this.currentPointerState.n7) {
-        toolAction.U = TransformTool2.marqueeRectToolId;
-        toolAction.data = {
-          S: "qmask"
-        };
-        this.dispatchEvent(toolAction);
-      }
     }
-    if (!reset.q(KeyboardState2.CTRL) && !selectionState && includeSubLayers) {
-      toolAction = new AppEvent2(AppMessages2.E.B);
-      data = new AppEvent2(AppMessages2.E.b);
-      if (reset.q(KeyboardState2.y1)) data.data = {
-        S: AppMessages2.m._a,
-        dm: "shortcuts"
-      };
-      if (reset.q(KeyboardState2.a6X)) data.data = {
-        S: AppMessages2.m._a,
-        dm: "fill"
-      };
-      if (reset.q(KeyboardState2.ahL)) data.data = {
-        S: AppMessages2.m._a,
-        dm: "sel_feather"
-      };
-      if (bits && (reset.q(KeyboardState2.$s) || reset.q(KeyboardState2.RK))) {
-        pixel = layerIndex.selectedLayerIndices[0];
-        const layerRecord = layerIndex.layers[pixel];
-        const entries = blendModeHelper.Mn;
-        const layerCountValue = entries.length;
-        const gValue = entries.indexOf(layerRecord.layerBlendMode);
-        toolAction.U = TransformTool2.layersPanelId;
-        toolAction.data = {
-          S: Layer2.WC,
-          nR: (gValue + layerCountValue + (reset.q(KeyboardState2.$s) ? 1 : -1)) % layerCountValue
-        };
-        this.dispatchEvent(toolAction);
-      }
-      if (data.data) this.dispatchEvent(data);
-    }
-    toolAction = new AppEvent2(AppMessages2.E.B);
-    const hasDynamicBrush = timeScaleDirection == "down" && (this.isGlobalShortcutAvailable(KeyboardState2.DELETE) || this.isGlobalShortcutAvailable(KeyboardState2.BACKSPACE));
-    if ((flag || selectionState) && hasDynamicBrush) {
-      toolAction = new AppEvent2(AppMessages2.E.FB);
-      toolAction.data = TransformTool2.BrushToolBase.createFillAction(flag ? "BckC" : "FrgC");
-      this.dispatchEvent(toolAction);
-    } else if (this.dialogWindowManager.getTopmostOverlayPanel() == null && layerIndex && hasDynamicBrush && !this.currentPointerState.n7) {
-      if (layerIndex.activeSelection != null) {
-        toolAction = new AppEvent2(AppMessages2.E.FB);
-        toolAction.data = {
-          v3: "delete"
-        };
-      } else if (layerIndex.selectedLayerIndices.length != 0) {
-        const layerRecord = layerIndex.layers[layerIndex.selectedLayerIndices[0]];
-        if (layerRecord.layerEditTargetMode == 1) toolAction.data = {
-          S: Layer2.b_
-        };
-        else if (layerRecord.layerEditTargetMode == 3) toolAction.data = {
-          S: Layer2.g0
-        };
-        else toolAction.data = {
-          S: Layer2.lD
-        };
-        toolAction.U = TransformTool2.layersPanelId;
-      }
-      this.dispatchEvent(toolAction);
-    }
-    if (this.dialogWindowManager.getTopmostOverlayPanel() != null) {
-      if (reset.q(KeyboardState2.ESCAPE)) {
-        this.dialogWindowManager.getTopmostOverlayPanel().aqc();
+    if (topDialog != null && !keybindingManager2.isRecordingActive()) {
+      if (reset.q(KeyboardState3.ESCAPE)) {
+        topDialog.aqc();
       } else {
-        this.dialogWindowManager.getTopmostOverlayPanel().handleOverlayKeyInput(layerIndex, this, this.appSettings, reset);
+        topDialog.handleOverlayKeyInput(layerIndex, this, this.appSettings, reset);
       }
     }
     if (this.appSettings.activeToolCode == null) return;
-    updateToolInputState = this.getActiveToolInstance();
-    if (this.dialogWindowManager.getTopmostOverlayPanel() == null || this.X.pn) updateToolInputState.updateToolInputState(layerIndex, this, this.appSettings, reset);
+    const activeToolInstance = this.getActiveToolInstance();
+    if (topDialog == null || this.X.pn) activeToolInstance.updateToolInputState(layerIndex, this, this.appSettings, reset);
   }
   isGlobalShortcutAvailable(toolKey) {
     const result = this.sp;
@@ -6674,6 +7536,314 @@ var AppController = class _AppController extends nameWindowConfig {
   }
 };
 
+// src/app/native-automation-runtime.ts
+import { encodeOptions as encodeOptions3 } from "./codecs.js";
+import { GradientPresetCodec, SwatchPaletteCodec as SwatchPaletteCodec2, createCubeLut } from "./codecs.js";
+import { psdCodec } from "./codecs.js";
+import { xmpMetadataHelper } from "./codecs.js";
+import { AppEvent as AppEvent4, AppMessages as AppMessages4 } from "./core.js";
+import { FontManager as FontManager2 } from "./engine.js";
+import { Rect as Rect2 } from "./core.js";
+import { Matrix2D as Matrix2D2 } from "./core.js";
+import { Point as Point2 } from "./core.js";
+import { actionDescriptorFactory as actionDescriptorFactory4 } from "./engine.js";
+import { blendModeHelper as blendModeHelper2 } from "./engine.js";
+import { cssColorUtil } from "./engine.js";
+import { filterGalleryKernels } from "./engine.js";
+import { HistoryRecord } from "./engine.js";
+import { imageWarp } from "./engine.js";
+import { layerEffectProcessor as layerEffectProcessor2 } from "./engine.js";
+import { layerStructureTypes } from "./engine.js";
+import { morphologicalExpand } from "./engine.js";
+import { Layer as Layer4, MaskChannel } from "./engine.js";
+import { EditorDocument as EditorDocument3 } from "./engine.js";
+import { pathRasterizer as pathRasterizer2 } from "./engine.js";
+import { pixelCompositor } from "./engine.js";
+import { imageScaleOps, toneCurveOps } from "./engine.js";
+import { sourceData as sourceData2 } from "./engine.js";
+import { TextLayout } from "./engine.js";
+import { util as util2 } from "./engine.js";
+import { vectorPathOps } from "./engine.js";
+import { webglState as webglState3 } from "./engine.js";
+import { adjustmentCatalog } from "./filters.js";
+import { adjustmentBuilder } from "./filters.js";
+import { TransformTool as TransformTool4 } from "./tools.js";
+import { exportFormatEncoder as exportFormatEncoder2, FileIoController as FileIoController2 } from "./ui.js";
+var TRUSTED_AUTOMATION_OPT_IN_HOOK = "__osphotoAutomationOptIn";
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "[::1]"]);
+var ALLOWED_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:"]);
+function isTrustedLocalAutomationContext(win, nav) {
+  if (!win || !nav) return false;
+  if (win.top !== win.self) return false;
+  if (nav.webdriver !== true) return false;
+  const loc = win.location;
+  if (!loc) return false;
+  if (!ALLOWED_PROTOCOLS.has(loc.protocol)) return false;
+  return LOOPBACK_HOSTS.has(loc.hostname);
+}
+function hasActiveFileIo(app) {
+  const mgr = app.fileImportManager;
+  if (!mgr) return false;
+  if (mgr.isProcessingFileQueue || mgr.isReadingDroppedFile) return true;
+  if (Array.isArray(mgr.pendingFileQueue) && mgr.pendingFileQueue.length > 0) return true;
+  if (Array.isArray(mgr.pendingDropCallbacks) && mgr.pendingDropCallbacks.length > 0) return true;
+  const readers = mgr.activeFileReadersById;
+  if (readers && typeof readers === "object") {
+    for (const key of Object.keys(readers)) {
+      if (Number(readers[key]) > 0) return true;
+    }
+  }
+  return false;
+}
+function hasPendingFonts(app) {
+  const fontMgr = app.appSettings && app.appSettings.jC;
+  return Boolean(fontMgr && typeof fontMgr.hasPendingFonts === "function" && fontMgr.hasPendingFonts());
+}
+function toArrayBufferCopy(bytes) {
+  if (bytes instanceof ArrayBuffer) {
+    return bytes.slice(0);
+  }
+  const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const copy = new Uint8Array(view.byteLength);
+  copy.set(view);
+  return copy.buffer;
+}
+function summarizeDocument(doc) {
+  if (!doc) return null;
+  const composite = doc.buffer;
+  return {
+    name: String(doc.name ?? ""),
+    width: doc.docWidth,
+    height: doc.docHeight,
+    depth: doc.depth,
+    layerCount: Array.isArray(doc.layers) ? doc.layers.length : 0,
+    selectedLayerIndices: Array.isArray(doc.selectedLayerIndices) ? doc.selectedLayerIndices.slice(0) : [],
+    historyIndex: doc.docHistoryIndex,
+    historyLength: Array.isArray(doc.history) ? doc.history.length : 0,
+    lastSavedHistoryIndex: doc.lastSavedHistoryIndex,
+    dirty: doc.isDirty(),
+    dirtyRenderBounds: doc.dirtyRenderBounds != null,
+    compositeByteLength: composite ? composite.byteLength : 0
+  };
+}
+function scheduleFrame(cb) {
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => cb());
+  } else {
+    queueMicrotask(cb);
+  }
+}
+function createNativeAutomationRuntime(app) {
+  const modules = Object.freeze({
+    AppEvent: AppEvent4,
+    AppMessages: AppMessages4,
+    EditorDocument: EditorDocument3,
+    Layer: Layer4,
+    MaskChannel,
+    HistoryRecord,
+    Rect: Rect2,
+    Point: Point2,
+    Matrix2D: Matrix2D2,
+    TransformTool: TransformTool4,
+    actionDescriptorFactory: actionDescriptorFactory4,
+    layerEffectProcessor: layerEffectProcessor2,
+    layerStructureTypes,
+    sourceData: sourceData2,
+    util: util2,
+    encodeOptions: encodeOptions3,
+    exportFormatEncoder: exportFormatEncoder2,
+    FileIoController: FileIoController2,
+    webglState: webglState3,
+    pixelCompositor,
+    imageScaleOps,
+    imageWarp,
+    filterGalleryKernels,
+    morphologicalExpand,
+    adjustmentCatalog,
+    adjustmentBuilder,
+    cssColorUtil,
+    TextLayout,
+    blendModeHelper: blendModeHelper2,
+    toneCurveOps,
+    xmpMetadataHelper,
+    vectorPathOps,
+    pathRasterizer: pathRasterizer2,
+    FontManager: FontManager2,
+    SwatchPaletteCodec: SwatchPaletteCodec2,
+    GradientPresetCodec,
+    createCubeLut,
+    psdCodec
+  });
+  function isIdle() {
+    return Boolean(app.oG) && !hasActiveFileIo(app) && !hasPendingFonts(app);
+  }
+  function getCompletionState(doc) {
+    const activeDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    const pendingFileIo = hasActiveFileIo(app);
+    const pendingFonts = hasPendingFonts(app);
+    const ready = Boolean(app.oG);
+    return {
+      ready,
+      idle: ready && !pendingFileIo && !pendingFonts,
+      openDocumentCount: Array.isArray(app.K_) ? app.K_.length : 0,
+      pendingFileIo,
+      pendingFonts,
+      doc: summarizeDocument(activeDoc)
+    };
+  }
+  function flush(doc) {
+    app.processOpenDocuments();
+    const targetDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    if (targetDoc) {
+      if (targetDoc.layerTreeDirty) {
+        targetDoc.rebuildAllLayerRenderNodes();
+      }
+      if (targetDoc.dirtyRenderBounds) {
+        targetDoc.renderDirtyLayers();
+      }
+    }
+    app.update(true);
+    if (targetDoc) {
+      targetDoc.getCompositeBuffer();
+    }
+    return getCompletionState(targetDoc);
+  }
+  function waitForIdle(options) {
+    const timeoutMs = options?.timeoutMs ?? 15e3;
+    const deadline = Date.now() + timeoutMs;
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        if (isIdle()) {
+          resolve(getCompletionState());
+          return;
+        }
+        if (Date.now() >= deadline) {
+          const state = getCompletionState();
+          reject(
+            new Error(
+              `Timed out after ${timeoutMs}ms waiting for OSPhoto idle state (ready=${state.ready}, pendingFileIo=${state.pendingFileIo}, pendingFonts=${state.pendingFonts})`
+            )
+          );
+          return;
+        }
+        scheduleFrame(check);
+      };
+      check();
+    });
+  }
+  async function waitForReady(options) {
+    await waitForIdle(options);
+    return flush();
+  }
+  function dispatchAndFlush(event, doc) {
+    const beforeDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    const historyIndexBefore = beforeDoc ? beforeDoc.docHistoryIndex : null;
+    app.dispatchEvent(event);
+    const completion = flush(doc);
+    const historyIndexAfter = completion.doc ? completion.doc.historyIndex : null;
+    return {
+      historyIndexBefore,
+      historyIndexAfter,
+      completion
+    };
+  }
+  async function openBuffer(bytes, name, options) {
+    const arrayBuffer = toArrayBufferCopy(bytes);
+    const prevCount = Array.isArray(app.K_) ? app.K_.length : 0;
+    exportFormatEncoder2.decodeAndDispatchImportedFile(
+      { name },
+      arrayBuffer,
+      app.fileImportManager
+    );
+    await waitForIdle(options);
+    const nextCount = Array.isArray(app.K_) ? app.K_.length : 0;
+    const openedDoc = app.Kf();
+    if (!openedDoc || nextCount <= prevCount) {
+      throw new Error(`Failed to open document buffer "${name}" (openDocumentCount=${nextCount})`);
+    }
+    const completion = flush(openedDoc);
+    return { doc: openedDoc, completion };
+  }
+  function closeDocument(doc) {
+    const targetDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    if (targetDoc && Array.isArray(app.K_) && app.K_.indexOf(targetDoc) !== -1) {
+      const closeEv = new AppEvent4(AppMessages4.E.b, true);
+      closeEv.data = {
+        S: AppMessages4.m.d_,
+        CQ: targetDoc
+      };
+      app.dispatchEvent(closeEv);
+    }
+    return flush(app.Kf() ?? null);
+  }
+  function exportBytes(format, options) {
+    const targetDoc = options?.doc !== void 0 ? options.doc : app.Kf() ?? null;
+    if (!targetDoc) {
+      throw new Error(`Cannot export ${format}: no active document`);
+    }
+    const normalizedFormat = format.trim().toUpperCase();
+    const targetWidth = options?.width ?? targetDoc.docWidth;
+    const targetHeight = options?.height ?? targetDoc.docHeight;
+    flush(targetDoc);
+    const encoded = encodeOptions3.encodeDocumentToFormat(
+      targetDoc,
+      normalizedFormat,
+      targetWidth,
+      targetHeight,
+      options?.formatOptions,
+      app.appSettings
+    );
+    if (!(encoded instanceof ArrayBuffer) || encoded.byteLength === 0) {
+      throw new Error(`Encoder returned empty buffer for format ${normalizedFormat}`);
+    }
+    if (options?.markSaved) {
+      targetDoc.markDocumentSaved(normalizedFormat === "PSD");
+      app.update(true);
+    }
+    const outBytes = new Uint8Array(encoded);
+    return {
+      bytes: outBytes,
+      byteLength: outBytes.byteLength,
+      format: normalizedFormat,
+      width: targetWidth,
+      height: targetHeight,
+      completion: getCompletionState(targetDoc)
+    };
+  }
+  return Object.freeze({
+    version: "stage14-v1",
+    capabilities: Object.freeze(["native-runtime-v1", "cli-sdk-v1", "pillow-compat-v1"]),
+    app,
+    modules,
+    isIdle,
+    getCompletionState,
+    waitForIdle,
+    waitForReady,
+    flush,
+    dispatchAndFlush,
+    openBuffer,
+    closeDocument,
+    exportBytes
+  });
+}
+function maybeAttachTrustedLocalAutomationRuntime(app, win, nav) {
+  const targetWin = win ?? (typeof window !== "undefined" ? window : void 0);
+  const targetNav = nav ?? (typeof navigator !== "undefined" ? navigator : void 0);
+  if (!targetWin) return false;
+  const desc = Object.getOwnPropertyDescriptor(targetWin, TRUSTED_AUTOMATION_OPT_IN_HOOK);
+  if (!desc || typeof desc.value !== "function" || !desc.configurable) {
+    return false;
+  }
+  const registrar = desc.value;
+  delete targetWin.__osphotoAutomationOptIn;
+  if (!isTrustedLocalAutomationContext(targetWin, targetNav)) {
+    return false;
+  }
+  const runtime = createNativeAutomationRuntime(app);
+  registrar(runtime);
+  return true;
+}
+
 // src/main.ts
 import "./core.js";
 import "./core.js";
@@ -6685,6 +7855,7 @@ import "./core.js";
 import "./core.js";
 import "./core.js";
 import "./core.js";
+import "./core.js";
 import "./engine.js";
 import "./codecs.js";
 import "./codecs.js";
@@ -6751,7 +7922,6 @@ import "./engine.js";
 import "./engine.js";
 import "./engine.js";
 import "./engine.js";
-import "./engine.js";
 import "./ui.js";
 import "./ui.js";
 import "./ui.js";
@@ -6771,15 +7941,25 @@ import "./ui.js";
 import "./ui.js";
 import "./ui.js";
 import "./ui.js";
-bootApp();
+import "./ui.js";
+var appController = bootApp();
+maybeAttachTrustedLocalAutomationRuntime(appController);
 export {
   AppController,
   ResizablePanel,
+  TRUSTED_AUTOMATION_OPT_IN_HOOK,
   bootApp,
   contextValue,
+  createNativeAutomationRuntime,
+  dispatchKeybindingAction,
+  dispatchMatchedToolActions,
   highlightValue,
+  isTrustedLocalAutomationContext,
+  maybeAttachTrustedLocalAutomationRuntime,
   onRangeAppend,
   pluginEntry,
+  refreshKeybindingCatalogLabels,
+  registerKeybindingCatalog,
   scrollbarPanel,
   toolContext,
   toolbarButton
