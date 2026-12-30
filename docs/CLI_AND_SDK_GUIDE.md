@@ -74,7 +74,7 @@ osphoto --version [--json]                # 0.18.1 (cli-sdk-v1 + pil-10.2.0 + el
 | `OSPHOTO_STATE_DIR` | Override desktop window state directory (`window-state.json`) |
 | `OSPHOTO_ROOT` | Override static `offline-root` directory (auto-set by standalone binary) |
 | `OSPHOTO_BACKEND` | `electron` (default in standalone binary) \| `playwright` \| `cdp` |
-| `OSPHOTO_DEFAULT_GUI` | Set to `1` to launch the desktop GUI when invoked with no arguments |
+| `OSPHOTO_DEFAULT_GUI` | Bare `osphoto` / double-clicking `osphoto.exe` launches the desktop GUI by default when a display is available (Windows/macOS, or Linux with `DISPLAY`/`WAYLAND_DISPLAY`); set to `0` to print CLI help instead, or `1` to force GUI launch |
 | `OSPHOTO_STANDALONE_VERBOSE` | Set to `1` to log cache hit / extraction timing to `stderr` |
 
 ---
