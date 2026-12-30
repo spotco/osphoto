@@ -12930,6 +12930,7 @@ svgRenderer = /* @__PURE__ */ (function() {
         const fillRule = computedAttributes["fill-rule"] == "evenodd" ? 1 : 0;
         shadowOpacity.h = ratio(scene, rootElement, elementDisplayName, fillRule == 1, computedScale);
         shadowOpacity.vectorPathFillRule = fillRule;
+        const localBounds = util4.vectorPathOperations.computePathBounds(shadowOpacity.h);
         util4.vectorPathOperations.transformPathPointsByMatrix(shadowOpacity.h, transformContext);
         var distanceRadius = computedAttributes.stroke;
         var colorMatrixTarget = computedAttributes["stroke-width"];
@@ -12946,14 +12947,22 @@ svgRenderer = /* @__PURE__ */ (function() {
         const groupNode = styleState.layerExtraData.vstk = sourceData4.qs.createDefaultConfig(null, offsetEnabled);
         let textOffsetY = computedAttributes["stroke-opacity"] ? parseFloat(computedAttributes["stroke-opacity"]) : 1;
         if (offsetEnabled) {
-          var fillStylePayload = result(rootElement, distanceRadius, transformContext, shadowOpacity.h, scene);
+          const fillStylePayload = result(rootElement, distanceRadius, transformContext, shadowOpacity.h, scene, localBounds);
           const maskElementId = ["SoFi", "GrFl", "patternFill"].indexOf(fillStylePayload.J);
-          var blurRadiusFactor = fillStylePayload.n.v.Opct.v;
+          const strokeOpacityValue = fillStylePayload.n.v.Opct.v;
           let currentCharData = 1;
-          if (blurRadiusFactor.val != 100 || textOffsetY != 1 && computedScale) {
-            styleState.layerOpacity = Math.round(textOffsetY * styleState.layerOpacity * blurRadiusFactor.val / 100);
-            blurRadiusFactor.val = 100;
-            textOffsetY = 1;
+          if (computedScale) {
+            if (strokeOpacityValue.val != 100 || textOffsetY != 1) {
+              styleState.layerOpacity = Math.round(textOffsetY * styleState.layerOpacity * strokeOpacityValue.val / 100);
+              strokeOpacityValue.val = 100;
+              textOffsetY = 1;
+            }
+          } else if (strokeOpacityValue.val != 100) {
+            textOffsetY *= strokeOpacityValue.val / 100;
+            strokeOpacityValue.val = 100;
+          }
+          if (!computedScale && textOffsetY <= 0) {
+            groupNode.strokeEnabled.v = false;
           }
           const isComposite = [sourceData4.i3, sourceData4.k3, sourceData4.UJ][maskElementId];
           const id = groupNode.strokeStyleContent.v = {
@@ -12991,7 +13000,7 @@ svgRenderer = /* @__PURE__ */ (function() {
             }
           };
         } else {
-          var fillStylePayload = result(rootElement, gaussianBlurStdDev, transformContext, shadowOpacity.h, scene);
+          const fillStylePayload = result(rootElement, gaussianBlurStdDev, transformContext, shadowOpacity.h, scene, localBounds);
           let computedOpacityFactor = null;
           let detailedFillRule = null;
           if (fillStylePayload.J == "SoFi") {
@@ -13007,20 +13016,35 @@ svgRenderer = /* @__PURE__ */ (function() {
             detailedFillRule = sourceData4.UJ;
           }
           if (computedOpacityFactor != null) {
-            var blurRadiusFactor = fillStylePayload.n.v.Opct.v;
-            if (blurRadiusFactor.val != 100) {
-              styleState.layerOpacity = Math.round(styleState.layerOpacity * blurRadiusFactor.val / 100);
-              blurRadiusFactor.val = 100;
+            const fillOpacityValue = fillStylePayload.n.v.Opct.v;
+            if (fillOpacityValue.val <= 0 && offsetEnabled) {
+              styleState.layerExtraData.vstk.fillEnabled.v = false;
+              styleState.layerExtraData.SoCo = {
+                classID: "null",
+                Clr: {
+                  t: "Objc",
+                  v: util4.gradientRenderer.dG({
+                    o: 0,
+                    f: 0,
+                    c: 0
+                  })
+                }
+              };
+            } else {
+              if (fillOpacityValue.val != 100) {
+                styleState.layerOpacity = Math.round(styleState.layerOpacity * fillOpacityValue.val / 100);
+                fillOpacityValue.val = 100;
+              }
+              styleState.layerExtraData[computedOpacityFactor] = {
+                classID: "null"
+              };
+              for (let fillKeyIndex = 0; fillKeyIndex < detailedFillRule.length; fillKeyIndex++) {
+                const maskSelector2 = detailedFillRule[fillKeyIndex];
+                styleState.layerExtraData[computedOpacityFactor][maskSelector2] = fillStylePayload.n.v[maskSelector2];
+              }
+              if (fillStylePayload.CJ) styleState.layerExtraData._fstl = fillStylePayload.CJ;
             }
-            styleState.layerExtraData[computedOpacityFactor] = {
-              classID: "null"
-            };
-            for (var pathCommandIndex = 0; pathCommandIndex < detailedFillRule.length; pathCommandIndex++) {
-              const maskSelector2 = detailedFillRule[pathCommandIndex];
-              styleState.layerExtraData[computedOpacityFactor][maskSelector2] = fillStylePayload.n.v[maskSelector2];
-            }
-          }
-          if (fillStylePayload.CJ) styleState.layerExtraData._fstl = fillStylePayload.CJ;
+          } else if (fillStylePayload.CJ) styleState.layerExtraData._fstl = fillStylePayload.CJ;
         }
         const transformMagnitude = Math.max(hasOffset, attributesMap.$z);
         if (transformMagnitude != 0) styleState.layerExtraData.vmsk.maskFeather = transformMagnitude;
@@ -13216,7 +13240,7 @@ svgRenderer = /* @__PURE__ */ (function() {
     if (lengthText.endsWith("em")) return emBase * parseFloat(lengthText.slice(0, lengthText.length - 2));
     else return parseFloat(lengthText);
   }
-  function result(frame, fillSpec, parentState, layer, viewNode) {
+  function result(frame, fillSpec, parentState, layer, viewNode, localBounds) {
     let fillType;
     let paintConfig;
     let gradientImageSource;
@@ -13232,13 +13256,41 @@ svgRenderer = /* @__PURE__ */ (function() {
         if (rgbaArray.charAt(0) == "#") {
           const parsedPiece = frame.getElementById(rgbaArray.slice(1));
           if (parsedPiece && bits(parsedPiece).toLowerCase().endsWith("gradient")) {
-            gradientImageSource = resolveGradientImageStopConfig(frame, parsedPiece, parentState, aspect, layer);
-            const rgbStop = render.buildGradientFillDescriptor(gradientImageSource, layer);
-            fillType = "GrFl";
-            paintConfig = {
-              t: "Objc",
-              v: rgbStop
-            };
+            const resolvedGradient = resolveGradientImageStopConfig(frame, parsedPiece, parentState, localBounds || aspect, layer, viewNode);
+            if (resolvedGradient.isDegenerateSolid) {
+              fillType = "SoFi";
+              paintConfig = {
+                t: "Objc",
+                v: patternFillState
+              };
+              paintConfig.v.Clr.v = util4.gradientRenderer.dG(resolvedGradient.color);
+              paintConfig.v.Opct.v.val = Math.round(100 * resolvedGradient.opacity);
+            } else {
+              const rgbStop = render.buildGradientFillDescriptor(resolvedGradient.spec, resolvedGradient.descriptorLayer);
+              if (!resolvedGradient.alignWithLayer && rgbStop.Algn) rgbStop.Algn.v = false;
+              if (hasFiniteGradientDescriptor(rgbStop)) {
+                gradientImageSource = resolvedGradient.spec;
+                fillType = "GrFl";
+                paintConfig = {
+                  t: "Objc",
+                  v: rgbStop
+                };
+              } else {
+                const fallbackStops = resolvedGradient.spec[1];
+                const lastStop = fallbackStops[fallbackStops.length - 1];
+                fillType = "SoFi";
+                paintConfig = {
+                  t: "Objc",
+                  v: patternFillState
+                };
+                paintConfig.v.Clr.v = util4.gradientRenderer.dG({
+                  o: lastStop[1][0] * 255,
+                  f: lastStop[1][1] * 255,
+                  c: lastStop[1][2] * 255
+                });
+                paintConfig.v.Opct.v.val = Math.round(100 * lastStop[2]);
+              }
+            }
           } else if (parsedPiece && bits(parsedPiece).toLowerCase() == "pattern" && parsedPiece.children[0] && bits(parsedPiece.children[0]) == "use") {
             fillType = "SoFi";
             paintConfig = {
@@ -13305,7 +13357,7 @@ svgRenderer = /* @__PURE__ */ (function() {
             break;
           }
         }
-        return result(frame, rgbaArray.slice(0, patternId), parentState, layer, viewNode);
+        return result(frame, rgbaArray.slice(0, patternId), parentState, layer, viewNode, localBounds);
       } else console.log("unknown fill", fillSpec);
     } else {
       fillType = "SoFi";
@@ -13400,72 +13452,222 @@ svgRenderer = /* @__PURE__ */ (function() {
     if (useX) outputPoint.x = numericValue;
     else outputPoint.y = numericValue;
   }
-  function resolveGradientImageStopConfig(rootElement, gradientElement, paintMatrix, transformRect, targetNode) {
-    const pointBuffer = parseUnitCoordinate;
-    let matrix = new Matrix2D3();
-    const hasUserSpaceOnUseUnits = gradientElement.getAttribute("gradientTransform");
-    let referencedGradientResolved = false;
-    if (hasUserSpaceOnUseUnits) matrix = parseSvgTransformString(hasUserSpaceOnUseUnits);
-    matrix.concat(paintMatrix);
-    const isLinearGradient = bits(gradientElement) == "linearGradient" ? 0 : 1;
+  function isFiniteNumber(value) {
+    return typeof value === "number" && Number.isFinite(value);
+  }
+  function isFiniteMatrix(matrix) {
+    return isFiniteNumber(matrix._) && isFiniteNumber(matrix.c) && isFiniteNumber(matrix.matrixSkewX) && isFiniteNumber(matrix.matrixScaleY) && isFiniteNumber(matrix.matrixTx) && isFiniteNumber(matrix.matrixTy);
+  }
+  function hasFiniteGradientDescriptor(descriptor) {
+    if (!descriptor) return false;
+    const angleVal = descriptor.Angl && descriptor.Angl.v ? descriptor.Angl.v.val : 0;
+    const scaleVal = descriptor.Scl && descriptor.Scl.v ? descriptor.Scl.v.val : 0;
+    const offsetX = descriptor.Ofst && descriptor.Ofst.v && descriptor.Ofst.v.Hrzn && descriptor.Ofst.v.Hrzn.v ? descriptor.Ofst.v.Hrzn.v.val : 0;
+    const offsetY = descriptor.Ofst && descriptor.Ofst.v && descriptor.Ofst.v.Vrtc && descriptor.Ofst.v.Vrtc.v ? descriptor.Ofst.v.Vrtc.v.val : 0;
+    return isFiniteNumber(angleVal) && isFiniteNumber(scaleVal) && isFiniteNumber(offsetX) && isFiniteNumber(offsetY);
+  }
+  function getInheritedGradientAttribute(chain, attrName) {
+    for (let chainIndex = 0; chainIndex < chain.length; chainIndex++) {
+      const attrValue = chain[chainIndex].getAttribute(attrName);
+      if (attrValue != null) return attrValue;
+    }
+    return null;
+  }
+  function resolveGradientLength(attrValue, refBasis, defaultValue) {
+    if (attrValue == null) return defaultValue;
+    const trimmed = attrValue.trim();
+    if (trimmed.length == 0) return defaultValue;
+    let numericValue = parseFloat(trimmed);
+    if (!isFiniteNumber(numericValue)) return defaultValue;
+    if (trimmed.endsWith("%")) numericValue *= refBasis / 100;
+    return isFiniteNumber(numericValue) ? numericValue : defaultValue;
+  }
+  function makeDegenerateSolidGradient(stops, viewNode) {
+    if (stops.length == 0) {
+      return {
+        isDegenerateSolid: true,
+        color: { o: 0, f: 0, c: 0 },
+        opacity: 0
+      };
+    }
+    const lastStop = stops[stops.length - 1];
+    const lastColor = lastStop[1];
+    const lastOpacity = isFiniteNumber(lastStop[2]) ? Math.max(0, Math.min(1, lastStop[2])) : 1;
+    if (lastOpacity > 0 && lastOpacity < 1) {
+      const docW = viewNode && isFiniteNumber(viewNode.docWidth) && viewNode.docWidth > 0 ? viewNode.docWidth : 1;
+      const docH = viewNode && isFiniteNumber(viewNode.docHeight) && viewNode.docHeight > 0 ? viewNode.docHeight : 1;
+      const descriptorLayer = util4.vectorPathOperations.buildSvgLayerPath.Rect(0, 0, docW, docH);
+      const axisMatrix = render.buildGradientAxisMatrix(new Point4(0, 0), new Point4(docW, 0), new Matrix2D3());
+      const constantSpec = render.buildGradientSpecFromAxisMatrix(0, axisMatrix, descriptorLayer);
+      constantSpec[1] = [
+        [0, [lastColor[0], lastColor[1], lastColor[2]], lastOpacity, 0.5],
+        [1, [lastColor[0], lastColor[1], lastColor[2]], lastOpacity, 0.5]
+      ];
+      return {
+        isDegenerateSolid: false,
+        spec: constantSpec,
+        descriptorLayer,
+        alignWithLayer: false
+      };
+    }
+    return {
+      isDegenerateSolid: true,
+      color: {
+        o: lastColor[0] * 255,
+        f: lastColor[1] * 255,
+        c: lastColor[2] * 255
+      },
+      opacity: lastOpacity
+    };
+  }
+  function resolveGradientImageStopConfig(rootElement, gradientElement, paintMatrix, localBounds, targetNode, viewNode) {
+    const visited = /* @__PURE__ */ new Set();
+    const gradientChain = [];
+    let currentGradient = gradientElement;
+    while (currentGradient != null && !visited.has(currentGradient)) {
+      visited.add(currentGradient);
+      gradientChain.push(currentGradient);
+      const hrefValue = buildPathGeometrySegments(currentGradient);
+      if (hrefValue == null || hrefValue == "none") break;
+      const trimmedHref = typeof hrefValue === "string" ? hrefValue.trim() : "";
+      if (!trimmedHref.startsWith("#") || trimmedHref.length <= 1) break;
+      const nextGradient = rootElement.getElementById(trimmedHref.slice(1));
+      if (nextGradient == null) break;
+      const nextTag = bits(nextGradient);
+      if (!nextTag || !nextTag.toLowerCase().endsWith("gradient")) break;
+      currentGradient = nextGradient;
+    }
+    const rootTag = bits(gradientElement);
+    const isLinearGradient = rootTag && rootTag.toLowerCase() == "lineargradient" ? 0 : 1;
+    let stopElements = [];
+    for (let chainIndex = 0; chainIndex < gradientChain.length; chainIndex++) {
+      const children = gradientChain[chainIndex].children;
+      const candidateStops = [];
+      for (let childIndex = 0; childIndex < children.length; childIndex++) {
+        const childTag = bits(children[childIndex]);
+        if (childTag && childTag.toLowerCase() == "stop") candidateStops.push(children[childIndex]);
+      }
+      if (candidateStops.length > 0) {
+        stopElements = candidateStops;
+        break;
+      }
+    }
+    const parsedStops = [];
+    for (let stopIndex = 0; stopIndex < stopElements.length; stopIndex++) {
+      const colorStop = stopElements[stopIndex];
+      const stopStyle = readElementStyleAttributes(colorStop);
+      let stopColorRaw = stopStyle["stop-color"];
+      const stopOpacityRaw = stopStyle["stop-opacity"];
+      const offsetAttr = colorStop.getAttribute("offset");
+      if (stopColorRaw == null) stopColorRaw = "#000000";
+      let stopOpacity = stopOpacityRaw == null ? 1 : parseFloat(stopOpacityRaw);
+      if (!isFiniteNumber(stopOpacity)) stopOpacity = 1;
+      stopOpacity = Math.max(0, Math.min(1, stopOpacity));
+      let stopOffset = offsetAttr ? parseFloat(offsetAttr) : 0;
+      if (offsetAttr && offsetAttr.trim().endsWith("%")) stopOffset /= 100;
+      if (!isFiniteNumber(stopOffset)) stopOffset = 0;
+      stopOffset = Math.max(0, Math.min(1, stopOffset));
+      if (stopIndex > 0 && stopOffset < parsedStops[stopIndex - 1][0]) stopOffset = parsedStops[stopIndex - 1][0];
+      const parsedColor = cssColorUtil2.parseColorValue(stopColorRaw);
+      if (parsedColor._ != null) stopOpacity *= parsedColor._ / 255;
+      parsedStops.push([stopOffset, [parsedColor.o / 255, parsedColor.f / 255, parsedColor.c / 255], stopOpacity, 0.5]);
+    }
+    if (parsedStops.length <= 1) return makeDegenerateSolidGradient(parsedStops, viewNode);
+    const resolvedGradientUnits = getInheritedGradientAttribute(gradientChain, "gradientUnits");
+    const isUserSpaceOnUse = resolvedGradientUnits == "userSpaceOnUse";
+    const resolvedGradientTransform = getInheritedGradientAttribute(gradientChain, "gradientTransform");
+    const compositeMatrix = resolvedGradientTransform && resolvedGradientTransform.trim().length > 0 ? parseSvgTransformString(resolvedGradientTransform) : new Matrix2D3();
+    if (!isUserSpaceOnUse) {
+      if (!localBounds || !isFiniteNumber(localBounds.x) || !isFiniteNumber(localBounds.y) || !isFiniteNumber(localBounds.width) || !isFiniteNumber(localBounds.height)) {
+        return makeDegenerateSolidGradient(parsedStops, viewNode);
+      }
+      compositeMatrix.concat(new Matrix2D3(localBounds.width, 0, 0, localBounds.height, localBounds.x, localBounds.y));
+    }
+    if (paintMatrix) compositeMatrix.concat(paintMatrix);
+    if (!isFiniteMatrix(compositeMatrix)) return makeDegenerateSolidGradient(parsedStops, viewNode);
+    const refRect = isUserSpaceOnUse && viewNode && viewNode.aIc ? viewNode.aIc : null;
+    const refBasisX = isUserSpaceOnUse ? refRect ? refRect.width : viewNode && isFiniteNumber(viewNode.docWidth) ? viewNode.docWidth : 1 : 1;
+    const refBasisY = isUserSpaceOnUse ? refRect ? refRect.height : viewNode && isFiniteNumber(viewNode.docHeight) ? viewNode.docHeight : 1 : 1;
+    const refBasisR = isUserSpaceOnUse ? Math.sqrt((refBasisX * refBasisX + refBasisY * refBasisY) / 2) : 1;
     const startPoint = new Point4(0, 0);
     const endPoint = new Point4(1, 0);
-    const startColorChannel = startPoint.Y();
-    const unitRect = new Rect4(0, 0, 1, 1);
+    const focalPoint = new Point4(0, 0);
     if (isLinearGradient == 0) {
-      pointBuffer("x1", gradientElement, unitRect, startPoint, true);
-      pointBuffer("y1", gradientElement, unitRect, startPoint, false);
-      pointBuffer("x2", gradientElement, unitRect, endPoint, true);
-      pointBuffer("y2", gradientElement, unitRect, endPoint, false);
-      startColorChannel.setCoords(startPoint.x, startPoint.y);
+      const x1 = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "x1"), refBasisX, 0);
+      const y1 = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "y1"), refBasisY, 0);
+      const x2 = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "x2"), refBasisX, isUserSpaceOnUse ? refBasisX : 1);
+      const y2 = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "y2"), refBasisY, 0);
+      startPoint.setCoords(x1, y1);
+      endPoint.setCoords(x2, y2);
+      focalPoint.setCoords(x1, y1);
+    } else {
+      const cx = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "cx"), refBasisX, 0.5 * refBasisX);
+      const cy = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "cy"), refBasisY, 0.5 * refBasisY);
+      const radius = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "r"), refBasisR, 0.5 * refBasisR);
+      const fx = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "fx"), refBasisX, cx);
+      const fy = resolveGradientLength(getInheritedGradientAttribute(gradientChain, "fy"), refBasisY, cy);
+      if (!isFiniteNumber(radius) || radius <= 1e-6) return makeDegenerateSolidGradient(parsedStops, viewNode);
+      startPoint.setCoords(cx, cy);
+      endPoint.setCoords(cx + radius, cy);
+      focalPoint.setCoords(fx, fy);
     }
-    if (isLinearGradient == 1) {
-      pointBuffer("cx", gradientElement, unitRect, startPoint, true);
-      pointBuffer("cy", gradientElement, unitRect, startPoint, false);
-      endPoint.setCoords(startPoint.x, startPoint.y);
-      startColorChannel.setCoords(startPoint.x, startPoint.y);
-      const radialCenterRadius = new Point4();
-      pointBuffer("r", gradientElement, unitRect, radialCenterRadius, true);
-      endPoint.x += radialCenterRadius.x;
-      pointBuffer("fx", gradientElement, unitRect, startColorChannel, true);
-      pointBuffer("fy", gradientElement, unitRect, startColorChannel, false);
+    const det = compositeMatrix._ * compositeMatrix.matrixScaleY - compositeMatrix.c * compositeMatrix.matrixSkewX;
+    const dx = endPoint.x - startPoint.x;
+    const dy = endPoint.y - startPoint.y;
+    const dLenSq = dx * dx + dy * dy;
+    if (!isFiniteNumber(det) || Math.abs(det) <= 1e-12 || !isFiniteNumber(dLenSq) || dLenSq <= 1e-12) {
+      return makeDegenerateSolidGradient(parsedStops, viewNode);
     }
-    let referencedStops = gradientElement;
-    while (true) {
-      if (referencedStops.getAttribute("gradientUnits") == "userSpaceOnUse") referencedGradientResolved = true;
-      const offsetNormalized = buildPathGeometrySegments(referencedStops);
-      if (offsetNormalized == null || offsetNormalized == "none") break;
-      referencedStops = rootElement.getElementById(offsetNormalized.slice(1));
-    }
-    if (!referencedGradientResolved) matrix = new Matrix2D3(transformRect.width, 0, 0, transformRect.height, transformRect.x, transformRect.y);
-    matrix = render.buildGradientAxisMatrix(startPoint, endPoint, matrix);
-    const stopsList2 = render.buildGradientSpecFromAxisMatrix(isLinearGradient, matrix, targetNode);
-    render.setGradientFocalAngleAndDistanceRatio(stopsList2, startPoint, endPoint, startColorChannel);
-    const stopChildColor = gradientElement.children;
-    let computedGradientStopIndex = stopsList2[1] = [];
-    if (stopChildColor.length == 0) {
-      const colorMask = buildPathGeometrySegments(gradientElement);
-      if (colorMask == null) throw "gradient has no stops";
-      const offsetOrOpacityScale = rootElement.getElementById(colorMask.slice(1));
-      if (offsetOrOpacityScale == null) {
-        console.log(colorMask.slice(1));
-      } else computedGradientStopIndex = stopsList2[1] = resolveGradientImageStopConfig(rootElement, offsetOrOpacityScale, matrix, transformRect, targetNode)[1];
-    } else
-      for (let stopOffset = 0; stopOffset < stopChildColor.length; stopOffset++) {
-        const colorStop = stopChildColor[stopOffset];
-        const stopOpacity = readElementStyleAttributes(colorStop);
-        let gradientStopsArray = stopOpacity["stop-color"];
-        let stopColorComponents = stopOpacity["stop-opacity"];
-        const color = colorStop.getAttribute("offset");
-        if (gradientStopsArray == null) gradientStopsArray = "#000000";
-        stopColorComponents = stopColorComponents == null ? 1 : parseFloat(stopColorComponents);
-        let stopOffsetArray = color ? parseFloat(color) : 0;
-        if (color && color.endsWith("%")) stopOffsetArray /= 100;
-        gradientStopsArray = cssColorUtil2.parseColorValue(gradientStopsArray);
-        if (gradientStopsArray._ != null) stopColorComponents *= gradientStopsArray._ / 255;
-        computedGradientStopIndex.push([stopOffsetArray, [gradientStopsArray.o / 255, gradientStopsArray.f / 255, gradientStopsArray.c / 255], parseFloat(stopColorComponents), 0.5]);
+    let axisMatrix;
+    if (isLinearGradient == 0) {
+      const q0 = compositeMatrix.transformPoint(startPoint);
+      const gx = (compositeMatrix.matrixScaleY * dx - compositeMatrix.c * dy) / (det * dLenSq);
+      const gy = (-compositeMatrix.matrixSkewX * dx + compositeMatrix._ * dy) / (det * dLenSq);
+      const gLenSq = gx * gx + gy * gy;
+      if (!isFiniteNumber(gLenSq) || gLenSq <= 1e-12) return makeDegenerateSolidGradient(parsedStops, viewNode);
+      const q1 = new Point4(q0.x + gx / gLenSq, q0.y + gy / gLenSq);
+      if (!isFiniteNumber(q0.x) || !isFiniteNumber(q0.y) || !isFiniteNumber(q1.x) || !isFiniteNumber(q1.y)) {
+        return makeDegenerateSolidGradient(parsedStops, viewNode);
       }
-    return stopsList2;
+      axisMatrix = render.buildGradientAxisMatrix(q0, q1, new Matrix2D3());
+    } else {
+      axisMatrix = render.buildGradientAxisMatrix(startPoint, endPoint, compositeMatrix);
+    }
+    const axisDet = axisMatrix._ * axisMatrix.matrixScaleY - axisMatrix.c * axisMatrix.matrixSkewX;
+    if (!isFiniteMatrix(axisMatrix) || !isFiniteNumber(axisDet) || Math.abs(axisDet) <= 1e-12) {
+      return makeDegenerateSolidGradient(parsedStops, viewNode);
+    }
+    const targetBounds = util4.vectorPathOperations.computePathBounds(targetNode);
+    let descriptorLayer = targetNode;
+    let alignWithLayer = true;
+    let stopsList2 = null;
+    if (targetBounds && isFiniteNumber(targetBounds.width) && isFiniteNumber(targetBounds.height) && targetBounds.width > 1e-9 && targetBounds.height > 1e-9) {
+      stopsList2 = render.buildGradientSpecFromAxisMatrix(isLinearGradient, axisMatrix, targetNode);
+    }
+    if (stopsList2 == null || !Array.isArray(stopsList2[2]) || !stopsList2[2].every(isFiniteNumber)) {
+      const docW = viewNode && isFiniteNumber(viewNode.docWidth) && viewNode.docWidth > 0 ? viewNode.docWidth : 1;
+      const docH = viewNode && isFiniteNumber(viewNode.docHeight) && viewNode.docHeight > 0 ? viewNode.docHeight : 1;
+      descriptorLayer = util4.vectorPathOperations.buildSvgLayerPath.Rect(0, 0, docW, docH);
+      alignWithLayer = false;
+      stopsList2 = render.buildGradientSpecFromAxisMatrix(isLinearGradient, axisMatrix, descriptorLayer);
+    }
+    if (stopsList2 == null || !Array.isArray(stopsList2[2]) || !stopsList2[2].every(isFiniteNumber) || !Array.isArray(stopsList2[3]) || !stopsList2[3].every(isFiniteNumber)) {
+      return makeDegenerateSolidGradient(parsedStops, viewNode);
+    }
+    stopsList2[1] = parsedStops;
+    if (isLinearGradient == 1) {
+      render.setGradientFocalAngleAndDistanceRatio(stopsList2, startPoint, endPoint, focalPoint);
+      if (!isFiniteNumber(stopsList2[2][5]) || !isFiniteNumber(stopsList2[2][6])) {
+        stopsList2[2][5] = 0;
+        stopsList2[2][6] = 0;
+      }
+    }
+    return {
+      isDegenerateSolid: false,
+      spec: stopsList2,
+      descriptorLayer,
+      alignWithLayer
+    };
   }
   return {
     parseFormatData: stopsList

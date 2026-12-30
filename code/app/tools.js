@@ -9001,7 +9001,7 @@ var TypeTool = class extends ToolBase {
           if (scaleOrDensity.type == "#Prc") replacementChar = (textLayerIndex == 0 ? textLayers.docWidth : textLayers.docHeight) * (replacementChar / 100);
           xOffsetOrAdvance[textLayerIndex] = replacementChar;
         }
-        this.createTextLayer(textLayers, callerContext, currentEditorState, eventSource, textLayers.A.documentToViewportPoint(xOffsetOrAdvance[0], xOffsetOrAdvance[1]), true);
+        this.createTextLayer(textLayers, callerContext, currentEditorState, eventSource, new Point5(Number(xOffsetOrAdvance[0]), Number(xOffsetOrAdvance[1])), true);
       }
       currentTextLayer = textLayers.layers[textLayers.selectedLayerIndices[0]];
       selectionRangeLength = currentTextLayer.layerExtraData.TySh;
@@ -9283,14 +9283,14 @@ var TypeTool = class extends ToolBase {
       U: this.id,
       oC: "showactive"
     });
-    const textLayer3AnchorPoint = slice.A.canvasToDocumentPoint(anchorPoint.x, anchorPoint.y);
+    const textLayer3AnchorPoint = suppressEntries ? new Point5(anchorPoint.x, anchorPoint.y) : slice.A.canvasToDocumentPoint(anchorPoint.x, anchorPoint.y);
     let baselineDirection = justification.textEditorStyleSpec;
     console.log(baselineDirection);
     if (this.id == TransformTool.typeVerticalCreateOrEditToolId) {
       baselineDirection = util5.deepClone(baselineDirection);
       baselineDirection.textCharStyleData.BaselineDirection = 1;
     }
-    textLayerAdd.layerExtraData.TySh = textLayoutEngine2.createTextLayerData(textLayer3AnchorPoint.x, textLayer3AnchorPoint.y, baselineDirection, slice.A.viewRotationRadians);
+    textLayerAdd.layerExtraData.TySh = textLayoutEngine2.createTextLayerData(textLayer3AnchorPoint.x, textLayer3AnchorPoint.y, baselineDirection, suppressEntries ? 0 : slice.A.viewRotationRadians);
     const timeScale = textLayerAdd.layerExtraData.TySh;
     const curve = timeScale.d6;
     if (this.id == TransformTool.typeVerticalCreateOrEditToolId) curve._LineOrientation = 2;
@@ -19231,7 +19231,7 @@ var LayersPanel = class extends ToolBase {
       if (stateResult) layerItem.setLayerNamePaintState(stateResult);
       localStateObject = layerDocument.selectedLayerIndices.length == 0 ? layerDocument.layers.length - 1 : layerDocument.selectedLayerIndices[layerDocument.selectedLayerIndices.length - 1];
       getName = layerDocument.layers[localStateObject];
-      if (productVariant5 == 0 && item == Layer5.dj && getName.hasRelevantPixelData() && getName.boundsRect.isEmpty()) {
+      if (productVariant5 == 0 && item == Layer5.dj && getName && !event.preserveEmptyLayer && getName.hasRelevantPixelData() && getName.boundsRect.isEmpty()) {
         bufferItem = true;
         layerItem.setLayerNamePaintState(getName.getName());
         localContextValue = localStateObject;

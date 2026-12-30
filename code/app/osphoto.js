@@ -1,4 +1,4 @@
-// osphoto-bundle-chunks-sha256: df9002f6f549e7bd16680f331fc8303206dc459a9cdddbbf89f2ba34e2bbf501
+// osphoto-bundle-chunks-sha256: 00ba0e1905808d7ad344ca20e45430fbf97cd62d2e9e728c8297b4e25c123a1b
 // src/app/tool-controller.ts
 import { SwatchPaletteCodec, encodeOptions as encodeOptions2, loadBlobMedia, binaryReader } from "./codecs.js";
 import { FontManager } from "./engine.js";
@@ -7562,6 +7562,7 @@ import { pixelCompositor } from "./engine.js";
 import { imageScaleOps, toneCurveOps } from "./engine.js";
 import { sourceData as sourceData2 } from "./engine.js";
 import { TextLayout } from "./engine.js";
+import { textLayoutEngine as textLayoutEngine2 } from "./engine.js";
 import { util as util2 } from "./engine.js";
 import { vectorPathOps } from "./engine.js";
 import { webglState as webglState3 } from "./engine.js";
@@ -7597,7 +7598,9 @@ function hasActiveFileIo(app) {
 }
 function hasPendingFonts(app) {
   const fontMgr = app.appSettings && app.appSettings.jC;
-  return Boolean(fontMgr && typeof fontMgr.hasPendingFonts === "function" && fontMgr.hasPendingFonts());
+  return Boolean(
+    fontMgr && typeof fontMgr.hasPendingFonts === "function" && fontMgr.hasPendingFonts() || TextLayout.IC === 1
+  );
 }
 function toArrayBufferCopy(bytes) {
   if (bytes instanceof ArrayBuffer) {
@@ -7663,6 +7666,7 @@ function createNativeAutomationRuntime(app) {
     adjustmentBuilder,
     cssColorUtil,
     TextLayout,
+    textLayoutEngine: textLayoutEngine2,
     blendModeHelper: blendModeHelper2,
     toneCurveOps,
     xmpMetadataHelper,

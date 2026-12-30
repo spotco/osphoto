@@ -2681,13 +2681,21 @@ var pathRasterizer = {
   },
   rasterizeDocumentTextLayers(alphaInput, sourceRecord, sourceContext) {
     const alpha = alphaInput;
+    let allReady = true;
     for (let item = 0; item < alpha.layers.length; item++) {
       const record = alpha.layers[item];
       const recordHandler = record.layerExtraData.TySh;
-      if (recordHandler != null && pathRasterizer.hasRequiredGlyphsForText(recordHandler, sourceRecord, sourceContext)) {
-        pathRasterizer.rasterizeTextLayer(record, sourceRecord);
-        alpha.invalidateRenderRegion();
+      if (recordHandler != null) {
+        if (pathRasterizer.hasRequiredGlyphsForText(recordHandler, sourceRecord, sourceContext)) {
+          pathRasterizer.rasterizeTextLayer(record, sourceRecord);
+          alpha.invalidateRenderRegion();
+        } else {
+          allReady = false;
+        }
       }
+    }
+    if (allReady) {
+      alpha.needsTextRasterization = false;
     }
   },
   appendLayoutBlocksToPath(sourceRecord, processingContext, lookupKey, processingOptions) {
@@ -9115,10 +9123,14 @@ var _Layer = class _Layer {
     const serializedData = JSON.stringify(stateValue) !== this.layerRenderCacheState.serializedMaskState || stateValue.DV && flag || stateValue.gr && mask;
     if (serializedData) {
       if (stateValue.gr) {
+        const vstk = this.layerExtraData.vstk;
+        const skipFillMaskRaster = Boolean(
+          vstk && !vstk.fillEnabled.v && (!vstk.strokeEnabled.v || vstk.strokeStyleLineWidth.v.val === 0)
+        );
         const maskView = this.layerExtraData.vmsk.getActiveMask(
           null,
           doc.depth,
-          this.layerExtraData.vstk && !this.layerExtraData.vstk.fillEnabled.v
+          skipFillMaskRaster
         );
         if (stateValue.DV) {
           this.userMask = this.getActiveMask().combineTransformOrMask(maskView);
