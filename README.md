@@ -42,9 +42,10 @@ Download the single-file standalone executable from **[GitHub Releases](https://
 osphoto open
 osphoto artwork.psd
 
-# Start a warm background session and run Pillow-compatible CLI ops & exports
+# Start a warm background session and run Pillow-compatible CLI ops & aspect-preserving responsive exports
 osphoto session start --name work
 osphoto pil fit hero.png -s 1200x630 -r lanczos -o dist/hero.webp -q 88 --session work --json
+# Bare --sizes N preserves aspect ratio (longest edge = N via default --fit aspect; also supports 512xauto, --fit contain|stretch)
 osphoto export dist/hero.webp --sizes 256,512,1024 --out "dist/hero-{size}.png" --session work --json
 
 # Reveal the live editor window at any time without losing tabs or undo history
@@ -76,6 +77,7 @@ Every command supports fast `<30 ms` offline self-discovery with structured JSON
 
 ```bash
 osphoto docs                      # Compact agent guide (see SKILL.md)
+osphoto docs --sdk [--json]       # Full OSPhotoSession & OSPhotoDocument SDK quick reference
 osphoto --help --json             # Machine-readable top-level CLI schema
 osphoto pil <op> --help --json    # Exact flags & aliases for all 39 pil operations
 ```

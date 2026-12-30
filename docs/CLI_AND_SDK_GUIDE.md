@@ -32,7 +32,7 @@ osphoto --version
 ```
 
 **Single-engine Electron `45.8.2` runtime:**
-- **Zero-extraction `<30 ms` fast path:** `--help`, `--version`, `docs`/`skill`/`help --agent`, `pil color`, pure-TS codecs (`QOI`, `PCX`, `DCX`, `XBM`, `XPM`, `SGI`, `SUN`, `MSP`, `GBR`, `XVTHUMB`, `IMT`), `session list|show|hide|stop`, and `--session <name>` IPC calls execute immediately without unpacking the runtime archive.
+- **Zero-extraction `<30 ms` fast path & `bootMs === 0`:** `--help`, `--version`, `docs`/`docs --sdk`/`help sdk`/`skill`/`help --agent`, `pil color`, `pil gradient`/`noise` writing pure-TS formats, `pil tobitmap` on pure-TS inputs, pure-TS codec ops on the 11 pure-TS formats (`QOI`, `PCX`, `DCX`, `XBM`, `XPM`, `SGI`, `SUN`, `MSP`, `GBR`, `XVTHUMB`, `IMT`), `session list|show|hide|stop`, and `--session <name>` IPC calls bypass trailer archive extraction completely. All 11 pure-TS formats and pure-TS generators run with `timingMs.bootMs === 0` without booting Electron.
 - **Lazy atomic cache:** On the first browser-backed or GUI command, the trailer unpacks once (SHA-256 verified) into `$XDG_CACHE_HOME/osphoto-electron` (Linux) or `%LOCALAPPDATA%\osphoto-electron` (Windows). Override with `OSPHOTO_CACHE_DIR`.
 - **OS prerequisites:** Windows uses built-in system DLLs only (no VC++ redistributable, Node, Python, or Chrome). Linux headless CLI runs with **no X11/Wayland display server**; minimal containers only need standard Chromium/Electron shared libs (`libgtk-3-0 libnss3 libgbm1 libdrm2 libasound2t64 libatk1.0-0 libatk-bridge2.0-0 libcups2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2`). Visible GUI requires `DISPLAY`, `WAYLAND_DISPLAY`, or `xvfb-run`.
 
@@ -47,6 +47,7 @@ osphoto --help [--json]                   # Top-level commands & global flags
 osphoto <cmd> --help [--json]             # run | inspect | export | session | session <subcmd> | open | pil
 osphoto pil <op> --help [--json]          # Concrete flags & aliases for all 39 pil ops (zero "[opts]" stubs)
 osphoto help --agent [--json]             # Compact agent guide (aliases: osphoto docs, osphoto skill, osphoto --agent-help)
+osphoto docs --sdk [--json]               # Compact OSPhotoSession & OSPhotoDocument SDK quick reference (alias: osphoto help sdk)
 osphoto --version [--json]                # 0.18.1 (cli-sdk-v1 + pil-10.2.0 + electron-desktop-v1)
 ```
 
@@ -63,6 +64,7 @@ osphoto --version [--json]                # 0.18.1 (cli-sdk-v1 + pil-10.2.0 + el
 - **Stdout-only JSON:** With `-j` / `--json`, **both** success and error payloads go to `stdout` so `jq` / `JSON.parse` pipelines never break.
 - **Zero-boot indicator:** `payload.timingMs.bootMs === 0` confirms pure-TS execution with zero browser launch.
 - **Auto-coercions & `--strict`:** By default, CLI ergonomics auto-coerce safe mismatches (e.g., `pil ops` RGBA→RGB, `pil chops`/`blend`/`composite` resizing `input2` to match `input1`, `pil math` multi-band→`L`) and emit `warnings: string[]` in JSON. Pass `--strict` to fail closed on mode/size mismatches like strict Python Pillow.
+- **Responsive export sizing & aspect-distortion warnings (`--fit <aspect|contain|stretch>`):** By default (`--fit aspect`), bare numeric export sizes (`--size 512`, `--sizes 256,512,1024`) scale the longest edge while preserving aspect ratio (e.g., `1024×576` → `256×144`, `512×288`, `1024×576`; square docs remain `N×N`), and `Wxauto` / `autoxH` (`512xauto`, `autox300`) pins one side proportionally. Explicit `WxH` exports exact `W×H` dimensions and emits an aspect-distortion entry in `warnings: string[]` when aspect ratio changes; pass `--fit contain` to fit proportionally inside `W×H` without distortion, or `--fit stretch` to force bare `N` → `N×N`.
 - **Zero-error offline telemetry:** Every browser-backed command runs `session.assertCleanTelemetry()` and fails closed on any `pageErrors`, `consoleErrors`, or `remoteRequests`.
 
 | Environment Variable | Purpose |
@@ -144,8 +146,9 @@ export default async function ({ session, args }) {
 
 ### Layers (`doc` — `target` accepts layer name string or numeric index)
 - **Inspect & Pixels:** `doc.inspect()`, `doc.listLayers()`, `doc.getCompositeRgba()`, `doc.getLayerRgba(target?)`, `doc.isDirty()`, `doc.flush()`, `doc.getCompletionState()`
-- **Create & Organize:** `doc.addRasterLayer({ file|bytes|rgba, width?, height?, name?, x?, y?, opacity?, blendMode?, visible? })`, `doc.addSolidLayer({ color, width?, height?, name?, x?, y?, opacity?, blendMode?, visible? })`, `doc.addTextLayer({ text, x?, y?, font?, size?, color?, name? })`, `doc.duplicateLayer(target?, name?)`, `doc.removeLayer(target?)`, `doc.renameLayer(target, name)`, `doc.selectLayers(targets)`, `doc.groupLayers(targets, name?, { expanded? })`, `doc.flatten()`, `doc.mergeVisible()`
+- **Create & Organize:** `doc.addRasterLayer({ file|bytes|rgba, width?, height?, name?, x?, y?, opacity?, blendMode?, visible? })`, `doc.addSolidLayer({ color, width?, height?, name?, x?, y?, opacity?, blendMode?, visible? })`, `doc.addTextLayer({ text, x?, y?, font?, size?, color?, name?, opacity?, blendMode?, visible? })`, `doc.duplicateLayer(target?, name?)`, `doc.removeLayer(target?)`, `doc.renameLayer(target, name)`, `doc.selectLayers(targets)`, `doc.groupLayers(targets, name?, { expanded? })`, `doc.flatten()`, `doc.mergeVisible()`
 - **Appearance & Placement:** `doc.setLayerOpacity(target, pct | { raw255 })`, `doc.setLayerBlendMode(target, mode)`, `doc.setLayerVisible(target, visible)`, `doc.moveLayer(target, dx, dy)`, `doc.setLayerPosition(target, x, y)`
+- **Opacity Units (Fail-Closed):** `setLayerOpacity`, `addRasterLayer`, `addSolidLayer`, and `addTextLayer` all accept `opacity` as **`0..100` percent** or `{ raw255: 0..255 }` (plus `blendMode?` and `visible?`). Numeric `opacity` outside `0..100` fails closed with an error mentioning `{ raw255 }` instead of silently clamping (note: `doc.inspect()` outputs both `opacity` in `0..255` and `opacityPercent` in `0..100`).
 
 ### Masks & Layer Styles (`doc`)
 - **Masks:** `doc.addLayerMask(target?, { mode?: "reveal"|"hide"|"revealSelection"|"hideSelection"|"transparency", alpha?, rect? })`, `doc.removeLayerMask(target?, { apply? })`
@@ -155,7 +158,8 @@ export default async function ({ session, args }) {
 - **Geometry:** `doc.resizeImage(w, h, { resample?: "nearest"|"bilinear"|"bicubic", dpi? })`, `doc.resizeCanvas(w, h, { anchor?, relative? })`, `doc.crop(x, y, w, h, { deleteCroppedPixels? })`, `doc.rotate(angleDeg)`, `doc.flip("horizontal"|"vertical")`
 - **Filters & Adjustments:** `doc.applyGaussianBlur(radius, { target? })`, `doc.applyInvert({ target? })`, `doc.applyBrightnessContrast(brightness, contrast, { target?, useLegacy? })`, `doc.applyHueSaturation(hue, sat, light, { target?, colorize? })`, `doc.applyDesaturate({ target? })`
 - **History & Native:** `doc.undo(steps?)`, `doc.redo(steps?)`, `doc.historyState()`, `doc.evaluateNative(fn, arg?)`, `doc.close()`
-- **Export:** `doc.savePsd(outPath, { markSaved? })`, `doc.exportFile(outPath, { format?, width?, height?, quality?, formatOptions?, markSaved? })`, `doc.exportBytes(format, opts?)`, `doc.exportSizes(templateOrDir, sizes, { format?, quality?, name? })`
+- **Export:** `doc.savePsd(outPath, { markSaved? })`, `doc.exportFile(outPath, { format?, width?, height?, fit?, quality?, formatOptions?, markSaved? })`, `doc.exportBytes(format, opts?)`, `doc.exportSizes(templateOrDir, sizes, { format?, fit?, quality?, name? })`
+  - **`fit` sizing modes (`"aspect"` default | `"contain"` | `"stretch"`):** With `"aspect"`, bare `N` scales longest edge preserving aspect ratio (`1024×576` → `256×144`, `512×288`, `1024×576`), `Wxauto` / `autoxH` computes the other side proportionally, and explicit `WxH` exports exact dimensions (CLI `osphoto export --json` appends an aspect-distortion entry to `warnings[]` if the ratio changes; SDK receipts do not include `warnings`). Use `"contain"` to fit proportionally inside `WxH` without distortion, or `"stretch"` to force bare `N` → `N×N`.
 
 ### PIL ↔ PSD Bridge (`ctx.session.pil`)
 - `await im.toDocument(opts?)` / `await pil.toDocument(im, opts?)` — promotes a `PilImage` into a live `OSPhotoDocument`
@@ -168,7 +172,8 @@ export default async function ({ session, args }) {
 
 | Topic | Python Pillow `10.2.0` | OSPhoto `session.pil` / `osphoto pil` |
 |---|---|---|
-| **Sync vs. Async** | All calls synchronous | I/O & PSD bridges are **`async`** (`Image.open`, `im.save`, `im.toDocument`, `im.toLayer`, `Image.fromDocument`); in-memory pixel ops (`resize`, `crop`, `rotate`, `filter`, `ImageOps`, `ImageChops`, `ImageDraw`, `ImageEnhance`, `ImageMath`, `ImageMorph`, `ImageStat`, `ImageCms`) are **synchronous** |
+| **Sync vs. Async** | All calls synchronous | I/O & PSD bridges are **`async`** (`Image.open`, `im.save`, `im.toDocument`, `im.toLayer`, `Image.fromDocument`); in-memory pixel ops (`resize`, `crop`, `rotate`, `filter`, `ImageOps`, `ImageChops`, `ImageDraw`, `ImageEnhance`, `ImageMath`, `ImageMorph`, `ImageStat`, `ImageCms`) are **synchronous** and retain their warm session automatically |
+| **JS Constructors & Generators** | Class calls omit `new` (`ImageEnhance.Contrast(im)`) | JS classes require **`new`**: `new ImageEnhance.Contrast(im).enhance(1.25)` (`Brightness`/`Contrast`/`Color`/`Sharpness`), `new ImageFilter.GaussianBlur(r)`, `new ImageFilter.UnsharpMask(r, pct, thr)`, `new ImageMorph.MorphOp({ op_name })`, `new ImageStat.Stat(im)`. Static presets (`ImageFilter.BLUR`/`SHARPEN`) and `ImageDraw.Draw(im)` take no `new`. `Image.radial_gradient("L")` and `Image.linear_gradient("L")` always return `256×256`—resize to match your canvas |
 | **Named Arguments** | Python kwargs (`im.resize((w,h), resample=...)`, `im.convert("P", palette=...)`) | Positional args for most pixel ops (`im.resize([w, h], Resampling.LANCZOS)`, `ImageOps.autocontrast(im, 2)`), and JS options objects where multiple optional args exist (`im.convert("P", { dither, palette, colors })`, `new ImageMorph.MorphOp({ op_name })`) |
 | **OSPhoto Supersets** | Read-only PSD, write-only PDF, no SVG, Win32-only WMF, read-only QOI | **Multi-layer PSD R/W**, **SVG R/W**, **PDF R/W**, **cross-platform WMF/EMF R/W**, **lossless QOI R/W**, plus full PSD layer/mask/style engine |
 | **Practical Exclusions** | `ImageShow`/`Image.show()`, `ImageGrab`, `ImageQt`/`ImageTk`/`ImageWin`, variable font axes (`*_variation_*`), `libraqm` `features`/`language`, color emoji bitmaps (`embedded_color`), `EPS`/`JPEG2000` write | Use `session.show()` / `osphoto session show` instead of `Image.show()`; `EPS`/`JPEG2000` are read-only; lossy `JPEG`/`WEBP` encoders have bounded perceptual deltas vs C `libjpeg`/`libwebp` |
@@ -229,9 +234,20 @@ export default async function ({ session }) {
 }
 ```
 
-### Recipe 4 — Multi-Size Responsive Export
+### Recipe 4 — Multi-Size Responsive Export (`--fit aspect|contain|stretch`)
 ```bash
-osphoto export icons/*.psd --sizes 128,256,512 --out "dist/{name}-{size}.webp" -q 90 --json
+# Default (--fit aspect): bare N scales longest edge while preserving aspect ratio
+# e.g. a 1024x576 (16:9) PSD exports 256x144, 512x288, and 1024x576 (square docs stay NxN)
+osphoto export assets/*.psd --sizes 256,512,1024 --out "dist/{name}-{size}.webp" -q 90 --json
+
+# Pin width or height proportionally (Wxauto / autoxH), or fit inside WxH without distortion:
+osphoto export assets/hero.psd --size 512xauto --out "dist/hero-512w.png" --json
+osphoto export assets/hero.psd --size autox300 --out "dist/hero-300h.png" --json
+osphoto export assets/hero.psd --size 800x800 --fit contain --out "dist/hero-fit.png" --json
+
+# Explicit WxH exports exact WxH (and records warnings[] if aspect ratio changes);
+# pass --fit stretch to force bare N -> NxN squares:
+osphoto export icons/*.psd --sizes 128,256,512 --fit stretch --out "dist/{name}-{size}.png" --json
 ```
 
 ### Recipe 5 — Anchored Typography with Bundled or Custom TTF/OTF Fonts

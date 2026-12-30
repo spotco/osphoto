@@ -19,6 +19,7 @@ osphoto --help --json                 # Top-level commands & flags
 osphoto <cmd> --help --json           # run | inspect | export | session | session <subcmd> | open | pil
 osphoto pil <op> --help --json        # Exact flags/aliases for any of the 39 pil ops
 osphoto docs                          # Printable agent reference (aliases: help --agent, skill)
+osphoto docs --sdk [--json]           # OSPhotoSession & OSPhotoDocument SDK quick reference (alias: help sdk)
 ```
 
 ## 3. Warm-Session Lifecycle Rules
@@ -37,7 +38,7 @@ osphoto docs                          # Printable agent reference (aliases: help
 export default async function ({ session, sdk, cwd, args, root }) {
   const doc = await session.createDocument({ width: 1024, height: 512, name: "Banner", background: "#1e1e1e" });
   try {
-    await doc.addSolidLayer({ color: "#2563eb", width: 960, height: 448, x: 32, y: 32, name: "Card" });
+    await doc.addSolidLayer({ color: "#2563eb", width: 960, height: 448, x: 32, y: 32, opacity: 82, name: "Card" });
     await doc.setDropShadow("Card", { opacity: 65, distance: 10, size: 20, angle: 120, color: "#000000" });
     await doc.addTextLayer({ text: "Hello OSPhoto", x: 80, y: 270, font: "DejaVuSans-Bold", size: 64, color: "#ffffff", name: "Title" });
     await doc.savePsd("out/banner.psd");
@@ -49,7 +50,19 @@ export default async function ({ session, sdk, cwd, args, root }) {
 }
 ```
 
-## 5. Top 6 Copy-Paste Recipes
+## 5. Compact `OSPhotoDocument` & `OSPhotoSession` Quick Reference
+
+> **Opacity rule:** `opacity` is **`0..100` percent** (or `{ raw255: 0..255 }`); out-of-range numeric values throw a clear error mentioning `{ raw255 }` (note: `inspect()` reports `opacity` in `0..255` plus `opacityPercent` in `0..100`). Run `osphoto docs --sdk --json` for structured signatures.
+
+- **Inspect / Query:** `doc.inspect()`, `doc.listLayers()` *(not `getLayers()`)*, `doc.getCompositeRgba()`, `doc.getLayerRgba(target?)`, `doc.historyState()`, `doc.isDirty()`
+- **Create Layers:** `doc.addRasterLayer({ file|bytes|rgba, name?, x?, y?, width?, height?, opacity?, blendMode?, visible? })`, `doc.addSolidLayer({ color, name?, width?, height?, x?, y?, opacity?, blendMode?, visible? })`, `doc.addTextLayer({ text, x?, y?, font?, size?, color?, name?, opacity?, blendMode?, visible? })`
+- **Modify Layers:** `doc.setLayerPosition(target, x, y)`, `doc.moveLayer(target, dx, dy)`, `doc.setLayerOpacity(target, pct | { raw255 })`, `doc.setLayerBlendMode(target, mode)`, `doc.setLayerVisible(target, bool)`, `doc.renameLayer(target, name)`, `doc.duplicateLayer(target?, name?)`, `doc.removeLayer(target?)`, `doc.selectLayers(targets)`, `doc.groupLayers(targets, name?)`, `doc.flatten()`, `doc.mergeVisible()`
+- **Masks & Styles:** `doc.addLayerMask(target?, { mode?, alpha?, rect? })`, `doc.removeLayerMask(target?, { apply? })`, `doc.setDropShadow`, `doc.setInnerShadow`, `doc.setOuterGlow`, `doc.setColorOverlay`, `doc.setStroke`, `doc.setGlobalLight`, `doc.clearLayerStyles`
+- **Geometry / Filters / History:** `doc.resizeImage`, `doc.resizeCanvas`, `doc.crop`, `doc.rotate`, `doc.flip`, `doc.applyGaussianBlur`, `doc.applyInvert`, `doc.applyBrightnessContrast`, `doc.applyHueSaturation`, `doc.applyDesaturate`, `doc.undo(n?)`, `doc.redo(n?)`
+- **Export & PIL Bridge:** `doc.savePsd(path)`, `doc.exportFile(path, { format?, width?, height?, fit?, quality? })`, `doc.exportSizes(template, sizes, { format?, fit?, quality? })`, `im.toDocument(opts?)`, `im.toLayer(doc, opts?)`, `Image.fromDocument(doc)`
+- **Session / GUI:** `session.createDocument`, `session.open`, `session.openLocalFile`, `session.show`, `session.hide`, `session.captureScreenshot`, `session.listOpenDocuments`, `session.getActiveDocument`
+
+## 6. Top 6 Copy-Paste Recipes
 
 **1. Warm batch resize + convert:**
 ```bash
@@ -85,9 +98,11 @@ export default async function ({ session }) {
 }
 ```
 
-**4. Multi-size responsive export:**
+**4. Multi-size responsive export (aspect-preserving by default):**
 ```bash
-osphoto export assets/*.psd --sizes 128,256,512 --out "dist/{name}-{size}.webp" -q 90 --json
+# Default --fit aspect: bare N sets longest edge (1024x576 -> 256x144, 512x288, 1024x576; square stays NxN)
+osphoto export assets/*.psd --sizes 256,512,1024 --out "dist/{name}-{size}.webp" -q 90 --json
+# Also supports 512xauto / autox300, --fit contain (fit inside WxH), or --fit stretch (force N -> NxN)
 ```
 
 **5. Anchored typography (15 bundled offline fonts + custom TTF/OTF paths):**
@@ -104,20 +119,20 @@ osphoto run edit-and-screenshot.mjs --session qa --json   # calls await session.
 osphoto session show qa
 ```
 
-## 6. Pillow 10.2.0 vs. OSPhoto Delta (10-Line Cheat List)
+## 7. Pillow 10.2.0 vs. OSPhoto Delta (10-Line Cheat List)
 
 1. `Image.open`, `im.save`, `im.toDocument`, `im.toLayer`, `Image.fromDocument` are **`async`**; in-memory pixel ops are **synchronous**.
-2. No Python kwargs: use positional args for most pixel ops (`im.resize([w, h], Resampling.LANCZOS)`, `ImageOps.autocontrast(im, 2)`) and JS options objects where supported (`im.convert("P", { dither, palette, colors })`, `new ImageMorph.MorphOp({ op_name })`).
-3. OSPhoto supersets: multi-layer PSD R/W, SVG R/W, PDF R/W, cross-platform WMF/EMF R/W, lossless QOI write.
-4. No `Image.show()`/`ImageShow` (use `session.show()`), `ImageGrab`, `ImageQt`/`Tk`/`Win`, variable font axes, `libraqm` `features`/`language`, or `embedded_color` emoji bitmaps.
-5. `EPS` and `JPEG2000` are read-only; lossy `JPEG`/`WEBP` have minor encoder deltas vs C `libjpeg`/`libwebp`.
-6. Bundled offline fonts (15 faces): `DejaVuSans` (Regular/Bold), `DejaVuSansMono` (4 faces), `LiberationSans` (4), `LiberationSerif` (4), `Righteous-Regular`.
-7. Unified color flag aliases across color-taking `pil` ops: `--fillcolor`, `--color`, `--fill`, `--bg`.
-8. `pil filter` accepts `--name` (alias `--filter`) and `--kernel-size` (alias `-s`/`--size`).
-9. Pure-TS fast-path ops (`color`, `gradient`, `noise`, `tobitmap`, `QOI`/`PCX`/`DCX`/`XBM`/`XPM`/`SGI`/`SUN`/`MSP`/`GBR`/`XVTHUMB`/`IMT`) run with `timingMs.bootMs === 0`.
-10. Full guide: `docs/CLI_AND_SDK_GUIDE.md`.
+2. JS constructors require `new`: `new ImageEnhance.Sharpness(im).enhance(1.3)` (`Brightness`/`Contrast`/`Color`/`Sharpness`), `new ImageFilter.GaussianBlur(r)`, `new ImageFilter.UnsharpMask(r, pct, thr)`, `new ImageMorph.MorphOp({ op_name })`, `new ImageStat.Stat(im)`. Static filter presets (`ImageFilter.BLUR`/`SHARPEN`/`DETAIL`) and `ImageDraw.Draw(im)` take no `new`.
+3. No Python kwargs: use positional args for most pixel ops (`im.resize([w, h], Resampling.LANCZOS)`, `ImageOps.autocontrast(im, 2)`) and JS options objects where supported (`im.convert("P", { dither, palette, colors })`, `new ImageMorph.MorphOp({ op_name })`).
+4. `Image.radial_gradient("L")` and `Image.linear_gradient("L")` always return a **`256×256`** image (Pillow 10.2.0 behavior)—call `.resize([w, h], Resampling.BILINEAR)` to match your canvas.
+5. OSPhoto supersets: multi-layer PSD R/W, SVG R/W, PDF R/W, cross-platform WMF/EMF R/W, lossless QOI write.
+6. No `Image.show()`/`ImageShow` (use `session.show()`), `ImageGrab`, `ImageQt`/`Tk`/`Win`, variable font axes, `libraqm` `features`/`language`, or `embedded_color` emoji bitmaps.
+7. `EPS` and `JPEG2000` are read-only; lossy `JPEG`/`WEBP` have minor encoder deltas vs C `libjpeg`/`libwebp`.
+8. Bundled offline fonts (15 faces): `DejaVuSans` (Regular/Bold), `DejaVuSansMono` (4 faces), `LiberationSans` (4), `LiberationSerif` (4), `Righteous-Regular`.
+9. Unified color flag aliases across color-taking `pil` ops: `--fillcolor`, `--color`, `--fill`, `--bg`; `pil filter` accepts `--name`/`--filter` and `--kernel-size`/`-s`/`--size`.
+10. Derived `session.pil` images (`split`, `convert`, `filter`, `ImageOps`, `ImageChops`, `ImageMath`, `ImageMorph`, `ImageCms`, `merge`, `blend`) preserve warm-session binding automatically; pure-TS fast-path ops run with `timingMs.bootMs === 0`. Full guide: `docs/CLI_AND_SDK_GUIDE.md`.
 
-## 7. Exit Codes, JSON & Strict Mode Contract
+## 8. Exit Codes, JSON & Strict Mode Contract
 
 - Exit `0`: success (`{ "ok": true, ... }` on `stdout`).
 - Exit `1`: runtime, telemetry, or user script error (`{ "ok": false, "error": ... }` on `stdout`).
