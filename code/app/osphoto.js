@@ -1,4 +1,4 @@
-// osphoto-bundle-chunks-sha256: 00ba0e1905808d7ad344ca20e45430fbf97cd62d2e9e728c8297b4e25c123a1b
+// osphoto-bundle-chunks-sha256: 6a39f422184f7f5e57267488360f54a8a7b5733f9d22221a786ed7e3fb325cfb
 // src/app/tool-controller.ts
 import { SwatchPaletteCodec, encodeOptions as encodeOptions2, loadBlobMedia, binaryReader } from "./codecs.js";
 import { FontManager } from "./engine.js";
@@ -7537,17 +7537,22 @@ var AppController = class _AppController extends nameWindowConfig {
 };
 
 // src/app/native-automation-runtime.ts
-import { encodeOptions as encodeOptions3 } from "./codecs.js";
+import { encodeOptions as encodeOptions3, parseBuffer } from "./codecs.js";
 import { GradientPresetCodec, SwatchPaletteCodec as SwatchPaletteCodec2, createCubeLut } from "./codecs.js";
 import { psdCodec } from "./codecs.js";
 import { xmpMetadataHelper } from "./codecs.js";
 import { AppEvent as AppEvent4, AppMessages as AppMessages4 } from "./core.js";
 import { FontManager as FontManager2 } from "./engine.js";
+import { KeyboardState as KeyboardState4 } from "./core.js";
 import { Rect as Rect2 } from "./core.js";
 import { Matrix2D as Matrix2D2 } from "./core.js";
 import { Point as Point2 } from "./core.js";
-import { actionDescriptorFactory as actionDescriptorFactory4 } from "./engine.js";
+import {
+  actionDescriptorFactory as actionDescriptorFactory4
+} from "./engine.js";
+import { adjustmentTypeDefinitions as adjustmentTypeDefinitions2 } from "./engine.js";
 import { blendModeHelper as blendModeHelper2 } from "./engine.js";
+import { brushPresetFactory as brushPresetFactory2 } from "./engine.js";
 import { cssColorUtil } from "./engine.js";
 import { filterGalleryKernels } from "./engine.js";
 import { HistoryRecord } from "./engine.js";
@@ -7563,16 +7568,162 @@ import { imageScaleOps, toneCurveOps } from "./engine.js";
 import { sourceData as sourceData2 } from "./engine.js";
 import { TextLayout } from "./engine.js";
 import { textLayoutEngine as textLayoutEngine2 } from "./engine.js";
+import { toolIdentifiers as toolIdentifiers4 } from "./engine.js";
 import { util as util2 } from "./engine.js";
 import { vectorPathOps } from "./engine.js";
 import { webglState as webglState3 } from "./engine.js";
-import { adjustmentCatalog } from "./filters.js";
-import { adjustmentBuilder } from "./filters.js";
+import {
+  adjustmentBuilder,
+  adjustmentCatalog,
+  effectCatalog,
+  filterCatalog as filterCatalog2,
+  processorConfig,
+  regionProcessor
+} from "./filters.js";
 import { TransformTool as TransformTool4 } from "./tools.js";
 import { exportFormatEncoder as exportFormatEncoder2, FileIoController as FileIoController2 } from "./ui.js";
 var TRUSTED_AUTOMATION_OPT_IN_HOOK = "__osphotoAutomationOptIn";
 var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "[::1]"]);
 var ALLOWED_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:"]);
+var ADVISORY_EXACT_MESSAGES = /* @__PURE__ */ new Set([
+  "For a better result, press the button again.",
+  "Smart Object updated",
+  "Metadata saved!",
+  "stacking images",
+  "Re-arranging artboards",
+  "EXT_texture_norm16 missing, Disabling WebGL"
+]);
+var ADVISORY_PREFIXES = [
+  "Will be applied to ",
+  "Converting ",
+  "Deleted ",
+  "File scaled down ",
+  "Re-arranging artboards",
+  "stacking images"
+];
+var FAILURE_PATTERNS = [
+  "No selection",
+  "There is no selection",
+  "Select an area",
+  "Select a layer",
+  "Select one object",
+  "Select two or more",
+  "More than one layer",
+  "Selected area is empty",
+  "Empty layer",
+  "does not exist",
+  "Cloud AI",
+  "Unknown action",
+  "too large radius",
+  "Make a path first",
+  "No paths selected",
+  "Unlink masks",
+  "Unsupported format",
+  "Content-Aware Scale requires",
+  "You can not transform",
+  "Fonts not loaded",
+  "No layer selected",
+  "No layer is selected",
+  "No similarity found",
+  "is not editable",
+  "must be rasterized",
+  "Layer is empty"
+];
+function isAdvisoryMessage(msg) {
+  const trimmed = msg.trim();
+  if (ADVISORY_EXACT_MESSAGES.has(trimmed)) return true;
+  if (trimmed.includes("➡")) return true;
+  if (trimmed.endsWith(", Disabling WebGL")) return true;
+  for (const prefix of ADVISORY_PREFIXES) {
+    if (trimmed.startsWith(prefix)) return true;
+  }
+  return false;
+}
+function isKnownFailureMessage(msg) {
+  for (const pattern of FAILURE_PATTERNS) {
+    if (msg.includes(pattern)) return true;
+  }
+  return false;
+}
+function inferActionableHint(notice) {
+  if (notice.kind === "rasterizeRefusal") {
+    return "Target layer is not an editable raster layer — call doc.layers.rasterize(target) first.";
+  }
+  const msg = notice.message;
+  if (msg.includes("Select an area to heal") || msg.includes("No selection") || msg.includes("no selection")) {
+    return "Create a selection first via doc.selection.rect(...) / ellipse(...) / polygon(...) / magicWand(...).";
+  }
+  if (msg.includes("Cloud AI")) {
+    return "Cloud AI features are disabled offline. Use local alternatives such as doc.selection.magicWand(), doc.selection.colorRange(), or doc.retouch.contentAwareFill().";
+  }
+  if (msg.includes("Unlink masks")) {
+    return "Unlink the layer mask before transforming the Smart Object.";
+  }
+  if (msg.includes("Empty layer") || msg.includes("Layer is empty")) {
+    return "Select or pass a non-empty target layer with pixel data.";
+  }
+  if (notice.kind === "confirm") {
+    return 'Operation required confirmation and was denied in automation mode (pass onConfirm: "accept" if intentional).';
+  }
+  return void 0;
+}
+function throwEngineAlertMarker(payload) {
+  throw new Error(`__OSPHOTO_ENGINE_ALERT__:${JSON.stringify(payload)}`);
+}
+var TRANSACTION_SENTINEL_OWNER = {
+  getHistoryCost() {
+    return 0;
+  },
+  applyHistoryUndo() {
+  },
+  applyHistoryRedo() {
+  }
+};
+var TRANSACTION_COMPOSITE_OWNER = {
+  getHistoryCost(rawData) {
+    const data = rawData;
+    if (!data || !Array.isArray(data.subRecords)) return 0;
+    let total = 0;
+    for (const rec of data.subRecords) {
+      total += rec.calculateHistoryCost();
+    }
+    return total;
+  },
+  applyHistoryUndo(rawData, doc) {
+    const data = rawData;
+    if (!data || !Array.isArray(data.subRecords)) return;
+    for (let i = data.subRecords.length - 1; i >= 0; i--) {
+      const rec = data.subRecords[i];
+      const owner = rec.__osphotoHistoryOwner_U_sae2;
+      if (!owner || typeof owner.applyHistoryUndo !== "function") continue;
+      const beforeIdx = doc.docHistoryIndex;
+      const beforeLen = doc.history.length;
+      owner.applyHistoryUndo(rec.data, doc);
+      if (doc.docHistoryIndex !== beforeIdx || doc.history.length !== beforeLen) {
+        throw new Error(
+          `Transaction composite undo invariant violated by sub-record ${i} ("${String(rec.name)}")`
+        );
+      }
+    }
+  },
+  applyHistoryRedo(rawData, doc) {
+    const data = rawData;
+    if (!data || !Array.isArray(data.subRecords)) return;
+    for (let i = 0; i < data.subRecords.length; i++) {
+      const rec = data.subRecords[i];
+      const owner = rec.__osphotoHistoryOwner_U_sae2;
+      if (!owner || typeof owner.applyHistoryRedo !== "function") continue;
+      const beforeIdx = doc.docHistoryIndex;
+      const beforeLen = doc.history.length;
+      owner.applyHistoryRedo(rec.data, doc);
+      if (doc.docHistoryIndex !== beforeIdx || doc.history.length !== beforeLen) {
+        throw new Error(
+          `Transaction composite redo invariant violated by sub-record ${i} ("${String(rec.name)}")`
+        );
+      }
+    }
+  }
+};
 function isTrustedLocalAutomationContext(win, nav) {
   if (!win || !nav) return false;
   if (win.top !== win.self) return false;
@@ -7641,6 +7792,7 @@ function createNativeAutomationRuntime(app) {
     AppEvent: AppEvent4,
     AppMessages: AppMessages4,
     EditorDocument: EditorDocument3,
+    KeyboardState: KeyboardState4,
     Layer: Layer4,
     MaskChannel,
     HistoryRecord,
@@ -7649,17 +7801,25 @@ function createNativeAutomationRuntime(app) {
     Matrix2D: Matrix2D2,
     TransformTool: TransformTool4,
     actionDescriptorFactory: actionDescriptorFactory4,
+    adjustmentTypeDefinitions: adjustmentTypeDefinitions2,
+    brushPresetFactory: brushPresetFactory2,
+    toolIdentifiers: toolIdentifiers4,
     layerEffectProcessor: layerEffectProcessor2,
     layerStructureTypes,
     sourceData: sourceData2,
     util: util2,
     encodeOptions: encodeOptions3,
+    parseBuffer,
     exportFormatEncoder: exportFormatEncoder2,
     FileIoController: FileIoController2,
     webglState: webglState3,
     pixelCompositor,
     imageScaleOps,
     imageWarp,
+    filterCatalog: filterCatalog2,
+    effectCatalog,
+    processorConfig,
+    regionProcessor,
     filterGalleryKernels,
     morphologicalExpand,
     adjustmentCatalog,
@@ -7678,6 +7838,8 @@ function createNativeAutomationRuntime(app) {
     createCubeLut,
     psdCodec
   });
+  const activeTransactions = /* @__PURE__ */ new WeakMap();
+  let nextTxSeq = 1;
   function isIdle() {
     return Boolean(app.oG) && !hasActiveFileIo(app) && !hasPendingFonts(app);
   }
@@ -7739,25 +7901,374 @@ function createNativeAutomationRuntime(app) {
     await waitForIdle(options);
     return flush();
   }
-  function dispatchAndFlush(event, doc) {
-    const beforeDoc = doc !== void 0 ? doc : app.Kf() ?? null;
-    const historyIndexBefore = beforeDoc ? beforeDoc.docHistoryIndex : null;
-    app.dispatchEvent(event);
-    const completion = flush(doc);
-    const historyIndexAfter = completion.doc ? completion.doc.historyIndex : null;
+  function runWithAutomationCapture(fn, doc, options) {
+    const onConfirm = options?.onConfirm ?? "deny";
+    const allowAlerts = Boolean(options?.allowAlerts);
+    const isMutating = options?.isMutating ?? true;
+    const alerts = [];
+    const warnings = [];
+    const hasWindow = typeof window !== "undefined";
+    const prevAlert = hasWindow ? window.alert : void 0;
+    const prevConfirm = hasWindow ? window.confirm : void 0;
+    const prevDispatchEvent = app.dispatchEvent;
+    const prevBreakOnDeniedStop = Boolean(actionDescriptorFactory4.breakOnDeniedStopConfirm);
+    actionDescriptorFactory4.breakOnDeniedStopConfirm = true;
+    const historyIndexBefore = doc ? doc.docHistoryIndex : null;
+    if (hasWindow) {
+      window.alert = ((msg, durationMs) => {
+        const text = String(msg ?? "");
+        const notice = {
+          kind: "alert",
+          message: text,
+          ...typeof durationMs === "number" ? { durationMs } : {}
+        };
+        alerts.push(notice);
+        if (isAdvisoryMessage(text)) {
+          warnings.push(text);
+        }
+      });
+      window.confirm = ((msg) => {
+        const text = String(msg ?? "");
+        const accepted = onConfirm === "accept";
+        alerts.push({
+          kind: "confirm",
+          message: text,
+          confirmReturned: accepted
+        });
+        return accepted;
+      });
+    }
+    app.dispatchEvent = function(event) {
+      const evData = event?.data;
+      if (doc && activeTransactions.has(doc) && evData && evData.S === "h_clear") {
+        throw new Error("Clearing document history (h_clear) is not permitted inside an active doc.transaction()");
+      }
+      if (evData && evData.S === AppMessages4.m._a && evData.dm === "confirm") {
+        const msg = String(evData.n ?? "Confirmation required");
+        const isRasterize = typeof evData.dialogCallbackFn === "function" && evData.dialogCallbackFn.toString().includes("rasterizeLayer");
+        if (isRasterize) {
+          alerts.push({
+            kind: "rasterizeRefusal",
+            message: msg,
+            confirmReturned: false
+          });
+          return;
+        }
+        const accepted = onConfirm === "accept";
+        alerts.push({
+          kind: "confirm",
+          message: msg,
+          confirmReturned: accepted
+        });
+        if (accepted && typeof evData.dialogCallbackFn === "function") {
+          evData.dialogCallbackFn();
+        }
+        return;
+      }
+      prevDispatchEvent.call(this, event);
+    };
+    let value;
+    try {
+      value = fn();
+    } finally {
+      if (hasWindow) {
+        if (prevAlert !== void 0) window.alert = prevAlert;
+        if (prevConfirm !== void 0) window.confirm = prevConfirm;
+      }
+      app.dispatchEvent = prevDispatchEvent;
+      actionDescriptorFactory4.breakOnDeniedStopConfirm = prevBreakOnDeniedStop;
+    }
+    const historyIndexAfter = doc ? doc.docHistoryIndex : null;
+    const historyMoved = historyIndexBefore !== null && historyIndexAfter !== null && historyIndexAfter !== historyIndexBefore;
+    if (!allowAlerts && alerts.length > 0) {
+      for (const notice of alerts) {
+        if (notice.kind === "rasterizeRefusal") {
+          throwEngineAlertMarker({
+            message: `OSPhoto refused operation: ${notice.message}`,
+            engineMessage: notice.message,
+            action: options?.actionLabel,
+            hint: inferActionableHint(notice),
+            mutationMayHaveOccurred: historyMoved,
+            alerts
+          });
+        }
+        if (notice.kind === "confirm" && notice.confirmReturned === false) {
+          throwEngineAlertMarker({
+            message: `OSPhoto confirmation denied: ${notice.message}`,
+            engineMessage: notice.message,
+            action: options?.actionLabel,
+            hint: inferActionableHint(notice),
+            mutationMayHaveOccurred: historyMoved,
+            alerts
+          });
+        }
+        if (notice.kind === "alert" && !isAdvisoryMessage(notice.message)) {
+          const isFailure = isKnownFailureMessage(notice.message);
+          if (isMutating && (!historyMoved || isFailure)) {
+            throwEngineAlertMarker({
+              message: `OSPhoto engine alert: ${notice.message}`,
+              engineMessage: notice.message,
+              action: options?.actionLabel,
+              hint: inferActionableHint(notice) ?? `Engine refused operation (${notice.message})`,
+              mutationMayHaveOccurred: historyMoved,
+              alerts
+            });
+          } else {
+            warnings.push(notice.message);
+          }
+        }
+      }
+    }
     return {
+      value,
       historyIndexBefore,
       historyIndexAfter,
-      completion
+      alerts,
+      warnings
     };
+  }
+  function dispatchAndFlush(event, doc, options) {
+    const targetDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    const captured = runWithAutomationCapture(
+      () => {
+        app.dispatchEvent(event);
+        return flush(targetDoc);
+      },
+      targetDoc,
+      options
+    );
+    const receipt = {
+      historyIndexBefore: captured.historyIndexBefore,
+      historyIndexAfter: captured.value.doc ? captured.value.doc.historyIndex : captured.historyIndexAfter,
+      completion: captured.value
+    };
+    if (captured.alerts.length > 0) receipt.alerts = captured.alerts;
+    if (captured.warnings.length > 0) receipt.warnings = captured.warnings;
+    return receipt;
+  }
+  function dispatchActionDescriptor(step, doc, options) {
+    const targetDoc = doc !== void 0 ? doc : app.Kf() ?? null;
+    if (!targetDoc) {
+      throw new Error(`Cannot dispatch action "${step.v3}": no active document`);
+    }
+    const idx = Array.isArray(app.K_) ? app.K_.indexOf(targetDoc) : -1;
+    if (idx !== -1 && app.Kf() !== targetDoc) {
+      app.documentTabsPanel.selectActivePanelTab(idx);
+    }
+    const ev = new AppEvent4(AppMessages4.E.FB, true);
+    ev.data = {
+      v3: step.v3,
+      Kg: step.Kg ?? null
+    };
+    return dispatchAndFlush(ev, targetDoc, {
+      ...options,
+      actionLabel: options?.actionLabel ?? step.v3
+    });
+  }
+  function resolveLayerTarget(doc, target) {
+    if (target == null) {
+      const active = doc.selectedLayerIndices[0] ?? -1;
+      if (active >= 0 && active < doc.layers.length) return active;
+      throw new Error(
+        `__OSPHOTO_LAYER_NOT_FOUND__:${JSON.stringify({
+          target: null,
+          documentName: doc.name,
+          availableLayers: doc.layers.map((l) => l.getName())
+        })}`
+      );
+    }
+    if (typeof target === "number") {
+      if (Number.isInteger(target) && target >= 0 && target < doc.layers.length) {
+        return target;
+      }
+      throw new Error(
+        `__OSPHOTO_LAYER_NOT_FOUND__:${JSON.stringify({
+          target,
+          documentName: doc.name,
+          availableLayers: doc.layers.map((l) => l.getName())
+        })}`
+      );
+    }
+    if (typeof target === "object" && "id" in target) {
+      const id = target.id;
+      if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) {
+        throw new Error(
+          `__OSPHOTO_LAYER_NOT_FOUND__:${JSON.stringify({
+            target,
+            documentName: doc.name,
+            availableLayers: doc.layers.map((l) => l.getName())
+          })}`
+        );
+      }
+      const matches = [];
+      for (let i = 0; i < doc.layers.length; i++) {
+        const layer = doc.layers[i];
+        if (layer.layerExtraData?.lsct === layerStructureTypes.NZ) continue;
+        if (layer.layerExtraData?.lyid === id) {
+          matches.push(i);
+        }
+      }
+      if (matches.length === 1) return matches[0];
+      if (matches.length > 1) {
+        throw new Error(
+          `__OSPHOTO_AMBIGUOUS_LAYER_ID__:${JSON.stringify({
+            id,
+            indices: matches,
+            documentName: doc.name
+          })}`
+        );
+      }
+      throw new Error(
+        `__OSPHOTO_LAYER_NOT_FOUND__:${JSON.stringify({
+          target,
+          documentName: doc.name,
+          availableLayers: doc.layers.map((l) => l.getName())
+        })}`
+      );
+    }
+    const nameStr = String(target);
+    const found = doc.layers.findIndex((l) => l.getName() === nameStr);
+    if (found >= 0) return found;
+    throw new Error(
+      `__OSPHOTO_LAYER_NOT_FOUND__:${JSON.stringify({
+        target,
+        documentName: doc.name,
+        availableLayers: doc.layers.map((l) => l.getName())
+      })}`
+    );
+  }
+  function hasActiveTransaction(doc) {
+    return activeTransactions.has(doc);
+  }
+  function beginTransaction(doc, name) {
+    if (activeTransactions.has(doc)) {
+      throw new Error(`Document "${doc.name}" already has an active transaction`);
+    }
+    const tokenId = `tx-${nextTxSeq++}`;
+    const sentinel = new HistoryRecord(
+      `__osphoto_tx_sentinel__:${name}`,
+      TRANSACTION_SENTINEL_OWNER,
+      true
+    );
+    const prevSuppressCompaction = Boolean(doc.suppressHistoryCompaction);
+    const prevDocHistoryIndex = doc.docHistoryIndex;
+    const prevLastSavedHistoryIndex = doc.lastSavedHistoryIndex;
+    const prevRedoTail = prevDocHistoryIndex >= -1 && prevDocHistoryIndex + 1 < doc.history.length ? doc.history.slice(prevDocHistoryIndex + 1) : [];
+    doc.suppressHistoryCompaction = true;
+    doc.pushHistory(sentinel);
+    activeTransactions.set(doc, {
+      tokenId,
+      name,
+      sentinel,
+      prevSuppressCompaction,
+      prevRedoTail,
+      prevDocHistoryIndex,
+      prevLastSavedHistoryIndex
+    });
+    return tokenId;
+  }
+  function commitTransaction(doc, tokenId) {
+    const state = activeTransactions.get(doc);
+    if (!state || state.tokenId !== tokenId) {
+      throw new Error(`No matching active transaction (${tokenId}) on document "${doc.name}"`);
+    }
+    activeTransactions.delete(doc);
+    doc.suppressHistoryCompaction = state.prevSuppressCompaction;
+    const sentinelIdx = doc.history.indexOf(state.sentinel);
+    if (sentinelIdx === -1) {
+      throw new Error(
+        `Transaction "${state.name}" sentinel was evicted or cleared before commit (mutationMayHaveOccurred=true)`
+      );
+    }
+    const subRecords = doc.history.slice(sentinelIdx + 1, doc.docHistoryIndex + 1);
+    if (subRecords.length === 0) {
+      doc.history.splice(sentinelIdx, doc.history.length - sentinelIdx, ...state.prevRedoTail);
+      doc.docHistoryIndex = state.prevDocHistoryIndex;
+      doc.lastSavedHistoryIndex = state.prevLastSavedHistoryIndex;
+      doc.panelsRefreshNeeded = true;
+      return {
+        name: state.name,
+        subRecordCount: 0,
+        completion: flush(doc)
+      };
+    }
+    const composite = new HistoryRecord(state.name, TRANSACTION_COMPOSITE_OWNER, false);
+    const compositeData = { subRecords };
+    composite.data = compositeData;
+    const replaceCount = doc.history.length - sentinelIdx;
+    doc.history.splice(sentinelIdx, replaceCount, composite);
+    doc.docHistoryIndex = sentinelIdx;
+    if (doc.lastSavedHistoryIndex > sentinelIdx) {
+      doc.lastSavedHistoryIndex = -1;
+    }
+    let nonExemptCount = 0;
+    for (let i = doc.history.length - 1; i >= 0; i--) {
+      if (doc.history[i].__osphotoHistoryCost_aq7_r22) continue;
+      nonExemptCount++;
+      if (nonExemptCount === 40) {
+        doc.docHistoryIndex -= i;
+        if (doc.lastSavedHistoryIndex >= 0) {
+          doc.lastSavedHistoryIndex = doc.lastSavedHistoryIndex >= i ? doc.lastSavedHistoryIndex - i : -1;
+        }
+        doc.history = doc.history.slice(i);
+        break;
+      }
+    }
+    doc.panelsRefreshNeeded = true;
+    return {
+      name: state.name,
+      subRecordCount: subRecords.length,
+      completion: flush(doc)
+    };
+  }
+  function rollbackTransaction(doc, tokenId) {
+    const state = activeTransactions.get(doc);
+    if (!state || state.tokenId !== tokenId) {
+      throw new Error(`No matching active transaction (${tokenId}) on document "${doc.name}"`);
+    }
+    activeTransactions.delete(doc);
+    doc.suppressHistoryCompaction = state.prevSuppressCompaction;
+    const sentinelIdx = doc.history.indexOf(state.sentinel);
+    if (sentinelIdx === -1) {
+      throw new Error(
+        `Transaction "${state.name}" rollback failed: sentinel was evicted or cleared (mutationMayHaveOccurred=true)`
+      );
+    }
+    while (doc.docHistoryIndex > sentinelIdx) {
+      const rec = doc.history[doc.docHistoryIndex];
+      const owner = rec.__osphotoHistoryOwner_U_sae2;
+      if (owner && typeof owner.applyHistoryUndo === "function") {
+        const beforeIdx = doc.docHistoryIndex;
+        const beforeLen = doc.history.length;
+        owner.applyHistoryUndo(rec.data, doc);
+        if (doc.docHistoryIndex !== beforeIdx || doc.history.length !== beforeLen) {
+          throw new Error(
+            `Transaction "${state.name}" rollback invariant violated by record "${String(rec.name)}"`
+          );
+        }
+      }
+      doc.docHistoryIndex--;
+    }
+    doc.history.splice(sentinelIdx, doc.history.length - sentinelIdx, ...state.prevRedoTail);
+    doc.docHistoryIndex = state.prevDocHistoryIndex;
+    doc.lastSavedHistoryIndex = state.prevLastSavedHistoryIndex;
+    doc.layerTreeDirty = true;
+    doc.panelsRefreshNeeded = true;
+    return flush(doc);
   }
   async function openBuffer(bytes, name, options) {
     const arrayBuffer = toArrayBufferCopy(bytes);
     const prevCount = Array.isArray(app.K_) ? app.K_.length : 0;
-    exportFormatEncoder2.decodeAndDispatchImportedFile(
-      { name },
-      arrayBuffer,
-      app.fileImportManager
+    runWithAutomationCapture(
+      () => {
+        exportFormatEncoder2.decodeAndDispatchImportedFile(
+          { name },
+          arrayBuffer,
+          app.fileImportManager
+        );
+      },
+      null,
+      { isMutating: false, allowAlerts: true, onConfirm: "deny", actionLabel: `openBuffer(${name})` }
     );
     await waitForIdle(options);
     const nextCount = Array.isArray(app.K_) ? app.K_.length : 0;
@@ -7789,14 +8300,19 @@ function createNativeAutomationRuntime(app) {
     const targetWidth = options?.width ?? targetDoc.docWidth;
     const targetHeight = options?.height ?? targetDoc.docHeight;
     flush(targetDoc);
-    const encoded = encodeOptions3.encodeDocumentToFormat(
+    const captured = runWithAutomationCapture(
+      () => encodeOptions3.encodeDocumentToFormat(
+        targetDoc,
+        normalizedFormat,
+        targetWidth,
+        targetHeight,
+        options?.formatOptions,
+        app.appSettings
+      ),
       targetDoc,
-      normalizedFormat,
-      targetWidth,
-      targetHeight,
-      options?.formatOptions,
-      app.appSettings
+      { isMutating: false, allowAlerts: true, onConfirm: "deny", actionLabel: `export(${normalizedFormat})` }
     );
+    const encoded = captured.value;
     if (!(encoded instanceof ArrayBuffer) || encoded.byteLength === 0) {
       throw new Error(`Encoder returned empty buffer for format ${normalizedFormat}`);
     }
@@ -7814,9 +8330,137 @@ function createNativeAutomationRuntime(app) {
       completion: getCompletionState(targetDoc)
     };
   }
+  function runToolGesture(doc, req) {
+    if (!doc) {
+      throw new Error("runToolGesture requires an open EditorDocument");
+    }
+    if (!Array.isArray(req.points) || req.points.length === 0) {
+      throw new Error("runToolGesture requires at least one document point");
+    }
+    for (let i = 0; i < req.points.length; i++) {
+      const pt = req.points[i];
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
+        throw new Error(`runToolGesture point[${i}] must have finite x and y`);
+      }
+      if (pt.pressure !== void 0 && (!Number.isFinite(pt.pressure) || pt.pressure < 0 || pt.pressure > 1)) {
+        throw new Error(`runToolGesture point[${i}].pressure must be in 0..1`);
+      }
+    }
+    const dialogMgr = app.dialogWindowManager;
+    if (dialogMgr && typeof dialogMgr.isModalDialog === "function" && dialogMgr.isModalDialog()) {
+      throw new Error("Cannot run tool gesture while a modal dialog is open");
+    }
+    const toolEntry2 = app.X?.map?.[String(req.toolId)];
+    const toolInst = toolEntry2?.U;
+    if (!toolInst) {
+      throw new Error(`Unknown OSPhoto toolId "${req.toolId}"`);
+    }
+    const tabIdx = Array.isArray(app.K_) ? app.K_.indexOf(doc) : -1;
+    if (tabIdx !== -1 && app.Kf() !== doc) {
+      app.documentTabsPanel.selectActivePanelTab(tabIdx);
+    }
+    const vp = doc.A;
+    const prevZoom = vp.viewportZoomScale;
+    const prevPanX = vp.e.x;
+    const prevPanY = vp.e.y;
+    const prevRot = vp.viewRotationRadians;
+    const prevC7 = app.appSettings.c7;
+    const prevToolId = app.appSettings.activeToolCode;
+    vp.viewportZoomScale = 1;
+    vp.e.setCoords(0, 0);
+    vp.viewRotationRadians = 0;
+    app.appSettings.c7 = 0;
+    const switchTool = (targetToolId) => {
+      if (String(app.appSettings.activeToolCode) === String(targetToolId)) return;
+      const ev = new AppEvent4(AppMessages4.E.b, true);
+      ev.data = { S: AppMessages4.m.hF, U: targetToolId };
+      app.dispatchEvent(ev);
+    };
+    try {
+      switchTool(req.toolId);
+      const kb = new KeyboardState4();
+      if (req.modifiers?.shift) kb.LL(KeyboardState4.SHIFT.Ll[0]);
+      if (req.modifiers?.alt) kb.LL(KeyboardState4.ALT.Ll[0]);
+      if (req.modifiers?.ctrl) kb.LL(KeyboardState4.CTRL.Ll[0]);
+      const stepPx = req.stepPx !== void 0 && Number.isFinite(req.stepPx) && req.stepPx > 0 ? req.stepPx : 2;
+      const samples = [];
+      const first = req.points[0];
+      samples.push({ x: first.x, y: first.y, pressure: first.pressure ?? 1 });
+      for (let i = 1; i < req.points.length; i++) {
+        const a = req.points[i - 1];
+        const b = req.points[i];
+        const pA = a.pressure ?? 1;
+        const pB = b.pressure ?? 1;
+        const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        const steps = Math.max(1, Math.ceil(dist / stepPx));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          samples.push({
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            pressure: pA + (pB - pA) * t
+          });
+        }
+      }
+      const toPointer = (sample, down) => {
+        const viewPt = vp.documentToViewportPoint(sample.x, sample.y);
+        return {
+          x: viewPt.x,
+          y: viewPt.y,
+          ZG: sample.pressure,
+          n7: down,
+          aKt: "mouse"
+        };
+      };
+      const captured = runWithAutomationCapture(
+        () => {
+          const startFn = toolInst.beginToolGesture || toolInst.onGestureStart;
+          const moveFn = toolInst.updateToolGesture || toolInst.onGestureMove;
+          const endFn = toolInst.finishToolGesture || toolInst.onGestureEnd;
+          const p0 = toPointer(samples[0], true);
+          if (startFn) {
+            startFn.call(toolInst, doc, app, app.appSettings, kb, p0);
+          }
+          for (let i = 1; i < samples.length; i++) {
+            if (moveFn) {
+              moveFn.call(toolInst, doc, app, app.appSettings, kb, toPointer(samples[i], true));
+            }
+          }
+          const pLast = toPointer(samples[samples.length - 1], false);
+          if (endFn) {
+            endFn.call(toolInst, doc, app, app.appSettings, kb, pLast, false);
+          }
+        },
+        doc,
+        {
+          isMutating: req.isMutating ?? true,
+          allowAlerts: req.allowAlerts,
+          onConfirm: req.onConfirm,
+          actionLabel: req.actionLabel ?? `toolGesture(${req.toolId})`
+        }
+      );
+      const completion = flush(doc);
+      return {
+        historyIndexBefore: captured.historyIndexBefore,
+        historyIndexAfter: captured.historyIndexAfter,
+        completion,
+        ...captured.alerts.length > 0 ? { alerts: captured.alerts } : {},
+        ...captured.warnings.length > 0 ? { warnings: captured.warnings } : {}
+      };
+    } finally {
+      vp.viewportZoomScale = prevZoom;
+      vp.e.setCoords(prevPanX, prevPanY);
+      vp.viewRotationRadians = prevRot;
+      app.appSettings.c7 = prevC7;
+      doc.viewportRepaintNeeded = true;
+      if (prevToolId !== void 0 && prevToolId !== null) {
+        switchTool(String(prevToolId));
+      }
+    }
+  }
   return Object.freeze({
     version: "stage14-v1",
-    capabilities: Object.freeze(["native-runtime-v1", "cli-sdk-v1", "pillow-compat-v1"]),
+    capabilities: Object.freeze(["native-runtime-v1", "cli-sdk-v1", "pillow-compat-v1", "tool-gesture-v1"]),
     app,
     modules,
     isIdle,
@@ -7825,6 +8469,14 @@ function createNativeAutomationRuntime(app) {
     waitForReady,
     flush,
     dispatchAndFlush,
+    dispatchActionDescriptor,
+    runToolGesture,
+    runWithCapture: runWithAutomationCapture,
+    resolveLayerTarget,
+    beginTransaction,
+    commitTransaction,
+    rollbackTransaction,
+    hasActiveTransaction,
     openBuffer,
     closeDocument,
     exportBytes

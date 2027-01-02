@@ -705,7 +705,7 @@ var BrushToolBase = class extends ToolBase {
     const pathIndex = elementIndex != 0 ? -1 - value.selectedExtraChannelIndices[0] : value.selectedLayerIndices[0];
     const sourceNode = value.layers[pathIndex];
     const hasGenerativeDocInfo = sourceNode && sourceNode.layerExtraData.SoLd && sourceNode.layerExtraData.SoLd.generativeDocInfo;
-    const fromActionValid = actionPayload.S == "fromAction" && actionPayload.Tw && actionPayload.Tw.Kg && JSON.stringify(actionPayload.Tw.Kg).indexOf("aiHeal") != 1;
+    const fromActionValid = actionPayload.S == "fromAction" && actionPayload.Tw && actionPayload.Tw.Kg && JSON.stringify(actionPayload.Tw.Kg).indexOf("aiHeal") != -1;
     if (elementIndex == 0 && !fromActionValid && !value.requireSingleEditableLayer(entry)) return;
     if (actionPayload.S == "fromAction") {
       const pathElement = actionPayload.Tw;
@@ -8975,6 +8975,8 @@ var TypeTool = class extends ToolBase {
       const textPropertyValue = this.snapshotTextLayers(textLayers, [toolAction.FF]);
       selectionRangeLength.d6 = toolAction.ary;
       if (toolAction.t) selectionRangeLength.t = toolAction.t;
+      if (toolAction.At) selectionRangeLength.At = util5.deepClone(toolAction.At);
+      if (toolAction.antiAlias != null) textLayoutEngine2.setTextAntiAliasModeIndex(selectionRangeLength, toolAction.antiAlias);
       if (pathRasterizer.hasRequiredGlyphsForText(selectionRangeLength, currentEditorState.jC, callerContext)) {
         pathRasterizer.rasterizeTextLayer(currentTextLayer, currentEditorState.jC, textLayers);
         textLayers.invalidateRenderRegion();
@@ -9505,6 +9507,9 @@ var TypeTool = class extends ToolBase {
       textLayerDescriptor.iy = serializedLayer.iy.clone();
       textLayerDescriptor.t = serializedLayer.t.Y();
       textLayerDescriptor.d6 = util5.deepClone(serializedLayer.d6);
+      if (serializedLayer.antiAliasModeIndex != null) {
+        textLayoutEngine2.setTextAntiAliasModeIndex(textLayerDescriptor, serializedLayer.antiAliasModeIndex);
+      }
       if (textLayerDescriptor.add) textLayoutEngine2.buildVectorMaskPath(textLayerDescriptor);
       textLayerState.syncTextLayerNameFromContent();
     }
@@ -9522,6 +9527,7 @@ var TypeTool = class extends ToolBase {
         warpDescriptorState: util5.deepClone(snapshotTextLayersValue.At),
         iy: snapshotTextLayersValue.iy.clone(),
         d6: util5.deepClone(snapshotTextLayersValue.d6),
+        antiAliasModeIndex: textLayoutEngine2.getTextAntiAliasModeIndex(snapshotTextLayersValue),
         sV: record.buffer.slice(0),
         contentRectBounds: record.boundsRect.clone()
       });

@@ -2952,6 +2952,7 @@ import { AppMessages as AppMessages2, AppEvent as AppEvent2 } from "./core.js";
 import { xmpMetadataHelper } from "./codecs.js";
 import { buildGuidePointGroups, loadRemoteFileBridge } from "./core.js";
 var actionDescriptorFactory = {
+  breakOnDeniedStopConfirm: false,
   createObjectReference(classID, isEnum, enumValue) {
     let options = {
       t: "Clss",
@@ -3034,8 +3035,10 @@ var actionDescriptorFactory = {
           );
         }
       } else if (flag.v3 === "stop") {
-        if (flag.Kg.Cntn && flag.Kg.Cntn.v === true) window.confirm(flag.Kg.Msge.v);
-        else {
+        if (flag.Kg.Cntn && flag.Kg.Cntn.v === true) {
+          const confirmed = window.confirm(flag.Kg.Msge.v);
+          if (!confirmed && actionDescriptorFactory.breakOnDeniedStopConfirm) break;
+        } else {
           alert(flag.Kg.Msge.v);
           break;
         }
@@ -3381,6 +3384,12 @@ var actionDescriptorFactory = {
       }
       if (actionDescriptor && JSON.stringify(actionDescriptor).indexOf("aiHeal") !== -1) {
         flag = null;
+      }
+      if (entries === "fill" && actionDescriptor) {
+        const flCn = actionDescriptor.Usng?.v?.FlCn;
+        if (flCn === "contentAware" || flCn === "Clr" || history.activeSelection != null) {
+          flag = null;
+        }
       }
       const slotKey = util.unpackInt24ToRgbObject(actionList.strokeStepSpacing);
       if (flag != null && entries === "fill" && flag.layerExtraData.TySh) {
@@ -8154,7 +8163,7 @@ var _EditorDocument = class _EditorDocument {
     this.history.push(historyEntry);
     this.docHistoryIndex++;
     this.panelsRefreshNeeded = true;
-    const pushHistoryValue = 40;
+    const pushHistoryValue = this.suppressHistoryCompaction ? 500 : 40;
     let pushHistoryValueValue = 0;
     for (let historyIndex = this.history.length - 1; historyIndex >= 0; historyIndex--) {
       const record = this.history[historyIndex];
